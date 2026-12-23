@@ -9,5 +9,17 @@
   "failed": "Your choice was not saved. Try again.",
   "audit": {
     "changed": "Language or calendar changed"
+  },
+  "languages": {
+    "en": "English",
+    "am": "Amharic"
+  },
+  "fields": {
+    "language": "Language",
+    "calendar": "Calendar"
+  },
+  "values": {
+    "language": "$t(preferences:languages.{{value}})",
+    "calendar": "$t(preferences:calendars.{{value}})"
   }
 }

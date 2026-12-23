@@ -39,6 +39,7 @@
     }
   },
   "approximate": "{{date}} (approximate)",
+  "moment": "{{date}}, {{time}}",
   "field": {
     "typedIn": {
       "ethiopian": "Ethiopian calendar.",

@@ -136,7 +136,25 @@ if (access.may('spiritual_details.view', person)) {
 - `personId` is the Person whom the entry is about. Set it whenever there is one, also when the record is a card or a Session. If there are several, write an entry for each.
 - `sensitive` names the fields whose values must not be stored; the log then shows only that they changed. Use `'all'` for a record whose every field is personal, or `SENSITIVE` for a single value. `details` and `recordId` are stored as they are, so never put a name, a phone number or free text in them.
 - Every `action` has a text at `<area>:audit.<what_happened>` and every `recordType` at `<area>:records.<kind>`. `test:web` finds missing ones, if you write them as plain strings.
+- Every field in `changes` and `details` has a text at `<area>:fields.<field>`, where the area is that of the `action`. A test system that stops with one missing in its log fails the test.
+- Values are shown as they are, except dates, moments and yes or no. If a field holds codes, such as `hr_head`, point at their texts: `"values": { "role": "$t(identity:roles.{{value}})" }`, the same in both languages.
 - Sign-ins, sign-outs and refusals are already logged.
+
+### In the audit log
+
+Auditors search the log at `/audit` (`GET /api/audit-log/entries`). New actions and record types appear in its filters by themselves, as soon as there is an entry with them.
+
+Entries hold only ids. The module that owns a kind of record can tell the log what people call it. It registers this in the constructor of one of its services, as `identity/users.ts` does with usernames:
+
+```ts
+constructor(@Inject(RecordNames) names: RecordNames) {
+  names.register('settings.section', { namesOf: (ids) => this.#namesOf(ids) }); // a Map by id
+}
+```
+
+**Member Numbers** come in the same way, from the membership module (#11). It registers `people.person` with `namesOf`, which gives the Member Number of each Person, and `idOf`, which gives the Person with a Member Number. Nothing else needs to change: the log then shows the number wherever an entry is about a Person, and the Person filter accepts it beside the id. `test/support/example-members.ts` shows how, and `audit-log.test.ts` tests it. **Never register a person's name**: Auditors may not see names.
+
+`npm run test:api -- large-audit-log` checks the speed with 100,000 entries. Put `AUDIT_LOG_SIZE=1000000` before it to measure the target itself, one second with a million, and see each time with `--reporter=verbose`.
 
 ## Adding a migration
 
@@ -188,6 +206,7 @@ Import `test`, `expect` and helpers from `e2e/support/test.ts`. Every test runs 
 
 - **A date is Gregorian text, `2026-10-27`**, in the database (`date`, and `date('birth_date')` in `tables.ts`), in contracts (`IsoDate`) and in the code. Compare such texts directly: `born <= today`. Do not turn them into a `Date`, which can move them by a day.
 - **Today** is `clock.today()` in the API and `useDates().today` in the web application: the date in Addis Ababa by the server's clock. Between midnight and 03:00 there, UTC is still on yesterday. For the date of any other moment, use `dateInAddisAbaba(instant)`.
+- **A day in a query on moments** begins at `startOfDay(date)`, which is 21:00 UTC on the day before. The time of day is `timeInAddisAbaba(instant)`.
 - **Age** is `ageOn(birthDate, day)`, in completed years by Ethiopian birthday. PostgreSQL's `age()` counts Gregorian birthdays and is wrong around them. To filter by age in a query, compare birth dates: someone is at least 18 when `birth_date <= yearsBefore(today, 18)`, and at most 30 when `birth_date > yearsBefore(today, 31)`.
 - For anything else, such as the year in a Member Number, use `toEthiopian` and `toGregorian`.
 
@@ -216,6 +235,8 @@ To read a date from somewhere other than the date field, such as a spreadsheet, 
 const { showDate, today } = useDates(); // apps/web/src/dates.ts
 <td>{showDate(person.birthDate)}</td>; // 17 Tikimt 2019 E.C.  or  2000 E.C. (approximate)
 ```
+
+For a moment, such as when something was recorded, `showMoment(entry.recordedAt)` gives the date and the time at the school.
 
 `showDate` is the only way to show a date. It takes a date or a `RecordedDate`, and follows the user's calendar and language at once. Do not use `toLocaleDateString` or `Intl`, whose Ethiopian month names are not the school's. In the API, for example in a report, call `formatDate(value, calendar, t)`.
 

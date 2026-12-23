@@ -98,6 +98,29 @@
   "records": {
     "account": "User"
   },
+  "fields": {
+    "username": "Username",
+    "password": "Password",
+    "active": "Active",
+    "role": "Role",
+    "sectionId": "Section",
+    "startsOn": "First day",
+    "endsOn": "Last day",
+    "grantId": "Identifier of the grant",
+    "reason": "Reason",
+    "method": "Kind of request",
+    "path": "Address asked for",
+    "needed": "Permission needed"
+  },
+  "values": {
+    "role": "$t(identity:roles.{{value}})",
+    "reason": "$t(identity:signInFailures.{{value}})"
+  },
+  "signInFailures": {
+    "unknown_username": "There is no such username",
+    "wrong_password": "Wrong password",
+    "deactivated": "The user is deactivated"
+  },
   "errors": {
     "invalid_credentials": "The username or password is wrong. Try again.",
     "not_signed_in": "You are not signed in.",

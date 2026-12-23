@@ -1,6 +1,7 @@
 import type { Type } from '@nestjs/common';
 import { createApp } from '../../src/create-app.ts';
 import { Accounts } from '../../src/modules/identity/index.ts';
+import { missingAuditTexts } from './audit.ts';
 import { TestClient } from './client.ts';
 import { createDatabase, type TestDatabase } from './postgres.ts';
 import { SettableClock } from './settable-clock.ts';
@@ -26,6 +27,7 @@ export interface TestSystem {
   client: () => TestClient;
   signIn: (credentials: { username: string; password: string }) => Promise<TestClient>;
   signInAsAdministrator: () => Promise<TestClient>;
+  /** Fails if the audit log holds something that an Auditor could not read. */
   stop: () => Promise<void>;
 }
 
@@ -63,8 +65,12 @@ export async function startTestSystem({
     signIn,
     signInAsAdministrator: () => signIn(ADMINISTRATOR),
     stop: async () => {
+      const missing = await missingAuditTexts(database);
       await app.close();
       await database.drop();
+      if (missing.length > 0) {
+        throw new Error(`Add these texts, which the audit log needs: ${missing.join(', ')}`);
+      }
     },
   };
 }

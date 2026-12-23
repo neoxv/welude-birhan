@@ -53,10 +53,25 @@ describe.each(namespaces)('%s.json', (namespace) => {
   test('keeps Amharic script to the Amharic file, and uses it there', () => {
     for (const [key, text] of english) {
       expect(text, key).not.toMatch(/\p{Script=Ethiopic}/u);
-      const words = amharic.get(key)?.replace(/{{.*?}}/g, '') ?? '';
+      const words = amharic.get(key)?.replace(/\$t\(.*?\)|{{.*?}}/g, '') ?? '';
       if (/\p{L}/u.test(words)) expect(words, key).toMatch(/\p{Script=Ethiopic}/u);
     }
   });
+});
+
+test('every text that shows a value from the audit log points at texts that exist', () => {
+  for (const namespace of namespaces) {
+    for (const [key, text] of textsOf('en', namespace)) {
+      if (!key.startsWith('values.')) continue;
+      const [, area = '', group] = /^\$t\((\w+):([\w.]+)\.{{value}}\)$/.exec(text) ?? [];
+      expect(namespaces, `${namespace}:${key}`).toContain(area);
+      const names = [...textsOf('en', area).keys()];
+      expect(
+        names.some((name) => name.startsWith(`${group}.`)),
+        text,
+      ).toBe(true);
+    }
+  }
 });
 
 test('every text and error code that the code names exists', () => {
