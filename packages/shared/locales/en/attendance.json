@@ -67,7 +67,7 @@
   "checkIn": {
     "title": "Check in by name",
     "nameHint": "Any part of the name in English letters.",
-    "tooShort": "Enter at least 2 letters",
+    "tooShort": "Enter at least 2 letters of one of the names",
     "search": "Search",
     "nobody": "Nobody has this name. Try another part of the name or another spelling.",
     "found_one": "{{count}} person found. Choose them to check them in.",

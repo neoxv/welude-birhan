@@ -123,7 +123,12 @@ export const SessionPeople = z.object({
 });
 export type SessionPeople = z.infer<typeof SessionPeople>;
 
-export const NameSearch = z.object({ name: TypedText.min(2).max(100) });
+export const NameSearch = z.object({
+  /** Parts of the name. Single letters may only add to a longer part: alone they fit nearly everyone. */
+  name: TypedText.max(100).refine((name) => /\S\S/u.test(name), {
+    message: 'must have a word of at least 2 characters',
+  }),
+});
 export type NameSearch = z.infer<typeof NameSearch>;
 
 export const FoundPeople = z.object({

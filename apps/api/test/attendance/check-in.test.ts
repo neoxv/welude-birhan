@@ -275,7 +275,9 @@ describe('the name search', () => {
     expect(await search('sara')).toEqual([]);
     // These mean something to the database, and nothing here.
     for (const sign of ['%%', '__', '\\\\']) expect(await search(sign)).toEqual([]);
-    for (const wrong of ['', ' ', 'h ', 'hana%00']) {
+    // Single letters narrow a search down, but alone they would list nearly everyone.
+    expect(await search('h alemu')).toEqual(['Hana']);
+    for (const wrong of ['', ' ', 'h ', 'a a', 'h d a', 'hana%00']) {
       const { status } = await operator.get(`${SESSIONS}/${id}/name-search?name=${wrong}`);
       expect(status).toBe(400);
     }

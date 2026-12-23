@@ -121,9 +121,9 @@ test('from a new Program to a Session that fills up', async ({ page, browser, sy
   await expect(page.getByRole('main')).toContainText('Nobody has been checked in.');
 
   const search = operator.getByLabel('Name', { exact: true });
-  await search.fill('x');
+  await search.fill('x y');
   await operator.getByRole('button', { name: 'Search' }).click();
-  await expect(search).toHaveAccessibleDescription(/Enter at least 2 letters/);
+  await expect(search).toHaveAccessibleDescription(/Enter at least 2 letters of one of the names/);
   await search.fill(yonas.split(' ')[1]!.toLowerCase());
   await search.press('Enter');
   await expect(main).toContainText('1 person found.');
