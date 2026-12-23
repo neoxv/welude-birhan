@@ -1,5 +1,5 @@
 import { expect } from 'vitest';
-import { HANA, register } from '../support/people.ts';
+import { HANA, register, YONAS } from '../support/people.ts';
 import { test } from '../support/test.ts';
 import { signInWith } from '../support/users.ts';
 
@@ -9,7 +9,8 @@ test('no browser keeps an answer, whatever it is', async ({ system }) => {
 
   for (const [status, answer] of [
     [200, await officer.get(`/api/people/${id}`)],
-    [201, await officer.post('/api/people', HANA)],
+    [201, await officer.post('/api/people', YONAS)],
+    [409, await officer.post('/api/people', HANA)],
     [400, await officer.post('/api/people', {})],
     [401, await system.client().get('/api/people')],
     [403, await officer.get('/api/users')],

@@ -191,7 +191,6 @@ await this.registration.registerLearner(newPerson, access); // { id }, joins you
 - `Family.requireEssentials(personId)` refuses to leave someone under 18 without a primary guardian, or anyone registered without a phone of their own or of that guardian. Call it at the end of any transaction that changes a birth date, a phone or a guardian: for the person, and for everyone whose primary guardian they are.
 - **What someone sees of a relative through a person**: names and relationship, and the phones of parents and guardians, whatever Section the relative belongs to. These are family details of the person, so they need `personal_details.view` there. Everything else about the relative follows from the relative's own Section.
 - Whoever shows the details of a guardian calls `recordGuardianView`, which logs `family.guardian_viewed` for each child concerned. The search for a relative does so for every phone in its answer.
-- To match a phone against a person's own and their guardian's, look in `person.phones` of the person and of the relative in their primary tie: `phones && ARRAY[...]` uses the index `person_phones`, and `family_tie_relative` leads from the guardian back to the children.
 
 **An incomplete profile** is defined in `completeness.ts` and nowhere else. To ask for one more detail, add it to `MissingDetail` and to the table `wanted`, with a text at `family:missing`. `missingDetails(known, day)` lists what is missing from a record, which need not be stored yet, and `isIncomplete(day)` is the same rule as a condition for a query on `person`. A test compares the two. What is missing is a personal detail, so offer a filter by it only within `access.sections('personal_details.view')`.
 
@@ -200,6 +199,31 @@ await this.registration.registerLearner(newPerson, access); // { id }, joins you
 The people module cannot ask the membership module, which depends on it. Instead, `Standings` in the people module is a place where the membership module registers a query: the number, Category and Status of every Member on a day. `people.ts` joins it as `standing` wherever it reads people, so there is no copy to keep up to date. To sort or filter in such a query, use the columns of `standing`, such as `eq(standing.status, 'active')` or `isNull(standing.memberNumber)`. They work for any day.
 
 `npm run test:api -- large-register` checks the speed with 5,000 people.
+
+### Duplicates
+
+Whoever records someone new is asked about everyone on record who may be the same person. Until then, saving is refused with 409 `duplicates.undecided`, whose `fields` say who is undecided: the person, or a new guardian or relative. `POST /api/duplicates/search` shows them beside the new person. The request is then sent again with the ids of those who are somebody else in `notDuplicateOf`, or with the relative who is on record, or not at all.
+
+- **How names are compared** is in `sounds.ts`: `soundAlike(one, other)`. The usual spellings, and names that must stay apart, are in `test/people/spellings.ts`. Add to that list first. `soundKey(name)` is equal for all spellings of a name but shortened ones, such as `G/Mariam`, and a few different names share one, such as Girma and Girum. So use it to narrow down, and `soundAlike` to decide.
+- **Which people match** is `reasonsFor` in `known-people.ts`, and nowhere else. A phone in common is never enough, because families share one.
+- **Nothing about names is stored** apart from the names. The keys are made when people are compared, which takes some 30 ms with 5,000 on record. So the comparison follows every correction by itself: whoever changes a name, a birth date, a phone or a guardian (#13) has nothing to call. If a correction makes two people alike, they become an undecided pair. A pair that was decided about stays decided.
+- **Whoever records people** calls `Duplicates.known()` in the transaction before anything is saved, and `requireDecisions` once it is. The first takes a lock until the transaction ends, so that nobody else records the same person meanwhile. `registerLearner` and `Family.add` do this already.
+
+For many people at once, such as an import, load everyone once:
+
+```ts
+const known = await this.duplicates.known(); // outside a transaction it takes no lock
+const matches = known.matchesOf(someone); // [{ id, reasons }], the most alike first
+known.add(`row ${index}`, someone); // compares the next rows with this one too
+
+await this.registration.registerLearner(newPerson, access, known); // adds them to `known`
+```
+
+If a row is undone after `registerLearner`, ask `known()` again, because it still has that person. `Duplicates.undecidedPairs()` gives every two people on record who may be the same and were not decided about. It and `known` do not check who is asking.
+
+**An officer of some Sections** is asked only about people whom they may see. Of anyone else who is alike they are told nothing, in no answer, because that would tell who exists elsewhere. Their registration is saved, `duplicates.left_open` is logged, and the pair is among the undecided ones.
+
+In API tests, `register` and `registerMember` answer that nobody is the same, and `answered(officer, person)` gives the request with those answers, so a test may use the same names again.
 
 ### Adding to a person
 

@@ -3,7 +3,7 @@ import { expect } from 'vitest';
 import { auditEntries, whileChangesWait } from '../support/audit.ts';
 import type { TestClient } from '../support/client.ts';
 import { familyOf, registerWithGuardian, relationship, tie } from '../support/family.ts';
-import { bornOn, HANA, register, SARA, YONAS } from '../support/people.ts';
+import { bornOn, HANA, notDuplicates, register, SARA, YONAS } from '../support/people.ts';
 import { queryAsOwner } from '../support/postgres.ts';
 import type { TestSystem } from '../support/system.ts';
 import { test } from '../support/test.ts';
@@ -330,7 +330,11 @@ test('each role reaches families as the access table says', async ({ system }) =
     const changes = [
       await browser.post(`${path}/family`, {
         relationshipId: parent,
-        relative: { kind: 'new', ...SARA },
+        relative: {
+          kind: 'new',
+          ...SARA,
+          notDuplicateOf: await notDuplicates(browser, { as: 'relative', ...SARA }),
+        },
       }),
       await browser.put(`${path}/family/${tieId}/primary-guardian`),
       await browser.post(`${path}/consents`, {
