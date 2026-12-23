@@ -12,7 +12,7 @@ import { AccountProtection } from './account-protection.ts';
 import { type AccountRow, lockAccount, userNotFound } from './account-row.ts';
 import { Sessions } from './sessions.ts';
 import { account, roleGrant } from './tables.ts';
-import { type SecondStep, TwoStep } from './two-step.ts';
+import { type CodeRefusal, type SecondStep, TwoStep } from './two-step.ts';
 
 @Injectable()
 export class Accounts {
@@ -129,13 +129,22 @@ export class Accounts {
     let secondStep: SecondStep | undefined;
     if (row.twoStepSecret) {
       // Neither a failure nor a success: a right password alone must not clear the count.
-      if (code === undefined) return { refused: 'no_code' };
-      secondStep = await this.twoStep.accept(row, code);
-      if (!secondStep) {
-        await this.#refuse('wrong_code', row);
-        await this.#countFailure(row);
-        return { refused: 'wrong_code' };
+      if (code === undefined) {
+        // Logged because someone other than the user may have the password.
+        await this.audit.recordEvent({
+          action: 'identity.code_asked',
+          recordType: 'identity.account',
+          recordId: row.id,
+        });
+        return { refused: 'no_code' };
       }
+      const answer = await this.twoStep.accept(row, code);
+      if (answer === 'wrong_code' || answer === 'codes_unreadable') {
+        await this.#refuse(answer, row);
+        if (answer === 'wrong_code') await this.#countFailure(row);
+        return { refused: answer };
+      }
+      secondStep = answer;
     }
     if (row.failedAttempts > 0) await this.#update(row.id, { failedAttempts: 0 });
     return { user: { id: row.id, username: row.username }, secondStep };
@@ -267,8 +276,8 @@ interface CheckedPassword {
   matches: boolean;
 }
 
-/** For the audit log. The person signing in may learn only of a wrong code, see SessionController. */
-type Refusal = 'unknown_username' | 'wrong_password' | 'locked' | 'deactivated' | 'wrong_code';
+/** For the audit log. The person signing in may learn only about the code, see SessionController. */
+type Refusal = 'unknown_username' | 'wrong_password' | 'locked' | 'deactivated' | CodeRefusal;
 
 type Admitted =
   { user: Actor; secondStep: SecondStep | undefined } | { refused: Refusal | 'no_code' };

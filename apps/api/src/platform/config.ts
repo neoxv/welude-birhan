@@ -29,6 +29,10 @@ export function readConfig(environment: NodeJS.ProcessEnv = process.env): Config
   };
 }
 
-export function usesTrialKey({ encryptionKey }: Config): boolean {
-  return encryptionKey.equals(TRIAL_ENCRYPTION_KEY);
+/** For everything that whoever runs the server starts, so that nobody goes on with it unnoticed. */
+export function warnOfTrialKey({ encryptionKey }: Config): void {
+  if (!encryptionKey.equals(TRIAL_ENCRYPTION_KEY)) return;
+  console.warn(
+    'WARNING: ENCRYPTION_KEY is the public trial key, so encrypted values are not secret. Set a key of your own before anything real is entered. See .env.example.',
+  );
 }

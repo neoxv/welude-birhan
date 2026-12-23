@@ -108,6 +108,7 @@ test('locking leaves open sessions alone, so that nobody can throw a colleague o
   system,
 }) => {
   const almaz = await system.signInAsAdministrator();
+  const chaltu = await signInWith(system, { role: 'system_administrator' });
 
   await failFiveTimes(system, 'almaz');
 
@@ -115,8 +116,9 @@ test('locking leaves open sessions alone, so that nobody can throw a colleague o
     username: 'almaz',
     locked: true,
   });
+  // The open session cannot unlock its own account, see password.test.ts, but a colleague's can.
   const { id } = (await almaz.get('/api/session')).body.user;
-  await almaz.post(`/api/users/${id}/unlock`);
+  expect((await chaltu.post(`/api/users/${id}/unlock`)).status).toBe(200);
   expect((await system.client().post('/api/session', ADMINISTRATOR)).status).toBe(201);
 });
 

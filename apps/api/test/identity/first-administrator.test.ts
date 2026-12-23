@@ -1,6 +1,6 @@
 import { test as base, expect } from 'vitest';
 import { runCommand } from '../support/run-command.ts';
-import { ADMINISTRATOR, startTestSystem, type TestSystem } from '../support/system.ts';
+import { ADMINISTRATOR, startTestSystem, type TestSystem, TRIAL_KEY } from '../support/system.ts';
 
 const test = base.extend<{ system: TestSystem }>({
   // eslint-disable-next-line no-empty-pattern
@@ -27,10 +27,11 @@ test('the setup command refuses to run again', async ({ system }) => {
   await runCommand('setup', system.database, ADMINISTRATOR);
   const second = { username: 'bekele', password: 'another-passphrase' };
 
-  const { exitCode, output } = await runCommand('setup', system.database, second);
+  const { exitCode, output } = await runCommand('setup', system.database, second, TRIAL_KEY);
 
   expect(exitCode).toBe(1);
   expect(output).toContain('already has a System Administrator');
+  expect(output).toContain('ENCRYPTION_KEY is the public trial key');
   expect((await system.client().post('/api/session', second)).status).toBe(401);
 });
 

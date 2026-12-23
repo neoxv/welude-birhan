@@ -6,6 +6,9 @@ const ALGORITHM = 'aes-256-gcm';
 const NONCE_LENGTH = 12;
 const TAG_LENGTH = 16;
 
+/** The value is there, but this ENCRYPTION_KEY does not open it. The message holds no part of it. */
+export class CannotDecrypt extends Error {}
+
 /**
  * Encrypts what must stay secret even from someone who has a copy of the database. The key is not
  * in the database: it comes from ENCRYPTION_KEY, and without it nothing can be read again.
@@ -32,7 +35,8 @@ export class Encryption {
 
   decrypt(stored: string, place: string): string {
     const [version, content = ''] = stored.split('.');
-    if (version !== VERSION) throw new Error(`A value for ${place} is not encrypted as expected`);
+    if (version !== VERSION)
+      throw new CannotDecrypt(`A value for ${place} is not encrypted as expected`);
     const bytes = Buffer.from(content, 'base64url');
     const nonce = bytes.subarray(0, NONCE_LENGTH);
     const tag = bytes.subarray(NONCE_LENGTH, NONCE_LENGTH + TAG_LENGTH);
@@ -43,7 +47,7 @@ export class Encryption {
       const encrypted = bytes.subarray(NONCE_LENGTH + TAG_LENGTH);
       return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString('utf8');
     } catch (cause) {
-      throw new Error(
+      throw new CannotDecrypt(
         `A value for ${place} cannot be decrypted. Either ENCRYPTION_KEY is not the one it was encrypted with, or the value was changed or moved`,
         { cause },
       );

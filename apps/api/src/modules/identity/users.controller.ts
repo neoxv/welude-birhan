@@ -75,11 +75,16 @@ export class UsersController {
     return this.users.setActive(id, active);
   }
 
-  /** Unlocks an account after too many failed attempts to sign in. */
+  /** Unlocks another user's account after too many failed attempts. */
   @Post(':id/unlock')
   @Returns(UserAccount)
   @Refuses(HttpStatus.NOT_FOUND, 'There is no such user')
-  async unlock(@Param({ schema: UserPath }) { id }: z.infer<typeof UserPath>) {
+  @Refuses(HttpStatus.CONFLICT, 'It is your own account, whose password could be guessed on and on')
+  async unlock(
+    @Param({ schema: UserPath }) { id }: z.infer<typeof UserPath>,
+    @CurrentUser() user: User,
+  ) {
+    refuseOwnAccount(user, id);
     await this.accounts.unlock(id);
     return this.users.find(id);
   }

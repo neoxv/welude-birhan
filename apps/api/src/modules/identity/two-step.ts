@@ -1,12 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import type { Role, TwoStepSetup, TwoStepState } from '@wbssms/shared/identity';
 import { and, eq, isNull } from 'drizzle-orm';
 import { Secret, TOTP } from 'otpauth';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
-import { Encryption } from '../../platform/encryption.ts';
+import { CannotDecrypt, Encryption } from '../../platform/encryption.ts';
 import { AuditTrail, changesBetween, SENSITIVE } from '../audit/index.ts';
 import { AccountProtection } from './account-protection.ts';
 import { type AccountRow, lockAccount } from './account-row.ts';
@@ -25,6 +25,8 @@ const CODE_SECONDS = 30;
  */
 @Injectable()
 export class TwoStep {
+  readonly #logger = new Logger(TwoStep.name);
+
   constructor(
     @Inject(Database) private readonly database: Database,
     @Inject(Clock) private readonly clock: Clock,
@@ -139,14 +141,23 @@ export class TwoStep {
 
   /**
    * Accepts a code from the app or a recovery code, each only once, and tells which it was. The
-   * account must be locked, so that the same code cannot be used twice at the same moment.
+   * account must be locked, so that the same code cannot be used twice at the same moment. Without
+   * the right encryption key, codes from the app cannot be checked, but recovery codes still work.
    */
-  async accept(row: AccountRow, code: string): Promise<SecondStep | undefined> {
+  async accept(row: AccountRow, code: string): Promise<SecondStep | CodeRefusal> {
     if (!row.twoStepSecret) throw new Error('This account has no two-step sign-in');
     const digits = digitsOf(code);
     if (/^\d{6}$/.test(digits)) {
-      const counter = this.#counterOf(this.#decrypt(row.id, row.twoStepSecret), digits);
-      if (counter === undefined || counter <= (row.twoStepLastCounter ?? 0)) return undefined;
+      let secret: string;
+      try {
+        secret = this.#decrypt(row.id, row.twoStepSecret);
+      } catch (error) {
+        if (!(error instanceof CannotDecrypt)) throw error;
+        this.#logger.error(error);
+        return 'codes_unreadable';
+      }
+      const counter = this.#counterOf(secret, digits);
+      if (counter === undefined || counter <= (row.twoStepLastCounter ?? 0)) return 'wrong_code';
       await this.#update(row.id, { twoStepLastCounter: counter });
       return 'app';
     }
@@ -155,7 +166,7 @@ export class TwoStep {
       .set({ spentAt: this.clock.now() })
       .where(and(unspent(row.id), eq(recoveryCode.codeHash, hashRecoveryCode(code))))
       .returning({ id: recoveryCode.id });
-    return spent.length > 0 ? 'recovery_code' : undefined;
+    return spent.length > 0 ? 'recovery_code' : 'wrong_code';
   }
 
   /** Answers whether there was anything to turn off. */
@@ -230,6 +241,9 @@ export class TwoStep {
 
 /** How a user passed the second step. */
 export type SecondStep = 'app' | 'recovery_code';
+
+/** Why a code was not accepted. `codes_unreadable` is the fault of the server and not of the user. */
+export type CodeRefusal = 'wrong_code' | 'codes_unreadable';
 
 const unspent = (accountId: string) =>
   and(eq(recoveryCode.accountId, accountId), isNull(recoveryCode.spentAt));
