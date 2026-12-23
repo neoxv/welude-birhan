@@ -9,8 +9,9 @@ import {
   createSession,
   openSession,
 } from '../support/attendance.ts';
+import { familyOf } from '../support/family.ts';
 import { CHILD_FORM, fileForm, FIRST_SEMESTER, setStatus } from '../support/membership.ts';
-import { HANA, register, YONAS } from '../support/people.ts';
+import { bornOn, HANA, register, YONAS } from '../support/people.ts';
 import { queryAsOwner } from '../support/postgres.ts';
 import type { TestSystem } from '../support/system.ts';
 import { test } from '../support/test.ts';
@@ -69,9 +70,10 @@ test('someone is checked in by name with a reason, and who did it is kept', asyn
       person_id: hana,
       changes: {
         sessionId: { old: null, new: id },
-        status: { old: null, new: 'present' },
         method: { old: null, new: 'name' },
-        reason: { old: null, new: 'no_card' },
+        // As with the rest of a person's standing, the log says only that there is a value.
+        status: { sensitive: true },
+        reason: { sensitive: true },
       },
     },
   ]);
@@ -92,6 +94,42 @@ test('a check-in needs a reason and someone in the register', async ({ system })
     'people.person_not_found',
   ]);
   expect((await operator.get(`${SESSIONS}/${id}`)).body.present).toBe(0);
+});
+
+test('someone who is neither Learner nor Member is refused, without their name', async ({
+  system,
+}) => {
+  const { operator, id, hana } = await openedSession(system);
+  const officer = await signInWith(system, { role: 'records_officer' });
+  // Hana's guardian, who is on record only for her.
+  const [sara] = (await familyOf(officer, hana)).relatives;
+
+  const { status, body } = await operator.post(`${SESSIONS}/${id}/check-ins`, {
+    personId: sara.personId,
+    reason: 'lost',
+  });
+
+  expect([status, body.code]).toEqual([409, 'attendance.not_registered']);
+  expect(JSON.stringify(body)).not.toMatch(/Sara|Girma|Wolde/);
+  expect((await operator.get(`${SESSIONS}/${id}/people`)).body.items).toEqual([]);
+});
+
+test('a child too young for a Section, and someone registered during the Session, can come', async ({
+  system,
+}) => {
+  system.clock.set('2026-12-20T19:00:00Z');
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const operator = await signInWith(system, { role: 'attendance_operator' });
+  const programId = await createProgram(system, 'Vigil');
+  const id = await openSession(operator, programId, { time: '22:00' });
+  const baby = await register(officer, bornOn(HANA, '2025-01-01'));
+  // After midnight at the school, so on the day after that of the Session.
+  system.clock.set('2026-12-20T22:00:00Z');
+  const yonas = await register(officer, YONAS);
+
+  for (const personId of [baby, yonas]) {
+    expect((await checkIn(operator, id, personId)).record.status).toBe('late');
+  }
 });
 
 describe('late', () => {
@@ -208,9 +246,10 @@ describe('a Terminated Member', () => {
     await fileForm(officer, yonas, FIRST_SEMESTER);
     await setStatus(system, yonas, 'terminated', '2026-12-21');
     const programId = await createProgram(system, 'Bible study', [YOUTH]);
-    const next = await openSession(operator, programId, { date: '2026-12-21' });
-
     expect((await checkIn(operator, id, yonas)).isRepeat).toBe(false);
+
+    system.clock.set('2026-12-21T06:00:00Z');
+    const next = await openSession(operator, programId, { date: '2026-12-21' });
     const { status, body } = await operator.post(`${SESSIONS}/${next}/check-ins`, {
       personId: yonas,
       reason: 'lost',
@@ -274,7 +313,9 @@ describe('the name search', () => {
     expect(await search('sara')).toEqual([]);
     // These mean something to the database, and nothing here.
     for (const sign of ['%%', '__', '\\\\']) expect(await search(sign)).toEqual([]);
-    for (const wrong of ['', ' ', 'h ', 'hana%00']) {
+    // Single letters narrow a search down, but alone they would list nearly everyone.
+    expect(await search('h alemu')).toEqual(['Hana']);
+    for (const wrong of ['', ' ', 'h ', 'a a', 'h d a', 'hana%00']) {
       const { status } = await operator.get(`${SESSIONS}/${id}/name-search?name=${wrong}`);
       expect(status).toBe(400);
     }
@@ -295,6 +336,24 @@ describe('the name search', () => {
     expect(names).toHaveLength(20);
     expect([names[0], names.at(-1)]).toEqual(['Abela', 'Abelt']);
   });
+});
+
+test('each name search is logged with how many it found, and not with the name', async ({
+  system,
+}) => {
+  const { operator, id } = await openedSession(system);
+  const { user } = (await operator.get('/api/session')).body;
+
+  await operator.get(`${SESSIONS}/${id}/name-search?name=hana`);
+  await operator.get(`${SESSIONS}/${id}/name-search?name=nobody`);
+
+  const entries = await auditEntries(system, 'attendance.people_searched');
+  expect(entries).toMatchObject([
+    { actor_id: user.id, record_type: 'attendance.session', record_id: id, person_id: null },
+    { actor_id: user.id, record_type: 'attendance.session', record_id: id, person_id: null },
+  ]);
+  expect(entries.map(({ details }) => details)).toEqual([{ results: 1 }, { results: 0 }]);
+  expect(JSON.stringify(entries)).not.toMatch(/hana|nobody/i);
 });
 
 describe('only while the Session is open', () => {

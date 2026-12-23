@@ -1,13 +1,17 @@
 import type { Session } from '@wbssms/shared/attendance';
+import type { Role } from '@wbssms/shared/identity';
 import { describe, expect } from 'vitest';
 import { auditEntries } from '../support/audit.ts';
 import {
+  checkIn,
   closeSession,
   createProgram,
   createSession,
   openSession,
   THIS_MORNING,
 } from '../support/attendance.ts';
+import { HANA, register, YONAS } from '../support/people.ts';
+import type { TestSystem } from '../support/system.ts';
 import { test } from '../support/test.ts';
 import { signInWith, YOUTH } from '../support/users.ts';
 
@@ -179,7 +183,91 @@ test('a Session is opened once', async ({ system }) => {
   ]) {
     expect([status, body.code]).toEqual([404, 'attendance.session_not_found']);
   }
-  expect(await openSession(operator, programId, { date: '2026-12-21' })).toEqual(
-    expect.any(String),
-  );
+  expect(await openSession(operator, programId, { time: '10:00' })).toEqual(expect.any(String));
+});
+
+describe('attendance is taken from 3 hours before the Session begins until 12 hours after', () => {
+  /** A night vigil that begins at 22:00 in Addis Ababa, which is 19:00 in UTC, and two Learners. */
+  async function vigil(system: TestSystem) {
+    const officer = await signInWith(system, { role: 'records_officer' });
+    const [hana, yonas] = [await register(officer, HANA), await register(officer, YONAS)];
+    const operator = await signInWith(system, { role: 'attendance_operator' });
+    const id = await createSession(operator, await createProgram(system, 'Vigil', [YOUTH]), {
+      time: '22:00',
+    });
+    /** Someone who has just signed in, at this moment. */
+    const at = (now: string, role: Role = 'attendance_operator') => {
+      system.clock.set(now);
+      return signInWith(system, { role });
+    };
+    return { id, hana, yonas, at };
+  }
+  const attendance = {
+    from: '2026-12-20T16:00:00.000Z',
+    until: '2026-12-21T07:00:00.000Z',
+  };
+  const tooEarly = [409, 'attendance.too_early'];
+  const tooLate = [409, 'attendance.too_late'];
+
+  test('it opens then and not before or after', async ({ system }) => {
+    const { id, at } = await vigil(system);
+    const attempt = async (now: string) => {
+      const operator = await at(now);
+      const { status, body } = await operator.post(`${SESSIONS}/${id}/open`);
+      return [status, body.code ?? body.attendance.timing];
+    };
+
+    expect(await attempt('2026-12-20T15:59:59.999Z')).toEqual(tooEarly);
+    expect(await attempt('2026-12-21T07:00:00.001Z')).toEqual(tooLate);
+    const operator = await at('2026-12-21T07:00:01Z');
+    expect((await operator.get(`${SESSIONS}/${id}`)).body.state).toBe('scheduled');
+    expect(await auditEntries(system, 'attendance.session_opened')).toEqual([]);
+    expect(await attempt('2026-12-20T16:00:00Z')).toEqual([200, 'during']);
+  });
+
+  test('a Session left open takes no attendance and names nobody once it is over', async ({
+    system,
+  }) => {
+    const { id, hana, yonas, at } = await vigil(system);
+    await (await at('2026-12-20T16:00:00Z')).post(`${SESSIONS}/${id}/open`);
+
+    const inTime = await at('2026-12-21T07:00:00Z');
+    expect((await inTime.get(`${SESSIONS}/${id}`)).body.attendance).toEqual({
+      ...attendance,
+      timing: 'during',
+    });
+    expect((await inTime.get(`${SESSIONS}/${id}/name-search?name=yonas`)).status).toBe(200);
+    expect((await inTime.get(`${SESSIONS}/${id}/people`)).body.items).toHaveLength(1);
+    expect((await checkIn(inTime, id, yonas)).record.status).toBe('late');
+
+    const after = await at('2026-12-21T07:00:00.001Z');
+    expect((await after.get(`${SESSIONS}/${id}`)).body).toMatchObject({
+      state: 'open',
+      late: 1,
+      attendance: { ...attendance, timing: 'after' },
+    });
+    for (const { status, body } of [
+      await after.get(`${SESSIONS}/${id}/name-search?name=hana`),
+      await after.post(`${SESSIONS}/${id}/check-ins`, { personId: hana, reason: 'lost' }),
+      await after.post(`${SESSIONS}/${id}/check-ins`, { personId: yonas, reason: 'lost' }),
+    ]) {
+      expect([status, body.code]).toEqual(tooLate);
+      expect(JSON.stringify(body)).not.toMatch(/Hana|Yonas/);
+    }
+    expect((await after.get(`${SESSIONS}/${id}/people`)).body).toEqual({ items: [], withheld: 1 });
+
+    // Someone who may see basic details anyway still sees who came.
+    const officer = await at('2026-12-21T07:00:00.001Z', 'hr_officer');
+    expect((await officer.get(`${SESSIONS}/${id}/people`)).body.items).toHaveLength(1);
+  });
+
+  test('before it, the Session says from when', async ({ system }) => {
+    const { id, at } = await vigil(system);
+    const operator = await at('2026-12-20T15:59:59.999Z');
+
+    expect((await operator.get(`${SESSIONS}/${id}`)).body.attendance).toEqual({
+      ...attendance,
+      timing: 'before',
+    });
+  });
 });

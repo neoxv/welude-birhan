@@ -296,19 +296,23 @@ In API tests, `support/cards.ts` has `print`, `printed` and `codesOf`, and `supp
 
 The attendance module owns Programs, Sessions and the records of who came. Its parts:
 
-| File           | What it decides                                                                                                                                                          |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `attendees.ts` | The Roster: `isExpected` is the whole rule. Also whose names a user sees, and the name search                                                                            |
-| `check-in.ts`  | `checkIn` is the only way in which someone is recorded as having come. It judges who is Late, and refuses Terminated Members, and answers a repeat with the first record |
-| `sessions.ts`  | The states of a Session. `whileOpen` runs work that is allowed only while it is open, and that holds up its closing until the work is done                               |
-| `programs.ts`  | `coversProgram`: someone limited to Sections runs a Program only if every Section of it is theirs, and never an open one. `requireProgram` refuses the rest              |
+| File                   | What it decides                                                                                                                                                                                                    |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `attendees.ts`         | The Roster: `isExpected` is the whole rule. Also whose names a user sees, and the name search                                                                                                                      |
+| `attendance-window.ts` | When attendance can be taken: from 3 hours before a Session begins until 12 hours after. The only place with these two limits                                                                                      |
+| `check-in.ts`          | `checkIn` is the only way in which someone is recorded as having come. It judges who is Late, refuses Terminated Members and people who are only a relative of someone, and answers a repeat with the first record |
+| `sessions.ts`          | The states of a Session. `whileOpen` runs work that is allowed only while it is open and within the window, and that holds up its closing until the work is done                                                   |
+| `programs.ts`          | `coversProgram`: someone limited to Sections runs a Program only if every Section of it is theirs, and never an open one. `requireProgram` refuses the rest                                                        |
 
 - A Session is on the day in Addis Ababa on which it begins: `dayOf(session)`. The Section, Category and Status of that day decide who is on the Roster, whom a Section Head meets and who is refused as Terminated, also when the Session is read later. So ask the people module with `dayOf(session)`.
-- Someone with `sessions.run` but without `basic_details.view` gets names only while the Session is open. The API then counts the others in `withheld`.
+- Attendance is taken only within the window of `attendance-window.ts`, both ends included. Opening, check-in, the name search and the names for operators are refused or withheld outside it, with `attendance.too_early` or `attendance.too_late`. Do every kind of check-in, also by card (#19), through `CheckIn.checkIn`, and whatever else belongs to the door through `whileOpen`.
+- The state of a Session does not change when its window ends: one left open stays Open, takes no attendance, and can still be closed. So closing (#20) must not ask for the window, and must not go through `whileOpen`. A correction of a closed Session is not a check-in and has no window either. For a page, `SessionDetails.attendance` has the two moments and where the present one is.
+- Someone with `sessions.run` but without `basic_details.view` gets names only while the Session is open and within the window. The API then counts the others in `withheld`.
+- Each name search is logged as `attendance.people_searched` with the number of results. The searched text is never logged. The status and reason of a record are `sensitive` in the log.
 - To close a Session, update its row in a transaction. That waits for the check-ins under way, and those that come later are refused.
-- For a time at the school, use `momentAt('2026-12-27', '09:30')`, and `daysAfter` and `startOfWeek` to count days. On a page, `useDates().showTime` shows only the time.
+- For a time at the school, use `momentAt('2026-12-27', '09:30')`, and `daysAfter` and `startOfWeek` to count days.
 
-In API tests, `support/attendance.ts` has `createProgram`, `createSession`, `openSession` and `checkIn`.
+In API tests, `support/attendance.ts` has `createProgram`, `createSession`, `openSession` and `checkIn`. The clock starts at 12:00 on 20 December 2026, so a Session of that day can be opened if it begins from 00:00 to 15:00.
 
 ## Audit trail
 

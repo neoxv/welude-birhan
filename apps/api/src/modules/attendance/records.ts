@@ -51,7 +51,7 @@ export class Records {
       changes: changesBetween(
         null,
         { sessionId, status, method: method ?? null, reason: reason ?? null },
-        { sensitive: [] },
+        { sensitive: ['status', 'reason'] },
       ),
     });
     return { record: recordFrom(added), isRepeat: false };

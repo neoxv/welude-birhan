@@ -29,7 +29,7 @@ interface Props {
 /** Finds someone by name, asks why they have no card and checks them in: three steps, one hand. */
 export function CheckInByName({ sessionId, people }: Props) {
   const { t } = useTranslation();
-  const { showTime } = useDates();
+  const { showMoment } = useDates();
   const sectionName = useSectionNames();
   const queryClient = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
@@ -96,7 +96,7 @@ export function CheckInByName({ sessionId, people }: Props) {
           t(done.isRepeat ? 'attendance:checkIn.repeat' : 'attendance:checkIn.done', {
             name: nameOf(done.person),
             status: t(`attendance:statuses.${done.record.status}`),
-            time: showTime(done.record.recordedAt),
+            time: showMoment(done.record.recordedAt),
           })}
       </Notice>
       {search.error && <Failure error={search.error} />}
@@ -135,7 +135,7 @@ export function CheckInByName({ sessionId, people }: Props) {
                       <strong>{nameOf(person)}</strong>
                       <span>{about(person)}</span>
                       {since && (
-                        <span>{t('attendance:checkIn.already', { time: showTime(since) })}</span>
+                        <span>{t('attendance:checkIn.already', { time: showMoment(since) })}</span>
                       )}
                     </button>
                   </li>

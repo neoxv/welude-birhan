@@ -4,11 +4,15 @@ import type { CheckedIn, CheckInReason, Session } from '@wbssms/shared/attendanc
 import { requireAccess, type User } from '../../platform/access.ts';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
-import { People } from '../people/index.ts';
+import { People, type PersonOnDay } from '../people/index.ts';
 import { Thresholds } from '../settings/index.ts';
 import { dayOf } from './attendees.ts';
 import { Records } from './records.ts';
 import { Sessions } from './sessions.ts';
+
+/** Whether someone is in the register for themselves, and not only as the relative of another. */
+const isRegistered = ({ isLearner, memberNumber }: PersonOnDay): boolean =>
+  isLearner || memberNumber !== null;
 
 /** How an operator knows who has come. */
 export interface Recognised {
@@ -48,6 +52,13 @@ export class CheckIn {
           'There is no such person',
         );
       }
+      if (!isRegistered(person) && !(await this.#isRegisteredToday(personId))) {
+        throw new ApiError(
+          HttpStatus.CONFLICT,
+          'attendance.not_registered',
+          'This person is neither a Learner nor a Member',
+        );
+      }
       if (person.status === 'terminated') {
         throw new ApiError(
           HttpStatus.CONFLICT,
@@ -65,6 +76,12 @@ export class CheckIn {
       });
       return { person, ...added };
     });
+  }
+
+  /** For someone who was registered after midnight, during a Session that began the day before. */
+  async #isRegisteredToday(personId: string): Promise<boolean> {
+    const today = (await this.people.byIds([personId])).get(personId);
+    return today !== undefined && isRegistered(today);
   }
 
   /** Someone who comes when the grace period ends is still in time. */
