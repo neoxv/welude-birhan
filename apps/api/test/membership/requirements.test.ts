@@ -14,7 +14,7 @@ import {
 } from '../support/membership.ts';
 import { record, signInAsHrHead, termination } from '../support/decisions.ts';
 import { registerWithGuardian } from '../support/family.ts';
-import { bornOn, HANA, register, YONAS } from '../support/people.ts';
+import { answered, bornOn, HANA, register, YONAS } from '../support/people.ts';
 import { queryAsOwner } from '../support/postgres.ts';
 import { INTERMEDIATES } from '../support/settings.ts';
 import { test } from '../support/test.ts';
@@ -92,7 +92,10 @@ test('on the 18th Ethiopian birthday the Permanent Form takes the place of the C
   const person = bornOn(HANA, '2008-12-21');
   const id = await register(officer, person);
   const attempt = async (form: object) => {
-    const { status, body } = await officer.post('/api/members', { ...person, form });
+    const { status, body } = await officer.post('/api/members', {
+      ...(await answered(officer, person)),
+      form,
+    });
     return [status, body.code];
   };
 

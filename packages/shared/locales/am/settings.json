@@ -206,7 +206,7 @@
     "failedAttempts": "መለያ ከመቆለፉ በፊት የሚፈቀዱ ያልተሳኩ ሙከራዎች",
     "idleMinutes": "ያለ ሥራ ቆይቶ ከመውጣት በፊት ያሉ ደቂቃዎች",
     "lateGraceMinutes": "ከተጀመረ በኋላ ዘግይቷል ከመባሉ በፊት ያሉ ደቂቃዎች",
-    "lockingDays": "መርሐ ግብሩ የሚቆለፍበት የቀናት ብዛት",
+    "lockingDays": "ክፍለ ጊዜው የሚቆለፍበት የቀናት ብዛት",
     "range": "ከ{{first}} እስከ {{last}} ያለ ሙሉ ቁጥር"
   },
   "numberFormat": {

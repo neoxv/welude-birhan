@@ -1,4 +1,7 @@
 import type { TestClient } from './client.ts';
+import { answered } from './people.ts';
+import { queryAsOwner } from './postgres.ts';
+import type { TestSystem } from './system.ts';
 
 /** Forms that have everything they need. */
 export const CHILD_FORM = { type: 'child' };
@@ -38,7 +41,10 @@ export async function fileForm(officer: TestClient, personId: string, form: obje
 
 /** Registers a newcomer who files a Form at once. */
 export async function registerMember(officer: TestClient, person: object, form: object) {
-  const { status, body } = await officer.post('/api/members', { ...person, form });
+  const { status, body } = await officer.post('/api/members', {
+    ...(await answered(officer, person)),
+    form,
+  });
   if (status !== 201) throw new Error(`Not registered: ${status} ${JSON.stringify(body)}`);
   return body as { id: string; memberNumber: string };
 }
@@ -54,3 +60,24 @@ export async function standingOf(browser: TestClient, personId: string) {
 /** The Membership as its tab in the profile shows it. */
 export const membershipOf = async (browser: TestClient, personId: string) =>
   (await browser.get(`/api/people/${personId}/membership`)).body;
+
+/**
+ * Gives a Member a Category or Status that no rule allows them, or that would take years, for tests
+ * of what others make of it. Otherwise record a decision, as in `support/decisions.ts`.
+ */
+const setPeriod =
+  (kind: 'category' | 'status') =>
+  async (system: TestSystem, personId: string, value: string, from: string): Promise<void> => {
+    await queryAsOwner(
+      system.database,
+      `UPDATE membership.${kind}_period SET ends_on = greatest(date '${from}', starts_on) - 1
+         FROM membership.membership m
+         WHERE m.id = membership_id AND m.person_id = '${personId}'
+           AND (ends_on IS NULL OR ends_on >= '${from}');
+       INSERT INTO membership.${kind}_period (id, membership_id, ${kind}, starts_on)
+         SELECT gen_random_uuid(), id, '${value}', '${from}'
+         FROM membership.membership WHERE person_id = '${personId}'`,
+    );
+  };
+export const setCategory = setPeriod('category');
+export const setStatus = setPeriod('status');

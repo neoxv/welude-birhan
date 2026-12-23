@@ -16,6 +16,7 @@ export class RegistrationController {
   @Post()
   @Returns(RegisteredPerson, HttpStatus.CREATED)
   @Refuses(HttpStatus.BAD_REQUEST, 'A required detail is missing, or one cannot be right')
+  @Refuses(HttpStatus.CONFLICT, 'Someone on record may be the same person, and is undecided')
   register(
     @Body({ schema: NewPerson }) newcomer: NewPerson,
     @CurrentAccess() access: Access,

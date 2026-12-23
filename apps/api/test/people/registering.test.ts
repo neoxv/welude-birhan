@@ -1,6 +1,6 @@
 import { expect } from 'vitest';
 import { auditEntries } from '../support/audit.ts';
-import { bornOn, HANA, register, YONAS } from '../support/people.ts';
+import { answered, bornOn, HANA, register, YONAS } from '../support/people.ts';
 import { queryAsOwner } from '../support/postgres.ts';
 import { ADULTS, INTERMEDIATES, JUNIORS, YOUTH_TO_35 } from '../support/settings.ts';
 import { test } from '../support/test.ts';
@@ -133,10 +133,8 @@ test('names are in English spelling', async ({ system }) => {
 test('phone numbers are kept in one international format', async ({ system }) => {
   const officer = await signInWith(system, { role: 'records_officer' });
   const store = async (phone: string) => {
-    const { status, body } = await officer.post('/api/people', {
-      ...YONAS,
-      contact: { phones: [phone] },
-    });
+    const yonas = await answered(officer, { ...YONAS, contact: { phones: [phone] } });
+    const { status, body } = await officer.post('/api/people', yonas);
     if (status !== 201) return status;
     return (await officer.get(`/api/people/${body.id}`)).body.contact.phones[0];
   };
@@ -206,7 +204,8 @@ test('the officer may choose another Section than the suggested one', async ({ s
 test('a birth in the future is refused, but not one whose estimate is', async ({ system }) => {
   const officer = await signInWith(system, { role: 'records_officer' });
   const birthDateAfter = async (date: string, precision: string) => {
-    const { status, body } = await officer.post('/api/people', bornOn(HANA, date, precision));
+    const hana = await answered(officer, bornOn(HANA, date, precision));
+    const { status, body } = await officer.post('/api/people', hana);
     if (status !== 201) return [status, body.code];
     return (await officer.get(`/api/people/${body.id}`)).body.personal.birthDate;
   };

@@ -12,7 +12,7 @@ import {
   standingOf,
   TRANSFER,
 } from '../support/membership.ts';
-import { bornOn, HANA, moveToSection, register, YONAS } from '../support/people.ts';
+import { bornOn, HANA, moveToSection, register, SARA, YONAS } from '../support/people.ts';
 import { queryAsOwner } from '../support/postgres.ts';
 import { ADULTS } from '../support/settings.ts';
 import { startTestSystem, type TestSystem } from '../support/system.ts';
@@ -29,6 +29,14 @@ afterEach(() => system.stop());
 const FORMAT = '/api/settings/member-number-format';
 const numberOf = async (person: object, form: object) =>
   (await registerMember(officer, person, form)).memberNumber;
+/** Names for 160 people of whom no two are alike, so that nobody is asked about duplicates. */
+const differentNames = (index: number) => ({
+  givenName: 'Abebe Dawit Genet Hiwot Kidist Lemma Marta Rahel Samuel Yonas'.split(' ')[index % 10],
+  fatherName: (
+    'Bekele Berhanu Desta Fikre Girma Mulugeta Nigussie Solomon ' +
+    'Tadesse Tewodros Tsegaye Worku Yosef Zenebe Eyob Mekonnen'
+  ).split(' ')[Math.floor(index / 10)],
+});
 /** As if this many numbers had been issued. */
 const issued = (letter: string, year: number, count: number) =>
   queryAsOwner(
@@ -175,8 +183,14 @@ describe('issuing', () => {
   test('many simultaneous registrations all receive different numbers', async () => {
     const [children, adults] = [40, 40];
     const numbers = await Promise.all([
-      ...Array.from({ length: children }, () => numberOf(HANA, CHILD_FORM)),
-      ...Array.from({ length: adults }, () => numberOf(YONAS, FIRST_SEMESTER)),
+      ...Array.from({ length: children }, (_, index) => {
+        const relative = { kind: 'new', ...SARA, ...differentNames(index + 100) };
+        const child = { ...HANA, ...differentNames(index), family: { guardian: { relative } } };
+        return numberOf(child, CHILD_FORM);
+      }),
+      ...Array.from({ length: adults }, (_, index) =>
+        numberOf({ ...YONAS, ...differentNames(index + 50) }, FIRST_SEMESTER),
+      ),
     ]);
 
     const expected = (letter: string, count: number) =>

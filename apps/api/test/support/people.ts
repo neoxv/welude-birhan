@@ -29,11 +29,53 @@ export const HANA = {
   family: { guardian: { relative: { kind: 'new', ...SARA } } },
 };
 
-/** Registers a Learner through the API and gives their id. */
+/**
+ * Registers a Learner through the API and gives their id. Anyone whom they or their new guardian
+ * resemble is somebody else, so that a test may use the same names again.
+ */
 export async function register(officer: TestClient, person: object): Promise<string> {
-  const { status, body } = await officer.post('/api/people', person);
+  const { status, body } = await officer.post('/api/people', await answered(officer, person));
   if (status !== 201) throw new Error(`Not registered: ${status} ${JSON.stringify(body)}`);
   return body.id;
+}
+
+interface Draft {
+  givenName?: string;
+  fatherName?: string;
+  grandfatherName?: string;
+  personal?: { birthDate?: object };
+  contact?: { phones: string[] };
+  family?: { guardian?: { relative?: Relative } };
+}
+type Relative = { kind?: string; id?: string; phones?: string[] };
+
+/** The person as they are sent after each possible duplicate was found to be somebody else. */
+export async function answered(officer: TestClient, person: object): Promise<object> {
+  const { givenName, fatherName, grandfatherName, personal, contact, family } = person as Draft;
+  const relative = family?.guardian?.relative;
+  const isNew = relative?.kind === 'new';
+  const notDuplicateOf = await notDuplicates(officer, {
+    as: 'learner',
+    ...{ givenName, fatherName, grandfatherName },
+    birthDate: personal?.birthDate,
+    phones: contact?.phones ?? [],
+    ...(isNew ? { guardianPhones: relative.phones ?? [] } : { guardianId: relative?.id }),
+  });
+  if (!isNew) return { ...person, notDuplicateOf };
+  const guardian = {
+    ...family!.guardian,
+    relative: {
+      ...relative,
+      notDuplicateOf: await notDuplicates(officer, { as: 'relative', ...relative }),
+    },
+  };
+  return { ...person, notDuplicateOf, family: { ...family, guardian } };
+}
+
+/** Everyone whom this search finds, as the answer that they are somebody else. */
+export async function notDuplicates(officer: TestClient, search: object): Promise<string[]> {
+  const { status, body } = await officer.post('/api/duplicates/search', search);
+  return status === 200 ? body.items.map(({ id }: { id: string }) => id) : [];
 }
 
 /** `YONAS` or `HANA` with another birth date. */

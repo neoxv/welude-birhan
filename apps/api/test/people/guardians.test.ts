@@ -1,7 +1,7 @@
 import { expect } from 'vitest';
 import { auditEntries } from '../support/audit.ts';
 import { familyOf, guardedBy, registerWithGuardian, relationship, tie } from '../support/family.ts';
-import { bornOn, HANA, register, SARA, YONAS } from '../support/people.ts';
+import { answered, bornOn, HANA, register, SARA, YONAS } from '../support/people.ts';
 import { queryAsOwner } from '../support/postgres.ts';
 import { test } from '../support/test.ts';
 import { CHILDREN, signInWith, YOUTH } from '../support/users.ts';
@@ -23,7 +23,8 @@ test('the Ethiopian birthday decides who is under 18, also for an estimate', asy
   // 11 Tahsas 2019 is 20 December 2026.
   const officer = await signInWith(system, { role: 'records_officer' });
   const attempt = async (date: string, precision: string) =>
-    (await officer.post('/api/people', bornOn(YONAS, date, precision))).status;
+    (await officer.post('/api/people', await answered(officer, bornOn(YONAS, date, precision))))
+      .status;
 
   // 11 and 12 Tahsas 2001. A Gregorian birthday would come on other days.
   expect(await attempt('2008-12-20', 'day')).toBe(201);
@@ -101,12 +102,13 @@ test('siblings share a guardian who is on record', async ({ system }) => {
 test('the required phone may be the guardian\u2019s', async ({ system }) => {
   const officer = await signInWith(system, { role: 'records_officer' });
   const attempt = async (person: object, phones: string[], guardian?: typeof SARA | string) => {
-    const { status, body } = await officer.post('/api/people', {
+    const sent = {
       ...person,
       contact: { phones },
       family: undefined,
       ...(guardian && guardedBy(guardian)),
-    });
+    };
+    const { status, body } = await officer.post('/api/people', await answered(officer, sent));
     return status === 201 ? status : [status, body.code, body.fields[0].path];
   };
   const refused = [400, 'family.phone_missing', 'contact.phones.0'];
@@ -130,7 +132,8 @@ test('a guardian is an adult who exists', async ({ system }) => {
   const hana = await register(officer, HANA);
   const yonas = await register(officer, YONAS);
   const attempt = async (guardian: string) => {
-    const { status, body } = await officer.post('/api/people', { ...HANA, ...guardedBy(guardian) });
+    const child = await answered(officer, { ...HANA, ...guardedBy(guardian) });
+    const { status, body } = await officer.post('/api/people', child);
     return [status, body.code];
   };
 

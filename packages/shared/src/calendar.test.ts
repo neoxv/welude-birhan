@@ -5,16 +5,20 @@ import english from '../locales/en/calendar.json' with { type: 'json' };
 import {
   ageOn,
   dateInAddisAbaba,
+  daysAfter,
+  daysBetween,
   type EnteredDate,
   enteredAs,
   formatDate,
   IsoDate,
   isMinor,
+  momentAt,
   monthsAfter,
   problemWith,
   recordBirth,
   recordDate,
   startOfDay,
+  startOfWeek,
   timeInAddisAbaba,
   toEthiopian,
   toGregorian,
@@ -110,6 +114,29 @@ test('a day in Addis Ababa begins at 21:00 UTC on the day before, and its clock 
   expect(startOfDay('2027-01-01').toISOString()).toBe('2026-12-31T21:00:00.000Z');
   expect(timeInAddisAbaba(new Date('2026-12-31T21:00:00Z'))).toBe('00:00');
   expect(timeInAddisAbaba(new Date('2026-12-20T05:21:59Z'))).toBe('08:21');
+});
+
+test('a time on a day in Addis Ababa is a moment', () => {
+  expect(momentAt('2027-01-01', '00:00').toISOString()).toBe('2026-12-31T21:00:00.000Z');
+  expect(momentAt('2027-01-01', '09:30').toISOString()).toBe('2027-01-01T06:30:00.000Z');
+  expect(momentAt('2027-01-01', '23:59').toISOString()).toBe('2027-01-01T20:59:00.000Z');
+});
+
+test('counting days goes on through the end of a month and of a year', () => {
+  expect(daysAfter('2026-12-27', 7)).toBe('2027-01-03');
+  expect(daysAfter('2028-02-28', 1)).toBe('2028-02-29');
+  expect(daysAfter('2027-01-01', -1)).toBe('2026-12-31');
+  expect(daysBetween('2028-02-28', '2028-03-01')).toBe(2);
+  expect(daysBetween('2027-01-01', '2026-12-31')).toBe(-1);
+});
+
+test.each([
+  { day: '2026-12-20', monday: '2026-12-14', note: 'a Sunday ends its week' },
+  { day: '2026-12-21', monday: '2026-12-21', note: 'a Monday' },
+  { day: '2027-01-01', monday: '2026-12-28', note: 'a Friday in the next year' },
+  { day: '1969-12-31', monday: '1969-12-29', note: 'a Wednesday before 1970' },
+])('the week of $day begins on $monday: $note', ({ day, monday }) => {
+  expect(startOfWeek(day)).toBe(monday);
 });
 
 describe('age', () => {
