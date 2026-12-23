@@ -6,18 +6,19 @@ The language of the domain is in `GLOSSARY.md`, what to build in `docs/specs/ver
 
 Needs Node 24.12 or later, and Docker. Run `npm ci` once.
 
-| Command                           | What it does                                                                                                                   |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `docker compose up --detach`      | Starts the whole system at https://localhost. Settings: `.env.example`                                                         |
-| `docker compose run --rm setup`   | Creates the first System Administrator. Refuses once one exists                                                                |
-| `npm run dev`                     | A throwaway system with an administrator, for looking at screens. Restart it after changing the API. `PORT` sets the web port  |
-| `npm run lint` / `npm run format` | ESLint and Prettier / rewrites files in the agreed format                                                                      |
-| `npm run typecheck`               | TypeScript for every package                                                                                                   |
-| `npm run check:boundaries`        | Which module uses what (see below)                                                                                             |
-| `npm run test:web`                | Quick tests without a database: shared package, translations, repository checks                                                |
-| `npm run test:api`                | API tests. One file: `npm run test:api -- sign-in`. A part: `-- --shard=1/2`                                                   |
-| `npm run test:browser`            | Builds the web application and runs the browser tests. If a browser is missing: `npx playwright install --only-shell chromium` |
-| `npm run check:compose`           | Starts the Compose system from nothing on free ports, checks it over HTTPS and removes it                                      |
+| Command                                  | What it does                                                                                                                   |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `docker compose up --detach`             | Starts the whole system at https://localhost. Settings: `.env.example`                                                         |
+| `docker compose run --rm setup`          | Creates the first System Administrator. Refuses once one exists                                                                |
+| `docker compose run --rm restore-access` | Gives a System Administrator a new password when none can sign in. They must set up two-step sign-in again                     |
+| `npm run dev`                            | A throwaway system with an administrator, for looking at screens. Restart it after changing the API. `PORT` sets the web port  |
+| `npm run lint` / `npm run format`        | ESLint and Prettier / rewrites files in the agreed format                                                                      |
+| `npm run typecheck`                      | TypeScript for every package                                                                                                   |
+| `npm run check:boundaries`               | Which module uses what (see below)                                                                                             |
+| `npm run test:web`                       | Quick tests without a database: shared package, translations, repository checks                                                |
+| `npm run test:api`                       | API tests. One file: `npm run test:api -- sign-in`. A part: `-- --shard=1/2`                                                   |
+| `npm run test:browser`                   | Builds the web application and runs the browser tests. If a browser is missing: `npx playwright install --only-shell chromium` |
+| `npm run check:compose`                  | Starts the Compose system from nothing on free ports, checks it over HTTPS and removes it                                      |
 
 All checks can run at the same time, in any number of worktrees: each test run starts its own PostgreSQL on a free port and removes it. `TEST_WORKERS` (4 by default) caps the workers of a run; browser tests use half as many. Two runs of `test:browser` in the _same_ worktree share `apps/web/dist`, so run those one after the other. Every push runs all of them (`.github/workflows/checks.yml`).
 
@@ -60,6 +61,7 @@ Copy `identity/session.controller.ts`. In short:
 - Query through `database.connection`. Wrap a change and everything that belongs to it in `database.transaction(async () => ...)`; other modules called inside join the same transaction.
 - A `transaction` inside another is a part of it. If the part fails, only its own changes are undone, so the caller may catch the error and go on, for example with the next row of an import. Without a `transaction` of its own around it, a failed step that is caught leaves its earlier changes in place.
 - Wait for everything inside a transaction before it ends, and run its parts one after the other. Work that outlives its transaction, or that goes on beside an unfinished part, throws. So do not use `Promise.all` where one of the calls may open a transaction.
+- A failed query is logged without its values, because they can be personal data. Log errors as objects, `logger.error(error)`: `SafeLogger` cannot clean a text such as `error.message`.
 - Drizzle wraps database errors: the PostgreSQL code is in `error.cause.code` (`23505` duplicate, `23P01` overlap). To turn one into a refusal, name the constraint in the migration and ask `violates(error, 'section_letter_unique')` from `platform/database/violation.ts`.
 - Never use the database's `now()`; pass `clock.now()`. The day at the school is `clock.today()`: until 03:00 in Addis Ababa, the UTC date is still yesterday.
 
@@ -102,6 +104,30 @@ export const PersonProfile = z.object({
 The field becomes optional, and the API leaves it out for anyone without `<group>.view` in that person's Section. For this the handler must return `sectionId` in the same object as the field, also where the contract does not have it; otherwise the request fails. This works inside objects, arrays, tuples, records, unions, intersections and `z.lazy`, also when they are optional, nullable, read-only or have a default. With anything else in `@Returns` in which a restricted field could be missed, such as `.transform()`, `.pipe()`, `.required()`, `z.unknown()` or `z.looseObject()`, the API does not start, and the error names the route. Use `z.json()` for free-form data, which must hold nothing restricted. The filter protects answers made with `@Returns` only: a file, such as an export, must ask `access.may` itself.
 
 **In the web application**, give the page in `feature.tsx` its `needs: ['users.manage']` if its API routes use `@Allow`, or `needsInSection: [...]` if they use `@AllowInSection`. Other users get the no-access page, and no menu item. Within a page, `useAccess()` answers the same questions as above. It only decides what to show.
+
+## Accounts and sessions
+
+`identity/account-protection.ts` has the rules, with the two limits from the settings.
+
+- **A System Administrator without two-step sign-in** gets 403 `identity.two_step_needed` from every route but those marked `@AnyUser({ beforeTwoStep: true })`, which are only the ones on the way to setting it up. The web application shows that page by itself.
+- **Someone who lost the phone** signs in with a recovery code. Without those either, a System Administrator turns two-step sign-in off on the user's page. If no System Administrator can sign in, whoever runs the server uses `commands/restore-access.ts <username>`, which sets a new password, unlocks the account and turns two-step sign-in off until it is set up again. All of it is in the audit log.
+- **Failed attempts** are judged one after another, under a lock on the account (`lockAccount`). Take the same lock for anything that a sign-in must not overtake, and start a session only while holding it. A refused sign-in never says that an account is locked.
+- **Before something that would let a stranger at an unattended computer keep the account**, ask for the password and do it inside `accounts.withPassword`.
+- **Idle sessions**: `api.ts` sends with each request how long ago the user last touched the page (`x-idle-seconds`). So a page may ask for news as often as it likes without keeping the session alive. A request that changes something counts as activity, so do not send one from a timer. Do not call `fetch` yourself.
+
+## Secrets in the database
+
+`Encryption` in `platform/encryption.ts` encrypts what must stay secret even in a copy of the database. Inject it; no import into your Nest module is needed.
+
+```ts
+const place = `people.spiritual_details:${person.id}`;
+const stored = this.encryption.encrypt(JSON.stringify(details), place); // for a text column
+const details = JSON.parse(this.encryption.decrypt(stored, place));
+```
+
+- `place` ties a value to its field and record. Decrypting with another one fails, so a value cannot be moved to another record in the database. When records are merged, decrypt and encrypt again.
+- The same value looks different each time, so it cannot be searched or compared. To look something up, store a hash beside it, as for sessions and recovery codes. SHA-256 is enough only for long random values.
+- The key is `ENCRYPTION_KEY`, 32 bytes in base64 (`openssl rand -base64 32`), and the API does not start without it. Compose has a public trial key as its default, and the API warns while that is used. Whoever loses or changes it can never read the values again, so it must be kept apart from the backups of the database.
 
 ## Sections, lists and thresholds
 
@@ -290,7 +316,7 @@ test('a session starts at the time of signing in', async ({ system }) => {
 });
 ```
 
-Each test gets a `system` of its own: the real API, a clone of a migrated database, and the first System Administrator. That takes about a tenth of a second. For many small cases on the same data, such as the access table, start one with `startTestSystem()` in `beforeAll` and stop it in `afterAll`. Put helpers that prepare data in `test/support/`, one file per module, and let them work through the API. `signInWith(system, { role: 'section_head', sectionId: YOUTH })` in `support/users.ts` gives you a user with any roles, and `auditEntries(system, action)` in `support/audit.ts` what was logged. `whileChangesWait` makes changes meet that must not overlap. `queryAsOwner` is only for what must be true of the stored data itself, such as a hash or a refused deletion.
+Each test gets a `system` of its own: the real API, a clone of a migrated database, and the first System Administrator. That takes about a tenth of a second. For many small cases on the same data, such as the access table, start one with `startTestSystem()` in `beforeAll` and stop it in `afterAll`. Put helpers that prepare data in `test/support/`, one file per module, and let them work through the API. `signInWith(system, { role: 'section_head', sectionId: YOUTH })` in `support/users.ts` gives you a user with any roles, and `auditEntries(system, action)` in `support/audit.ts` what was logged. `whileChangesWait` makes changes meet that must not overlap. A test system starts without two rules that would get in the way: System Administrators need no two-step sign-in, and sessions do not end when the clock moves on. `system.protectAccounts()` turns them on, in browser tests too. `queryAsOwner` is only for what must be true of the stored data itself, such as a hash or a refused deletion.
 
 ### The clock
 

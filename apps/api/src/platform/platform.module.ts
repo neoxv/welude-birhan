@@ -3,6 +3,7 @@ import { Clock } from './clock.ts';
 import type { Config } from './config.ts';
 import { CurrentActor } from './current-actor.ts';
 import { Database } from './database/database.ts';
+import { Encryption } from './encryption.ts';
 
 /** What every module may inject without importing anything. */
 @Module({})
@@ -14,9 +15,10 @@ export class PlatformModule {
       providers: [
         { provide: Clock, useValue: clock },
         CurrentActor,
+        { provide: Encryption, useValue: new Encryption(config.encryptionKey) },
         { provide: Database, useFactory: () => new Database(config.databaseUrl) },
       ],
-      exports: [Clock, CurrentActor, Database],
+      exports: [Clock, CurrentActor, Database, Encryption],
     };
   }
 }

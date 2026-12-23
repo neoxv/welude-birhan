@@ -6,7 +6,7 @@ import { request } from '../../api.ts';
 import { Choice } from '../../ui/choice.tsx';
 import { LanguageChoice } from './language-choice.tsx';
 import styles from './preference-switches.module.css';
-import { sessionQuery, useSession } from './session.ts';
+import { isSignedIn, sessionQuery, useSession } from './session.ts';
 
 export const savePreferences = (changes: ChangePreferencesRequest) =>
   request(Preferences, 'PATCH', '/preferences', changes);
@@ -19,9 +19,10 @@ export function PreferenceSwitches({ look }: { look: 'plain' | 'onGreen' }) {
   const change = useMutation({
     mutationFn: savePreferences,
     onSuccess: (saved) =>
-      queryClient.setQueryData(
-        sessionQuery.queryKey,
-        (session) => session && { ...session, user: { ...session.user, preferences: saved } },
+      queryClient.setQueryData(sessionQuery.queryKey, (session) =>
+        isSignedIn(session)
+          ? { ...session, user: { ...session.user, preferences: saved } }
+          : session,
       ),
   });
 

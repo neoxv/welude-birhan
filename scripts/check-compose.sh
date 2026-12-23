@@ -8,6 +8,7 @@ free_port() { node -e 'const s=require("net").createServer().listen(0,()=>{conso
 
 export COMPOSE_PROJECT_NAME="wbssms-check-$$" SITE_ADDRESS=localhost
 export DATABASE_OWNER_PASSWORD=owner-for-this-check DATABASE_APP_PASSWORD=app-for-this-check
+ENCRYPTION_KEY=$(openssl rand -base64 32); export ENCRYPTION_KEY
 HTTP_PORT=$(free_port); HTTPS_PORT=$(free_port); export HTTP_PORT HTTPS_PORT
 work=$(mktemp -d)
 
@@ -30,6 +31,8 @@ status() { # Accepts only a certificate signed by the authority of this installa
     --output /dev/null --write-out '%{http_code}' "$@"
 }
 setup() { docker compose run --rm --no-TTY setup "$1" <<<'made-up-passphrase' >/dev/null 2>&1; }
+restore_access() { docker compose run --rm --no-TTY restore-access "$1" <<<'another-passphrase' >/dev/null 2>&1; }
+trial_key_warnings() { docker compose logs api | grep --count 'public trial key' || true; }
 
 docker compose up --detach --wait
 docker compose cp proxy:/data/caddy/pki/authorities/local/root.crt "$work/root.crt"
@@ -39,6 +42,10 @@ expect 'plain HTTP leads to HTTPS' "$site/login" \
 expect 'the web application answers' 200 "$(status "$site/login")"
 expect 'the API reaches its database' 200 "$(status "$site/api/health")"
 expect 'nobody is signed in' 401 "$(status "$site/api/session")"
+expect 'the database keeps the values of a row out of its log' terse \
+  "$(docker compose exec --no-TTY db psql --username wbssms_owner --dbname wbssms --tuples-only --no-align \
+    --command 'SHOW log_error_verbosity')"
+expect 'no warning about the trial key with a key of our own' 0 "$(trial_key_warnings)"
 
 credentials='{"username":"almaz","password":"made-up-passphrase"}'
 sign_in() { status --header 'content-type: application/json' --data "$credentials" "$site/api/session"; }
@@ -48,8 +55,21 @@ expect 'the setup command creates a System Administrator' 'done' "$first"
 setup bekele && second=done || second=refused
 expect 'the setup command refuses to run again' refused "$second"
 expect 'the System Administrator signs in' 201 "$(sign_in)"
+expect 'nothing else is open before two-step sign-in is set up' 403 "$(status "$site/api/users")"
+expect 'two-step sign-in can be set up' 200 "$(status --request POST "$site/api/two-step/setup")"
 
 docker compose down && docker compose up --detach --wait
 expect 'the session survives a restart' 200 "$(status "$site/api/session")"
 expect 'signing out works' 204 "$(status --request DELETE "$site/api/session")"
 expect 'the session has ended' 401 "$(status "$site/api/session")"
+
+restore_access nobody && unknown=done || unknown=refused
+expect 'access is not restored to someone unknown' refused "$unknown"
+restore_access almaz && restored=done || restored=refused
+expect 'access is restored to a System Administrator' 'done' "$restored"
+expect 'the old password no longer works' 401 "$(sign_in)"
+credentials='{"username":"almaz","password":"another-passphrase"}'
+expect 'the new password works' 201 "$(sign_in)"
+
+ENCRYPTION_KEY='' docker compose up --detach --wait
+expect 'the API warns about the trial key' 1 "$(trial_key_warnings)"

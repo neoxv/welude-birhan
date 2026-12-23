@@ -17,6 +17,7 @@ import type { Config } from './platform/config.ts';
 import { CurrentActor } from './platform/current-actor.ts';
 import { FieldGroupsInterceptor } from './platform/field-groups.interceptor.ts';
 import { PlatformModule } from './platform/platform.module.ts';
+import { SafeLogger } from './platform/safe-log.ts';
 
 /** The whole application as a Nest module. The setup command uses it without the HTTP server. */
 export async function createRootModule(
@@ -41,7 +42,7 @@ export async function createApp(
   const app = await NestFactory.create<NestExpressApplication>(
     await createRootModule(config, clock, extraModules),
     {
-      logger: ['error', 'warn'],
+      logger: new SafeLogger({ logLevels: ['error', 'warn', 'fatal'] }),
       abortOnError: false,
       // Two branches can each add the same path without a conflict in the files.
       routeConflictPolicy: { duplicate: 'error', shadow: 'warn' },

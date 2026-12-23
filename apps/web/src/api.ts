@@ -1,5 +1,7 @@
+import { IDLE_SECONDS_HEADER } from '@wbssms/shared/identity';
 import { ApiErrorBody } from '@wbssms/shared/errors';
 import type { ZodType } from 'zod';
+import { idleSeconds, noteActivity, noteReport } from './activity.ts';
 
 /** The API refused a request or could not be reached. Show it with <Failure>. */
 export class ApiFailure extends Error {
@@ -35,14 +37,18 @@ export async function command(method: Method, path: string, body?: unknown): Pro
 }
 
 async function send(method: Method, path: string, body?: unknown): Promise<Response> {
+  // A change comes from the user even if nothing was touched, such as a card held to the camera.
+  if (method !== 'GET') noteActivity();
+  noteReport();
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
       method,
-      ...(body !== undefined && {
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-      }),
+      headers: {
+        [IDLE_SECONDS_HEADER]: String(idleSeconds()),
+        ...(body !== undefined && { 'content-type': 'application/json' }),
+      },
+      ...(body !== undefined && { body: JSON.stringify(body) }),
     });
   } catch {
     throw new ApiFailure('app.unreachable');

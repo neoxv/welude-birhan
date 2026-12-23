@@ -28,18 +28,19 @@ export async function auditEntries(system: TestSystem, action?: string): Promise
 /**
  * Lets `count` changes begin and stops them all just before they are saved, then lets them go on.
  * Changes that must not overlap are so sure to meet, which starting them together does not ensure.
+ * Where the order matters, let one follow: `[first(), waiting(1).then(second)]`.
  */
 export async function whileChangesWait<T>(
   system: TestSystem,
   count: number,
-  start: () => Promise<T>[],
+  start: (waiting: (count: number) => Promise<void>) => Promise<T>[],
 ): Promise<T[]> {
   const owner = new pg.Client({ connectionString: system.database.ownerUrl });
   await owner.connect();
   try {
     // Every change writes an audit entry before it is saved, and this makes that wait.
     await owner.query('BEGIN; LOCK TABLE audit.entry IN SHARE MODE');
-    const changes = start();
+    const changes = start((expected) => untilWaiting(owner, expected));
     await untilWaiting(owner, count);
     await owner.query('COMMIT');
     return await Promise.all(changes);

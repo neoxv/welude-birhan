@@ -1,13 +1,26 @@
 import type { Type } from '@nestjs/common';
 import { createApp } from '../../src/create-app.ts';
-import { Accounts } from '../../src/modules/identity/index.ts';
+import { AccountProtection, Accounts } from '../../src/modules/identity/index.ts';
 import { missingAuditTexts } from './audit.ts';
 import { TestClient } from './client.ts';
 import { createDatabase, type TestDatabase } from './postgres.ts';
 import { SettableClock } from './settable-clock.ts';
 
+/** What `openssl rand -base64 32` would print, for encrypting made-up data. */
+export const ENCRYPTION_KEY = Buffer.alloc(32, 'test-only').toString('base64');
+const TEST_KEY = Buffer.from(ENCRYPTION_KEY, 'base64');
+
 /** The first System Administrator of every test system. */
 export const ADMINISTRATOR = { username: 'almaz', password: 'made-up-passphrase' };
+
+/**
+ * Every test needs an administrator, many move the clock by days, and few are about signing in. So a
+ * test system starts out without these two rules of AccountProtection, whose methods these replace.
+ */
+const RELAXED: Partial<AccountProtection> = {
+  needsTwoStep: () => false,
+  idleMinutes: () => Promise.resolve(Number.MAX_SAFE_INTEGER / 60_000),
+};
 
 interface Options {
   /** The time on the system's clock, which stands still until the test moves it. */
@@ -27,6 +40,8 @@ export interface TestSystem {
   client: () => TestClient;
   signIn: (credentials: { username: string; password: string }) => Promise<TestClient>;
   signInAsAdministrator: () => Promise<TestClient>;
+  /** Turns on the rules that `RELAXED` leaves out, as they always are in the real system. */
+  protectAccounts: (fully?: boolean) => void;
   /** Fails if the audit log holds something that an Auditor could not read. */
   stop: () => Promise<void>;
 }
@@ -38,12 +53,23 @@ export async function startTestSystem({
 }: Options = {}): Promise<TestSystem> {
   const clock = new SettableClock(now);
   const database = await createDatabase();
-  const app = await createApp({ databaseUrl: database.applicationUrl, port: 0 }, clock, modules);
+  const app = await createApp(
+    { databaseUrl: database.applicationUrl, encryptionKey: TEST_KEY, port: 0 },
+    clock,
+    modules,
+  );
   // The setup command itself is tested in first-administrator.test.ts; starting it here for every
   // test would take longer than most tests do.
   if (administrator) await app.get(Accounts).createFirstSystemAdministrator(ADMINISTRATOR);
   await app.listen(0, '127.0.0.1');
   const url = await app.getUrl();
+
+  const protection = app.get(AccountProtection);
+  const protectAccounts = (fully = true) => {
+    if (fully) for (const rule of Object.keys(RELAXED)) Reflect.deleteProperty(protection, rule);
+    else Object.assign(protection, RELAXED);
+  };
+  protectAccounts(false);
 
   const client = () => new TestClient(url);
   const signIn: TestSystem['signIn'] = async (credentials) => {
@@ -64,6 +90,7 @@ export async function startTestSystem({
     client,
     signIn,
     signInAsAdministrator: () => signIn(ADMINISTRATOR),
+    protectAccounts,
     stop: async () => {
       const missing = await missingAuditTexts(database);
       await app.close();
