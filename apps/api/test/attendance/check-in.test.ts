@@ -70,9 +70,10 @@ test('someone is checked in by name with a reason, and who did it is kept', asyn
       person_id: hana,
       changes: {
         sessionId: { old: null, new: id },
-        status: { old: null, new: 'present' },
         method: { old: null, new: 'name' },
-        reason: { old: null, new: 'no_card' },
+        // As with the rest of a person's standing, the log says only that there is a value.
+        status: { sensitive: true },
+        reason: { sensitive: true },
       },
     },
   ]);

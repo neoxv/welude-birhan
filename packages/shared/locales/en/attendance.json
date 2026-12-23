@@ -126,9 +126,7 @@
     "record": "Attendance record"
   },
   "values": {
-    "status": "$t(attendance:statuses.{{value}})",
-    "method": "$t(attendance:methods.{{value}})",
-    "reason": "$t(attendance:reasons.{{value}})"
+    "method": "$t(attendance:methods.{{value}})"
   },
   "errors": {
     "program_not_found": "This Program does not exist.",
