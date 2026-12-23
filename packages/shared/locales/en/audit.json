@@ -1,0 +1,63 @@
+{
+  "title": "Audit log",
+  "filters": {
+    "title": "Filters",
+    "user": "User",
+    "userHint": "Who did it.",
+    "allUsers": "All users",
+    "person": "Person",
+    "personHint": "The Member Number, or the identifier from an entry.",
+    "recordType": "Record type",
+    "allRecordTypes": "All record types",
+    "action": "Action",
+    "allActions": "All actions",
+    "recordId": "Record",
+    "recordIdHint": "The identifier from an entry.",
+    "from": "From",
+    "fromHint": "Leave it empty to start with the first entry.",
+    "to": "To",
+    "toHint": "This day is included. Leave it empty for no end.",
+    "submit": "Search",
+    "clear": "Clear the filters"
+  },
+  "list": {
+    "when": "When",
+    "user": "User",
+    "action": "Action",
+    "record": "Record",
+    "person": "Person",
+    "noUser": "The system, or someone not signed in",
+    "named": "{{type}} {{name}}",
+    "count_one": "{{count}} entry",
+    "count_other": "{{count}} entries",
+    "countAndMore": "{{count}} entries, and older ones follow",
+    "empty": "No entries match. Change the filters or clear them.",
+    "older": "Older entries",
+    "newest": "Newest entries",
+    "pages": "Pages"
+  },
+  "entry": {
+    "title": "The open entry",
+    "close": "Close the entry",
+    "recordId": "Identifier of the record",
+    "personId": "Identifier of the person",
+    "changes": "What changed",
+    "field": "Field",
+    "old": "Before",
+    "new": "After",
+    "sensitive": "Changed, but not kept in the log",
+    "nothing": "Empty",
+    "yes": "Yes",
+    "no": "No",
+    "details": "More about it",
+    "related": "Search further",
+    "sameUser": "Everything by this user",
+    "samePerson": "Everything about this person",
+    "sameRecord": "Everything about this record"
+  },
+  "errors": {
+    "ends_before_start": "The last day is before the first day.",
+    "person_not_found": "Nobody has this Member Number.",
+    "entry_not_found": "This entry does not exist."
+  }
+}
