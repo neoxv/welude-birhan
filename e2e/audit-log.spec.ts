@@ -89,7 +89,7 @@ test('an Auditor finds a change, opens it and sees what changed in their calenda
 });
 
 test('older entries follow on further pages, and a search can find nothing', async ({ page }) => {
-  await signInAsAuditor(page);
+  const username = await signInAsAuditor(page);
   await Promise.all(
     Array.from({ length: 51 }, () =>
       page.request.post('/api/session', { data: { username: 'nobody', password: 'wrong' } }),
@@ -113,6 +113,16 @@ test('older entries follow on further pages, and a search can find nothing', asy
   await page.getByRole('button', { name: 'Search' }).click();
   await expect(page.getByRole('status')).toContainText('No entries match');
   await expectAccessible(page);
+
+  // Searching again shows what has happened since.
+  await page.goto('/audit?action=preferences.changed');
+  const changes = page.getByRole('row', { name: new RegExp(`${username} Language or calendar`) });
+  await expect(page.getByRole('status')).not.toHaveText('Loading…');
+  await expect(changes).toHaveCount(0);
+  await page.request.patch('/api/preferences', { data: { calendar: 'gregorian' } });
+  await page.getByRole('button', { name: 'Search' }).click();
+  await expect(changes).toHaveCount(1);
+
   await page.getByRole('link', { name: 'Clear the filters' }).click();
   await expect(page.getByLabel('Person')).toHaveValue('');
   await expect(page.getByRole('table', { name: 'Audit log' })).toBeVisible();

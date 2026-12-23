@@ -9,21 +9,23 @@ import { useDates } from '../../dates.ts';
 
 const IsoDateTime = z.iso.datetime();
 
+export const auditLogKey = ['audit-log'];
+
 export const filtersQuery = queryOptions({
-  queryKey: ['audit-log', 'filters'],
+  queryKey: [...auditLogKey, 'filters'],
   queryFn: () => request(AuditFilters, 'GET', '/audit-log/filters'),
 });
 
 export const entriesQuery = (search: AuditSearch) =>
   queryOptions({
-    queryKey: ['audit-log', 'entries', search],
+    queryKey: [...auditLogKey, 'entries', search],
     queryFn: () =>
       request(AuditEntries, 'GET', `/audit-log/entries?${new URLSearchParams(search)}`),
   });
 
 export const entryQuery = (id: string) =>
   queryOptions({
-    queryKey: ['audit-log', 'entry', id],
+    queryKey: [...auditLogKey, 'entry', id],
     queryFn: () => request(AuditEntry, 'GET', `/audit-log/entries/${encodeURIComponent(id)}`),
   });
 

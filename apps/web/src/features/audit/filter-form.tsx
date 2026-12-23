@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import type { AuditFilters, AuditSearch } from '@wbssms/shared/audit';
 import { IsoDate } from '@wbssms/shared/calendar';
 import { type FormEvent, useRef, useState } from 'react';
@@ -7,7 +8,7 @@ import { Button } from '../../ui/button.tsx';
 import { DateField, type DateFieldHandle, type DateFieldValue } from '../../ui/date-field.tsx';
 import { SelectField } from '../../ui/select-field.tsx';
 import { TextField } from '../../ui/text-field.tsx';
-import { addressOf, useAuditTexts } from './audit-log.ts';
+import { addressOf, auditLogKey, useAuditTexts } from './audit-log.ts';
 import styles from './audit-log.module.css';
 
 interface Props {
@@ -22,6 +23,7 @@ export function FilterForm({ filters, choices }: Props) {
   const { t, i18n } = useTranslation();
   const texts = useAuditTexts();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [from, setFrom] = useState(() => fullDate(filters.from));
   const [to, setTo] = useState(() => fullDate(filters.to));
   const fromField = useRef<DateFieldHandle>(null);
@@ -38,6 +40,8 @@ export function FilterForm({ filters, choices }: Props) {
       if (value) search[name] = value;
     }
     void navigate(addressOf(search));
+    // The same search again finds what has been added since.
+    void queryClient.invalidateQueries({ queryKey: auditLogKey });
   };
 
   const options = (names: string[], label: (name: string) => string) =>
