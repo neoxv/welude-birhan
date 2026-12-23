@@ -13,6 +13,11 @@ export { ADMINISTRATOR, type Page };
 interface System {
   url: string;
   setClock: (now: string) => Promise<void>;
+  /**
+   * Turns on compulsory two-step sign-in and the end of idle sessions, which a test system starts
+   * without. The next test of the worker needs them off again.
+   */
+  protectAccounts: (fully: boolean) => Promise<void>;
 }
 
 /**
@@ -40,6 +45,10 @@ export const test = base.extend<{ translated: void }, { system: System }>({
           api.send({ now });
           await answer(api);
         },
+        protectAccounts: async (fully) => {
+          api.send({ protectAccounts: fully });
+          await answer(api);
+        },
       });
       await web.close();
       api.disconnect();
@@ -64,11 +73,17 @@ export const test = base.extend<{ translated: void }, { system: System }>({
 });
 
 async function answer<T>(api: ChildProcess): Promise<T> {
-  const failed = once(api, 'exit').then(() => {
+  const answered = new AbortController();
+  const failed = once(api, 'exit', { signal: answered.signal }).then(() => {
     throw new Error('The test system stopped. Its output says why.');
   });
-  const [message] = (await Promise.race([once(api, 'message'), failed])) as [T];
-  return message;
+  try {
+    const [message] = (await Promise.race([once(api, 'message'), failed])) as [T];
+    return message;
+  } finally {
+    failed.catch(() => {});
+    answered.abort();
+  }
 }
 
 export async function signIn(page: Page, credentials = ADMINISTRATOR): Promise<void> {

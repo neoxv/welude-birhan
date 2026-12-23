@@ -38,7 +38,10 @@ export function UsersPage() {
             },
             {
               label: t('identity:users.status'),
-              cell: ({ active }) => t(active ? 'identity:users.active' : 'identity:users.inactive'),
+              cell: ({ active, locked }) => {
+                if (!active) return t('identity:users.inactive');
+                return t(locked ? 'identity:users.locked' : 'identity:users.active');
+              },
             },
           ]}
         />

@@ -6,8 +6,10 @@ import { sessionKey } from '../features/identity/session.ts';
 function onError(error: unknown): void {
   if (!(error instanceof ApiFailure)) return;
   if (error.code === 'identity.not_signed_in') queryClient.setQueryData(sessionKey, null);
-  // A role may have ended since the menu was drawn.
-  if (error.code === 'app.no_access') void queryClient.invalidateQueries({ queryKey: sessionKey });
+  if (error.code === 'identity.session_idle') queryClient.setQueryData(sessionKey, 'idle');
+  // A role may have begun or ended since the menu was drawn.
+  if (['app.no_access', 'identity.two_step_needed'].includes(error.code))
+    void queryClient.invalidateQueries({ queryKey: sessionKey });
 }
 
 export const queryClient: QueryClient = new QueryClient({

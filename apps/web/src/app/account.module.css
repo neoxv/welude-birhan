@@ -1,0 +1,10 @@
+.plain,
+.onGreen {
+  display: flex;
+  align-items: center;
+  min-height: var(--touch);
+}
+
+.onGreen {
+  color: inherit;
+}

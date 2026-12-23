@@ -10,6 +10,7 @@ import { Notice } from '../../ui/notice.tsx';
 import { Page } from '../../ui/page.tsx';
 import { Table } from '../../ui/table.tsx';
 import { GrantForm } from './grant-form.tsx';
+import { UserProtection } from './user-protection.tsx';
 import { useGrantTexts, useUserChange, userQuery } from './users.ts';
 import styles from './users.module.css';
 
@@ -43,12 +44,14 @@ function User({ user }: { user: UserAccount }) {
   const withdraw = useUserChange((grantId: string) =>
     command('DELETE', `${path}/grants/${grantId}`),
   );
-  const error = setActive.error ?? withdraw.error;
+  const unlock = useUserChange(() => request(UserAccount, 'POST', `${path}/unlock`));
+  const error = setActive.error ?? withdraw.error ?? unlock.error;
   /** Clears what the last action said, so that only the newest result is on the page. */
   const begin = () => {
     setDone(undefined);
     setActive.reset();
     withdraw.reset();
+    unlock.reset();
   };
 
   return (
@@ -56,7 +59,20 @@ function User({ user }: { user: UserAccount }) {
       <Notice>{done}</Notice>
       {error && <Failure error={error} />}
       <section className={styles.form}>
-        <p>{t(user.active ? 'identity:users.activeLong' : 'identity:users.inactiveLong')}</p>
+        <p>{t(standingOf(user))}</p>
+        {user.locked && (
+          <Button
+            busy={unlock.isPending}
+            onClick={() => {
+              begin();
+              unlock.mutate(undefined, {
+                onSuccess: () => setDone(t('identity:users.unlocked')),
+              });
+            }}
+          >
+            {t('identity:users.unlock')}
+          </Button>
+        )}
         <Button
           busy={setActive.isPending}
           onClick={() => {
@@ -69,6 +85,11 @@ function User({ user }: { user: UserAccount }) {
         >
           {t(user.active ? 'identity:users.deactivate' : 'identity:users.activate')}
         </Button>
+      </section>
+
+      <section className={styles.section}>
+        <h2>{t('identity:userProtection.title')}</h2>
+        <UserProtection user={user} onBegin={begin} onDone={setDone} />
       </section>
 
       <section className={styles.section}>
@@ -121,4 +142,9 @@ function User({ user }: { user: UserAccount }) {
       </section>
     </>
   );
+}
+
+function standingOf({ active, locked }: UserAccount) {
+  if (!active) return 'identity:users.inactiveLong';
+  return locked ? 'identity:users.lockedLong' : 'identity:users.activeLong';
 }
