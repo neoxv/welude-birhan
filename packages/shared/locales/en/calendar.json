@@ -41,8 +41,8 @@
   "approximate": "{{date}} (approximate)",
   "field": {
     "typedIn": {
-      "ethiopian": "Ethiopian calendar",
-      "gregorian": "Gregorian calendar"
+      "ethiopian": "Ethiopian calendar.",
+      "gregorian": "Gregorian calendar."
     },
     "precision": "How much is known",
     "precisions": {

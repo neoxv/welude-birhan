@@ -163,15 +163,16 @@ export type ReadText = (key: string, values: Record<string, string | number>) =>
 
 /** The one way to show a date. A date that is not known to the day says that it is approximate. */
 export function formatDate(value: IsoDate | RecordedDate, calendar: Calendar, t: ReadText): string {
-  const { date, precision } =
-    typeof value === 'string' ? { date: value, precision: 'day' as const } : value;
+  const recorded: RecordedDate =
+    typeof value === 'string' ? { date: value, precision: 'day' } : value;
+  const { date, precision } = recorded;
   const { year, month, day } = toCalendar(calendar, date);
   const shown = t(`calendar:${calendar}.${precision === 'age' ? 'year' : precision}`, {
     year,
     month: t(`calendar:${calendar}.months.${month}`, {}),
     day,
   });
-  return precision === 'day' ? shown : t('calendar:approximate', { date: shown });
+  return isApproximate(recorded) ? t('calendar:approximate', { date: shown }) : shown;
 }
 
 export const monthsIn = (calendar: Calendar): number => (calendar === 'ethiopian' ? 13 : 12);

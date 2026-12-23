@@ -41,8 +41,8 @@
   "approximate": "{{date}} (ግምታዊ)",
   "field": {
     "typedIn": {
-      "ethiopian": "የኢትዮጵያ ዘመን አቆጣጠር",
-      "gregorian": "የግሪጎርያን ዘመን አቆጣጠር"
+      "ethiopian": "የኢትዮጵያ ዘመን አቆጣጠር።",
+      "gregorian": "የግሪጎርያን ዘመን አቆጣጠር።"
     },
     "precision": "የሚታወቀው",
     "precisions": {
