@@ -121,6 +121,19 @@ test('a refused attempt is logged with what was asked for', async ({ system }) =
   });
 });
 
+test('a refused attempt is logged without what was typed into the address', async ({ system }) => {
+  const operator = await signInWith(system, { role: 'attendance_operator' });
+
+  expect((await operator.get('/api/people/Hana%20Dawit')).status).toBe(403);
+
+  const [entry] = await auditEntries(system, 'identity.access_refused');
+  expect(entry!.details).toEqual({
+    method: 'GET',
+    path: '/api/people/:id',
+    needed: ['basic_details.view'],
+  });
+});
+
 test('a change that cannot be logged is not made', async ({ system }) => {
   const almaz = await system.signInAsAdministrator();
   const { id, credentials } = await createUser(almaz, 'bekele', [{ role: 'auditor' }]);

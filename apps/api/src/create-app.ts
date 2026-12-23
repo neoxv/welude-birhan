@@ -8,6 +8,7 @@ import {
 import { NestFactory, Reflector } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
+import type { Response } from 'express';
 import { discoverModules } from './discover-modules.ts';
 import { HealthController } from './health.controller.ts';
 import { publishOpenApi } from './openapi.ts';
@@ -50,6 +51,11 @@ export async function createApp(
   app.setGlobalPrefix('api');
   const actor = app.get(CurrentActor);
   app.use((_request: unknown, _response: unknown, next: () => void) => actor.runRequest(next));
+  // Computers are shared, and most answers are about people.
+  app.use((_request: unknown, response: Response, next: () => void) => {
+    response.setHeader('Cache-Control', 'no-store');
+    next();
+  });
   app.use(cookieParser());
   app.useGlobalPipes(
     new StandardSchemaValidationPipe({
