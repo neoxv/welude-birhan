@@ -1,16 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { Access } from '@wbssms/shared/access';
-import type { NewSessions, Program, Session, SessionsQuery } from '@wbssms/shared/attendance';
+import type { NewSessions, Session, SessionsQuery } from '@wbssms/shared/attendance';
 import { daysAfter, type IsoDate, momentAt, startOfDay } from '@wbssms/shared/calendar';
 import { and, asc, count, eq, gte, inArray, isNull, lt, type SQL } from 'drizzle-orm';
-import { NoAccess } from '../../platform/access.ts';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
 import { violates } from '../../platform/database/violation.ts';
 import { AuditTrail, changesBetween } from '../audit/index.ts';
-import { coversProgram, Programs } from './programs.ts';
+import { Programs, requireProgram } from './programs.ts';
 import { program, record, session } from './tables.ts';
 
 /** Enough for a year of Sundays. */
@@ -44,8 +43,8 @@ export class Sessions {
   /** The Session with this id. Refuses the request if there is none, or the user may not run it. */
   async require(id: string, access: Access): Promise<Session> {
     const [found] = await this.#select(eq(session.id, id));
+    requireProgram(access, 'sessions.run', found?.program);
     if (!found) throw sessionNotFound();
-    requireRunning(access, found.program);
     return found;
   }
 
@@ -77,8 +76,7 @@ export class Sessions {
     { programId, date, time, location, weeklyUntil }: NewSessions,
     access: Access,
   ): Promise<Session[]> {
-    const found = await this.programs.require(programId);
-    requireRunning(access, found);
+    await this.programs.requireFor(access, 'sessions.run', programId);
     if (date < this.clock.today()) {
       throw new ApiError(
         HttpStatus.BAD_REQUEST,
@@ -183,10 +181,6 @@ export class Sessions {
     return (sessionId: string, status: 'present' | 'late') =>
       rows.find((row) => row.sessionId === sessionId && row.status === status)?.people ?? 0;
   }
-}
-
-function requireRunning(access: Access, of: Program): void {
-  if (!coversProgram(access, 'sessions.run', of)) throw new NoAccess(['sessions.run']);
 }
 
 function datesOf(first: IsoDate, weeklyUntil: IsoDate = first): IsoDate[] {

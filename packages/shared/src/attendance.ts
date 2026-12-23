@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { daysAfter, IsoDate } from './calendar.ts';
 import { PersonSummary } from './people.ts';
 import { SettingName } from './settings.ts';
+import { TypedText } from './text.ts';
 
 export const NewProgram = z.object({
   name: SettingName,
@@ -109,7 +110,7 @@ export const SessionPeople = z.object({
 });
 export type SessionPeople = z.infer<typeof SessionPeople>;
 
-export const NameSearch = z.object({ name: z.string().trim().min(2).max(100) });
+export const NameSearch = z.object({ name: TypedText.min(2).max(100) });
 export type NameSearch = z.infer<typeof NameSearch>;
 
 export const FoundPeople = z.object({

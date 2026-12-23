@@ -1,9 +1,10 @@
 import { Controller, Get, HttpStatus, Inject, Param, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { Access } from '@wbssms/shared/access';
-import { isMinor, People as PeoplePage, PeopleQuery, PersonProfile } from '@wbssms/shared/people';
+import { isMinor } from '@wbssms/shared/calendar';
+import { People as PeoplePage, PeopleQuery, PersonProfile } from '@wbssms/shared/people';
 import { z } from 'zod';
-import { AllowInSection, CurrentAccess, requireAccess } from '../../platform/access.ts';
+import { AllowInSection, CurrentAccess } from '../../platform/access.ts';
 import { Clock } from '../../platform/clock.ts';
 import { Refuses, Returns } from '../../platform/contract.ts';
 import { AuditTrail } from '../audit/index.ts';
@@ -39,8 +40,7 @@ export class PeopleController {
     @CurrentAccess() access: Access,
     @Param({ schema: PersonPath }) { id }: z.infer<typeof PersonPath>,
   ) {
-    const found = await this.people.require(id);
-    requireAccess(access, 'basic_details.view', { sectionId: found.sectionId, personId: id });
+    const found = await this.people.requireFor(access, 'basic_details.view', id);
     if (access.may('personal_details.view', found)) {
       if (isMinor(found.birthDate, this.clock.today())) {
         await this.audit.recordEvent({

@@ -217,9 +217,10 @@ test('check-in speaks Amharic', async ({ page, system }) => {
   });
   const { id } = (await sessions.json()).items[0];
   await page.goto(`/attendance/sessions/${id}`);
-  await expect(page.getByRole('button', { name: 'Open the Session' })).toBeVisible();
   await openMenu(page);
   await page.getByRole('radio', { name: amharicPreferences.languageName }).click();
+  // The language changes once it is saved. A new page before that would still be in English.
+  await expect(page.locator('html')).toHaveAttribute('lang', 'am');
   await page.goto(`/attendance/sessions/${id}`);
 
   await page.getByRole('button', { name: amharic.session.open }).click();

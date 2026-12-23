@@ -161,7 +161,9 @@ describe('a Section Head', () => {
 
       expect(
         (await auditEntries(system, 'identity.access_refused')).at(-actions.length),
-      ).toMatchObject({ details: { path: `${SESSIONS}/${open[name]}`, needed: ['sessions.run'] } });
+      ).toMatchObject({
+        details: { path: '/api/attendance/sessions/:id', needed: ['sessions.run'] },
+      });
     },
   );
 
@@ -175,6 +177,24 @@ describe('a Section Head', () => {
     expect((await head.get(`${SESSIONS}/${open.both}`)).status).toBe(200);
     expect((await head.get(`${SESSIONS}/${open.liturgy}`)).status).toBe(403);
     expect(await programNames(head)).toEqual(['Bible study', 'Feast', 'Stories']);
+  });
+
+  test('cannot find out which other Sessions, Programs and people exist', async () => {
+    const head = await signInAs('section_head', YOUTH);
+    const unknown = crypto.randomUUID();
+    const elsewhere = running(head, open.children, programs.children, yonas);
+    const nowhere = running(head, unknown, unknown, yonas);
+
+    for (const action of Object.keys(elsewhere) as (keyof typeof elsewhere)[]) {
+      const [exists, not] = [await elsewhere[action](), await nowhere[action]()];
+      expect([action, not.status, not.body]).toEqual([action, exists.status, exists.body]);
+    }
+    const [exists, not] = [
+      await running(head, open.youth, programs.youth, hana).checksIn(),
+      await running(head, open.youth, programs.youth, unknown).checksIn(),
+    ];
+    expect(answer(exists)).toEqual(refused);
+    expect([not.status, not.body]).toEqual([exists.status, exists.body]);
   });
 
   test('does not meet people of another Section, even at the own Session', async () => {

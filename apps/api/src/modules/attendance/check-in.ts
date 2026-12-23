@@ -35,6 +35,11 @@ export class CheckIn {
   ): Promise<CheckedIn> {
     return this.sessions.whileOpen(sessionId, operator.access, async (session) => {
       const person = (await this.attendees.byIds([personId], dayOf(session))).get(personId);
+      // Someone limited to a Section must not learn who else exists, as in `people.requireFor`.
+      requireAccess(operator.access, 'sessions.run', {
+        sectionId: person?.sectionId ?? null,
+        ...(person && { personId }),
+      });
       if (!person) {
         throw new ApiError(
           HttpStatus.NOT_FOUND,
@@ -42,7 +47,6 @@ export class CheckIn {
           'There is no such person',
         );
       }
-      requireAccess(operator.access, 'sessions.run', { sectionId: person.sectionId, personId });
       const now = this.clock.now();
       const added = await this.records.add({
         ...{ sessionId, personId, method, reason },

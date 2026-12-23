@@ -1,7 +1,9 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import type { Access, Permission } from '@wbssms/shared/access';
 import type { IsoDate, RecordedDate } from '@wbssms/shared/calendar';
 import type { People as PeoplePage, PersonProfile, PersonSummary } from '@wbssms/shared/people';
 import { and, asc, count, eq, inArray, isNotNull, lte, or, type SQL, sql } from 'drizzle-orm';
+import { requireAccess } from '../../platform/access.ts';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
@@ -18,7 +20,7 @@ export interface PersonOnDay extends PersonSummary {
 
 const PAGE_SIZE = 50;
 
-/** Reads people. It does not know who is asking, so the caller decides what they may see. */
+/** Reads people. Except in `requireFor`, the caller decides what the user may see. */
 @Injectable()
 export class People {
   constructor(
@@ -76,6 +78,21 @@ export class People {
   /** The person with this id, today. Refuses the request if there is none. */
   async require(id: string): Promise<PersonOnDay> {
     const found = (await this.byIds([id])).get(id);
+    if (!found) throw notFound();
+    return found;
+  }
+
+  /**
+   * The person with this id, today, if the user has the permission for them. Someone limited to some
+   * Sections is refused alike for a person elsewhere and for an id that belongs to nobody, so that
+   * the answer does not tell who exists.
+   */
+  async requireFor(access: Access, permission: Permission, id: string): Promise<PersonOnDay> {
+    const found = (await this.byIds([id])).get(id);
+    requireAccess(access, permission, {
+      sectionId: found?.sectionId ?? null,
+      ...(found && { personId: id }),
+    });
     if (!found) throw notFound();
     return found;
   }

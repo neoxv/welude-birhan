@@ -209,8 +209,8 @@ describe('the name search', () => {
     expect(await search('sara')).toEqual([]);
     // These mean something to the database, and nothing here.
     for (const sign of ['%%', '__', '\\\\']) expect(await search(sign)).toEqual([]);
-    for (const short of ['', ' ', 'h ']) {
-      const { status } = await operator.get(`${SESSIONS}/${id}/name-search?name=${short}`);
+    for (const wrong of ['', ' ', 'h ', 'hana%00']) {
+      const { status } = await operator.get(`${SESSIONS}/${id}/name-search?name=${wrong}`);
       expect(status).toBe(400);
     }
   });

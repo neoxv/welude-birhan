@@ -53,6 +53,8 @@ Copy `identity/session.controller.ts`. In short:
 
 - Every route says who may use it; see [Access](#access). Get the user with `@CurrentUser() user: User`.
 - Take input with `@Body({ schema })`, `@Query({ schema })` or `@Param({ schema })`. Describe the answer with `@Returns(schema)` or `@ReturnsNothing()`, and refusals with `@Refuses(...)`. This validates, publishes the OpenAPI description, and removes every field that the schema does not have. Answer with an object such as `{ items: [...] }`, not a bare array.
+- For text that a request brings, use `TypedText` or `EnglishText` from `@wbssms/shared/text`, not `z.string()`. They refuse invisible characters, some of which the database cannot take. `IsoDate` refuses years that nobody can mean.
+- Browsers keep no answer: every one says `Cache-Control: no-store`.
 - Refuse with `new ApiError(status, 'area.reason', 'for developers')`. The user reads the text at `area:errors.reason`; a missing one fails `test:web`.
 - Inject with an explicit token: `@Inject(Accounts) private readonly accounts: Accounts`. Without it Nest cannot tell what to inject, because no type metadata is emitted.
 
@@ -88,7 +90,7 @@ requireAccess(access, 'basic_details.view', { sectionId: person.sectionId, perso
 access.may('sessions.run', { sectionId }); // true or false; without a Section: for the whole school
 ```
 
-`sectionId: null` means that the person has no Section, which only whole-school access covers. To refuse for another reason that depends on who the user is, throw `new NoAccess([permission], personId)`. Every refusal answers 403 `app.no_access` and is logged by itself.
+`sectionId: null` means that the person has no Section, which only whole-school access covers. To refuse for another reason that depends on who the user is, throw `new NoAccess([permission], personId)`. Every refusal answers 403 `app.no_access` and is logged by itself, with the pattern of the route and not the address that was typed. Someone limited to Sections gets the same refusal for a record elsewhere and for an id that belongs to nobody, so that the answer does not tell what exists: for a person, `people.requireFor` does that.
 
 **3. Mark restricted fields in the contract:**
 
@@ -172,9 +174,9 @@ await this.registration.registerLearner(newPerson, access); // { id }, joins you
 ```
 
 - Each answer is a `PersonOnDay`: the id, the three names, `birthDate`, `sectionId` and `isLearner`. Without a `day`, it is about today. Use the Section of the day in question, such as that of a Session, never today's for the past. Ask once for many people.
-- None of these check who is asking. Call `requireAccess(access, 'basic_details.view', { sectionId, personId })` with today's Section, or limit a list to `access.sections(...)`.
+- None of these check who is asking. For one person whom a request names, call `people.requireFor(access, 'basic_details.view', id)` instead of `require`. Limit a list to `access.sections(...)`.
 - `sectionId` is null for someone too young for any Section, who gets none until a Section is recorded. `birthDate` is null only for someone who is on record for another person, such as a guardian: the database asks for a gender and a birth date only of Learners (`learner_from`).
-- **Basic details** are the names, the Section and whether someone is a Learner. Everything else is in the group `personal_details`, including gender, birth date and age. The list of people has basic details only, and for who may see personal details whether the profile is incomplete. A route that shows personal details of someone under 18 logs `people.child_details_viewed`, as `people.controller.ts` does.
+- **Basic details** are the names, the Section and whether someone is a Learner. Everything else is in the group `personal_details`, including gender, birth date and age. The list of people has basic details only, and for who may see personal details whether the profile is incomplete. A route that shows personal details of a child (`isMinor`) logs `people.child_details_viewed`, as `people.controller.ts` does.
 - The database refuses two Section periods of one person on the same day (`section_period_overlap`), and any deletion. To change a Section, end the period on the day before and add another. If it began on that same day, it then covers no day, but stays on record.
 - Someone is on record only for another person, such as a guardian, as long as `learner_from` is null. They have no Section, and nothing more is asked of them.
 - Put `PersonName` and `PhoneNumber` from `@wbssms/shared/people` in the contract of anything that takes a name or a phone. They put it into the one form in which it is stored, so stored phones can be compared directly. `fullName(person)` writes the name.
@@ -184,10 +186,10 @@ await this.registration.registerLearner(newPerson, access); // { id }, joins you
 `family.ts` in the people module owns who is related to whom (`family_tie`) and what guardians agreed to (`consent`).
 
 - A tie says what `relative_id` is to `person_id`. Two people have at most one tie at a time, whichever way round, so nobody can be the guardian of their own guardian. A change ends the tie and adds another.
-- **Under 18** is `isMinor(birthDate, day)` from `@wbssms/shared/people`. It is asked for each day anew and never stored. In a query, it is `birth_date > yearsBefore(day, ADULT_AGE)`.
+- **Under 18** is `isMinor(birthDate, day)` from `@wbssms/shared/calendar`; see [Children](#children). A parent or guardian must be an adult, also on the day of a consent.
 - `Family.requireEssentials(personId)` refuses to leave someone under 18 without a primary guardian, or anyone registered without a phone of their own or of that guardian. Call it at the end of any transaction that changes a birth date, a phone or a guardian: for the person, and for everyone whose primary guardian they are.
 - **What someone sees of a relative through a person**: names and relationship, and the phones of parents and guardians, whatever Section the relative belongs to. These are family details of the person, so they need `personal_details.view` there. Everything else about the relative follows from the relative's own Section.
-- Whoever shows the details of a guardian calls `recordGuardianView`, which logs `family.guardian_viewed` for each child concerned.
+- Whoever shows the details of a guardian calls `recordGuardianView`, which logs `family.guardian_viewed` for each child concerned. The search for a relative does so for every phone in its answer.
 - To match a phone against a person's own and their guardian's, look in `person.phones` of the person and of the relative in their primary tie: `phones && ARRAY[...]` uses the index `person_phones`, and `family_tie_relative` leads from the guardian back to the children.
 
 **An incomplete profile** is defined in `completeness.ts` and nowhere else. To ask for one more detail, add it to `MissingDetail` and to the table `wanted`, with a text at `family:missing`. `missingDetails(known, day)` lists what is missing from a record, which need not be stored yet, and `isIncomplete(day)` is the same rule as a condition for a query on `person`. A test compares the two. What is missing is a personal detail, so offer a filter by it only within `access.sections('personal_details.view')`.
@@ -210,13 +212,13 @@ In API tests, `support/people.ts` has `YONAS`, 19 years old, `HANA`, who is 10 a
 
 The attendance module owns Programs, Sessions and the records of who came. Its parts:
 
-| File           | What it decides                                                                                                                            |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `attendees.ts` | The Roster: `isExpected` is the whole rule. Also whose names a user sees, and the name search                                              |
-| `members.ts`   | What attendance asks about Memberships. It answers that there are none until the membership module exists                                  |
-| `check-in.ts`  | `checkIn` is the only way in which someone is recorded as having come. It judges who is Late, and answers a repeat with the first record   |
-| `sessions.ts`  | The states of a Session. `whileOpen` runs work that is allowed only while it is open, and that holds up its closing until the work is done |
-| `programs.ts`  | `coversProgram`: someone limited to Sections runs a Program only if every Section of it is theirs, and never an open one                   |
+| File           | What it decides                                                                                                                                             |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `attendees.ts` | The Roster: `isExpected` is the whole rule. Also whose names a user sees, and the name search                                                               |
+| `members.ts`   | What attendance asks about Memberships. It answers that there are none until the membership module exists                                                   |
+| `check-in.ts`  | `checkIn` is the only way in which someone is recorded as having come. It judges who is Late, and answers a repeat with the first record                    |
+| `sessions.ts`  | The states of a Session. `whileOpen` runs work that is allowed only while it is open, and that holds up its closing until the work is done                  |
+| `programs.ts`  | `coversProgram`: someone limited to Sections runs a Program only if every Section of it is theirs, and never an open one. `requireProgram` refuses the rest |
 
 - A Session is on the day in Addis Ababa on which it begins: `dayOf(session)`. The Section of that day decides who is on the Roster and whom a Section Head meets, also when the Session is read later.
 - Someone with `sessions.run` but without `basic_details.view` gets names only while the Session is open. The API then counts the others in `withheld`.
@@ -355,6 +357,14 @@ Everything but `day` is approximate; ask `isApproximate(recorded)`. `date` is th
 
 A **birth date** also goes through `recordBirth(recorded, today)` before it is stored or an age is calculated. It gives undefined for a birth in the future, which `ageOn` would not accept. For someone born this year, the estimate may be later than today: then it gives today, still approximate.
 
+### Children
+
+Someone counts as a child until they are certainly 18. With an approximate birth date, that is until the last birthday it leaves open: someone born in 2001 E.C. is a child until the end of 2019 E.C., although the estimate turns 18 half a year earlier. **`isMinor(birthDate, day)`** says so. Use it for everything that protects children, never `ageOn(...) < 18`, ask it for each day anew, and do not store the answer. Someone without a birth date, who is on record only for another person, is taken for an adult.
+
+In a query, the same rule is `minorsBornFrom(day)`, which `isMinorOn` in `completeness.ts` turns into a condition.
+
+### Dates from elsewhere
+
 To read a date from somewhere other than the date field, such as a spreadsheet, make an `EnteredDate`. `problemWith(entered)` says why it cannot be right (its text is at `calendar:errors.<problem>`), and `recordDate(entered, today)` turns it into a `RecordedDate`.
 
 ### On a page
@@ -399,7 +409,7 @@ In a browser test, find the field with `page.getByRole('group', { name: 'Birth d
 ## Screens
 
 - `features/<feature>/feature.tsx` exports the routes and menu items of a feature; see `features/identity`. State who may open a page with `needs` or `needsInSection`. Menu groups and their order are in `app/feature.ts`.
-- Wrap each page in `<Page title actions>`. Talk to the API with `request(schema, 'GET', '/path')` or `command(...)` from `api.ts` inside TanStack Query, and show errors with `<Failure error>`. When a session ends, the application goes to the sign-in page by itself.
+- Wrap each page in `<Page title actions>`. Talk to the API with `request(schema, 'GET', '/path')` or `command(...)` from `api.ts` inside TanStack Query, and show errors with `<Failure error>`. When a session ends, the application goes to the sign-in page by itself. Whenever the signed-in user changes, `query-client.ts` forgets everything that was read. Keep what belongs to a user in queries or in the state of a page, not in a variable or in the browser's storage.
 - A component with rules of its own can be shown and tested before any page uses it, in `apps/web/gallery/`: at `/gallery/` under `npm run dev`, and in browser tests as in `e2e/date-field.spec.ts`. The gallery is not part of the application that is shipped.
 - `form.ts` reads a form whose inputs are named after the fields of a contract, and goes to the first one that is wrong.
 - Say what has just been done with `<Notice>`. List things with `<Table>`. Show names with their values in `<Facts>`. Build new kinds of input on `<Field>`, which gives them their label and hint, and an error that screen readers announce. If something appears when a field is left, wrap it in `afterPress` from `ui/press.ts`: it would otherwise move the button that the user is pressing.

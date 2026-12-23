@@ -25,6 +25,20 @@ export function coversProgram(
   return sectionIds?.every((sectionId) => access.may(permission, { sectionId })) ?? false;
 }
 
+/**
+ * Refuses a request about a Program that the user does not have the permission for. Someone limited
+ * to some Sections is refused alike if there is no such Program, so as not to tell what exists.
+ */
+export function requireProgram(
+  access: Access,
+  permission: Permission,
+  found: Pick<Program, 'sectionIds'> | undefined,
+): void {
+  if (!coversProgram(access, permission, found ?? { sectionIds: null })) {
+    throw new NoAccess([permission]);
+  }
+}
+
 /** The recurring gatherings that attendance is taken at. */
 @Injectable()
 export class Programs {
@@ -49,12 +63,13 @@ export class Programs {
     );
   }
 
-  /** The Program with this id. Refuses the request if there is none. */
-  async require(id: string): Promise<Program> {
+  /** The Program with this id, if the user has the permission for the whole of it. */
+  async requireFor(access: Access, permission: Permission, id: string): Promise<Program> {
     const [found] = await this.database.connection
       .select(columns)
       .from(program)
       .where(eq(program.id, id));
+    requireProgram(access, permission, found);
     if (!found) {
       throw new ApiError(
         HttpStatus.NOT_FOUND,
@@ -68,9 +83,7 @@ export class Programs {
   async create({ name, sectionIds: chosen }: NewProgram, access: Access): Promise<Program> {
     const sectionIds = chosen && [...new Set(chosen)];
     for (const id of sectionIds ?? []) await this.sections.require(id);
-    if (!coversProgram(access, 'programs.manage', { sectionIds })) {
-      throw new NoAccess(['programs.manage']);
-    }
+    requireProgram(access, 'programs.manage', { sectionIds });
     const created: Program = { id: randomUUID(), name, sectionIds };
     return this.database.transaction(async () => {
       await this.#insert(created);

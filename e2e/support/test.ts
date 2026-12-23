@@ -98,7 +98,9 @@ export async function signIn(page: Page, credentials = ADMINISTRATOR): Promise<v
 export async function openMenu(page: Page): Promise<Locator> {
   const menu = page.getByRole('navigation', { name: 'Menu' });
   const button = page.getByRole('button', { name: 'Menu' });
-  if ((await button.isVisible()) && !(await menu.isVisible())) await button.click();
+  // The address changes a moment before the page is drawn, and isVisible() does not wait.
+  await expect(button.or(menu).first()).toBeVisible();
+  if (!(await menu.isVisible())) await button.click();
   return menu;
 }
 

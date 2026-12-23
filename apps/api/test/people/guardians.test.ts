@@ -37,6 +37,9 @@ test('the Ethiopian birthday decides who is under 18, also for an estimate', asy
   // Estimated ages of 17 and 18.
   expect(await attempt('2009-06-21', 'age')).toBe(400);
   expect(await attempt('2008-06-21', 'age')).toBe(201);
+  // The estimate for 2001 is 18 by April 2027, but someone born at the end of that year is not.
+  system.clock.set('2027-04-01T09:00:00Z');
+  expect(await attempt('2009-03-10', 'year')).toBe(400);
 });
 
 test('a new guardian is a Person, neither Learner nor Member', async ({ system }) => {
@@ -230,6 +233,8 @@ test('an officer of one Section chooses guardians only among those they reach', 
   expect((await auditEntries(system, 'identity.access_refused')).at(-1)).toMatchObject({
     person_id: yonas,
   });
+  // The same for an id that belongs to nobody, so that it does not tell who exists.
+  expect(await attempt(crypto.randomUUID())).toEqual([403, 'app.no_access']);
   const ofYouth = await signInWith(system, { role: 'records_officer', sectionId: YOUTH });
   expect((await ofYouth.post('/api/people', { ...YONAS, ...guardedBy(guardian) })).status).toBe(
     403,
