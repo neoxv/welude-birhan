@@ -67,7 +67,7 @@ test('from a new Program to a Session that fills up', async ({ page, browser, sy
   const operator = await context.newPage();
   await signInAs(operator, 'attendance_operator');
   const menu = await openMenu(operator);
-  await expect(menu.getByRole('link')).toHaveText(['Home', 'Sessions']);
+  await expect(menu.getByRole('listitem')).toHaveText(['Home', 'Sessions']);
   await menu.getByRole('link', { name: 'Sessions' }).click();
   await operator.getByRole('link', { name: 'Set up Sessions' }).click();
   await operator.getByRole('radio', { name: 'Every week' }).click();
