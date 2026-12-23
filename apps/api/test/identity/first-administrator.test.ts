@@ -1,5 +1,5 @@
 import { test as base, expect } from 'vitest';
-import { runSetup } from '../support/setup-command.ts';
+import { runCommand } from '../support/run-command.ts';
 import { ADMINISTRATOR, startTestSystem, type TestSystem } from '../support/system.ts';
 
 const test = base.extend<{ system: TestSystem }>({
@@ -15,7 +15,7 @@ test('the setup command creates a System Administrator who can sign in', async (
   // The command is a process of its own, which runs at the real time.
   system.clock.set(new Date().toISOString());
 
-  const { exitCode, output } = await runSetup(system.database, ADMINISTRATOR);
+  const { exitCode, output } = await runCommand('setup', system.database, ADMINISTRATOR);
 
   expect(output).toContain('almaz');
   expect(exitCode).toBe(0);
@@ -24,10 +24,10 @@ test('the setup command creates a System Administrator who can sign in', async (
 });
 
 test('the setup command refuses to run again', async ({ system }) => {
-  await runSetup(system.database, ADMINISTRATOR);
+  await runCommand('setup', system.database, ADMINISTRATOR);
   const second = { username: 'bekele', password: 'another-passphrase' };
 
-  const { exitCode, output } = await runSetup(system.database, second);
+  const { exitCode, output } = await runCommand('setup', system.database, second);
 
   expect(exitCode).toBe(1);
   expect(output).toContain('already has a System Administrator');
@@ -42,14 +42,14 @@ test('two setup commands at the same moment create one System Administrator', as
     password: 'made-up-passphrase',
   }));
 
-  const results = await Promise.all(people.map((person) => runSetup(system.database, person)));
+  const results = await Promise.all(people.map((person) => runCommand('setup', system.database, person)));
 
   expect(results.map(({ exitCode }) => exitCode).sort()).toEqual([0, 1, 1]);
 });
 
 test('the setup command explains a weak password or an unusable username', async ({ system }) => {
-  const weak = await runSetup(system.database, { username: 'almaz', password: 'short' });
-  const unusable = await runSetup(system.database, { ...ADMINISTRATOR, username: 'a b' });
+  const weak = await runCommand('setup', system.database, { username: 'almaz', password: 'short' });
+  const unusable = await runCommand('setup', system.database, { ...ADMINISTRATOR, username: 'a b' });
 
   expect(weak.exitCode).toBe(1);
   expect(weak.output).toContain('at least 12 characters');

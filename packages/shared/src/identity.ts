@@ -29,6 +29,8 @@ export const NewPassword = z.string().min(12, 'must have at least 12 characters'
 export const SignInRequest = z.object({
   username: z.string().trim().toLowerCase().min(1).max(200),
   password: z.string().min(1).max(200),
+  /** From the authenticator app, or a recovery code. Needed once the user has two-step sign-in. */
+  code: z.string().trim().min(1).max(50).optional(),
 });
 export type SignInRequest = z.infer<typeof SignInRequest>;
 
@@ -54,6 +56,10 @@ export const CurrentSession = z.object({
     grants: z.array(RoleGrant),
   }),
   signedInAt: z.iso.datetime(),
+  /** The session ends after this many minutes in which the user did nothing. */
+  idleMinutes: z.number(),
+  /** True for a System Administrator without two-step sign-in, who can do nothing else before it. */
+  mustSetUpTwoStep: z.boolean(),
   /** The date at the school, by the server's clock. A phone's own clock may be wrong. */
   today: IsoDate,
 });
@@ -65,6 +71,10 @@ export const UserAccount = z.object({
   username: z.string(),
   /** A deactivated account cannot sign in. */
   active: z.boolean(),
+  /** Too many failed attempts. Nobody can sign in to it until a System Administrator unlocks it. */
+  locked: z.boolean(),
+  /** Whether signing in takes a code as well as the password. */
+  twoStep: z.boolean(),
   createdAt: z.iso.datetime(),
   /** Those that apply today or will later. The audit log has the others. */
   grants: z.array(RoleGrant),
@@ -88,3 +98,42 @@ export const NewGrant = z.object({
   endsOn: IsoDate.optional(),
 });
 export type NewGrant = z.infer<typeof NewGrant>;
+
+export const PasswordReset = z.object({ password: NewPassword });
+export type PasswordReset = z.infer<typeof PasswordReset>;
+
+/** The user's present password, asked again because the computer may have been left unattended. */
+const PresentPassword = z.string().min(1).max(200);
+
+export const PasswordChange = z.object({
+  currentPassword: PresentPassword,
+  newPassword: NewPassword,
+});
+export type PasswordChange = z.infer<typeof PasswordChange>;
+
+/** How the signed-in user's own two-step sign-in stands. */
+export const TwoStepState = z.object({
+  on: z.boolean(),
+  /** Whether a role of the user demands it, so that it cannot be turned off. */
+  required: z.boolean(),
+  recoveryCodesLeft: z.number(),
+});
+export type TwoStepState = z.infer<typeof TwoStepState>;
+
+/** What an authenticator app has to be told, by scanning `uri` as a QR code or typing `secret`. */
+export const TwoStepSetup = z.object({ secret: z.string(), uri: z.string() });
+export type TwoStepSetup = z.infer<typeof TwoStepSetup>;
+
+/** Turns on what was set up. The code proves that the app shows the right ones. */
+export const TwoStepConfirmation = z.object({
+  password: PresentPassword,
+  code: z.string().trim().min(1).max(50),
+});
+export type TwoStepConfirmation = z.infer<typeof TwoStepConfirmation>;
+
+export const PasswordConfirmation = z.object({ password: PresentPassword });
+export type PasswordConfirmation = z.infer<typeof PasswordConfirmation>;
+
+/** Each signs in once without the authenticator app. They are never shown again. */
+export const RecoveryCodes = z.object({ recoveryCodes: z.array(z.string()) });
+export type RecoveryCodes = z.infer<typeof RecoveryCodes>;

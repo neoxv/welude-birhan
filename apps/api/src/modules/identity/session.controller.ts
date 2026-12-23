@@ -27,38 +27,38 @@ export class SessionController {
   @Public()
   @Post()
   @Returns(CurrentSession, HttpStatus.CREATED)
-  @Refuses(HttpStatus.UNAUTHORIZED, 'The username or the password is wrong')
+  @Refuses(
+    HttpStatus.UNAUTHORIZED,
+    'The username or the password is wrong, or the account is locked. It does not say which',
+  )
   async signIn(
     @Body({ schema: SignInRequest }) credentials: SignInRequest,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ) {
-    const verified = await this.accounts.verify(credentials);
-    if ('refused' in verified) {
-      const { refused, accountId } = verified;
-      await this.audit.recordEvent({
-        action: 'identity.sign_in_failed',
-        // An unknown username is not kept: it is sometimes a password typed in the wrong field.
-        ...(accountId && { recordType: 'identity.account', recordId: accountId }),
-        details: { reason: refused },
-      });
-      throw new ApiError(
-        HttpStatus.UNAUTHORIZED,
-        'identity.invalid_credentials',
-        'The username or the password is wrong',
-      );
-    }
-    const { user } = verified;
-    this.actor.set(user);
-    const token = await this.database.transaction(async () => {
+    const checked = await this.accounts.checkPassword(credentials);
+    const outcome = await this.database.transaction(async () => {
+      const admitted = await this.accounts.admit(checked);
+      if ('refused' in admitted) return admitted;
+      const { user } = admitted;
+      this.actor.set(user);
       await this.endSessionOf(request);
       await this.audit.recordChange({
         action: 'identity.signed_in',
         recordType: 'identity.account',
         recordId: user.id,
       });
-      return this.sessions.start(user.id);
+      return { token: await this.sessions.start(user.id) };
     });
+    // Refused out here, because an error inside the transaction would undo the count of attempts.
+    if ('refused' in outcome) {
+      throw new ApiError(
+        HttpStatus.UNAUTHORIZED,
+        'identity.invalid_credentials',
+        'The username or the password is wrong, or the account is locked',
+      );
+    }
+    const { token } = outcome;
     response.cookie(SESSION_COOKIE, token, sessionCookieOptions);
     return this.sessions.find(token);
   }

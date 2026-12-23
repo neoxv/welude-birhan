@@ -40,8 +40,9 @@ export async function whileChangesWait<T>(
     const changes = start();
     for (let waiting = 0; waiting < count;) {
       const { rows } = await owner.query<{ waiting: number }>(
-        `SELECT count(*)::int AS waiting FROM pg_locks JOIN pg_database d ON d.oid = database
-         WHERE NOT granted AND d.datname = current_database()`,
+        // Not pg_locks, where waiting for a row that another change holds names no database.
+        `SELECT count(*)::int AS waiting FROM pg_stat_activity
+         WHERE wait_event_type = 'Lock' AND datname = current_database()`,
       );
       waiting = rows[0]!.waiting;
     }

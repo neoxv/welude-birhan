@@ -7,6 +7,9 @@ import { z } from 'zod';
 import { createRootModule } from '../create-app.ts';
 import { Accounts } from '../modules/identity/index.ts';
 import { readConfig } from '../platform/config.ts';
+import { logUncaughtErrors, SafeLogger } from '../platform/safe-log.ts';
+
+logUncaughtErrors();
 
 const Credentials = z.object({ username: Username, password: NewPassword });
 
@@ -25,7 +28,7 @@ async function setup(): Promise<void> {
   }
 
   const app = await NestFactory.createApplicationContext(await createRootModule(readConfig()), {
-    logger: ['error', 'warn'],
+    logger: new SafeLogger({ logLevels: ['error', 'warn', 'fatal'] }),
     abortOnError: false,
   });
   try {

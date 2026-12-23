@@ -8,12 +8,22 @@ import {
   Param,
   Patch,
   Post,
+  Put,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { NewGrant, NewUser, UserAccount, UserAccounts, UserChange } from '@wbssms/shared/identity';
+import {
+  NewGrant,
+  NewUser,
+  PasswordReset,
+  UserAccount,
+  UserAccounts,
+  UserChange,
+} from '@wbssms/shared/identity';
 import { z } from 'zod';
-import { Allow } from '../../platform/access.ts';
+import { Allow, CurrentUser, type User } from '../../platform/access.ts';
+import { ApiError } from '../../platform/api-error.ts';
 import { Refuses, Returns, ReturnsNothing } from '../../platform/contract.ts';
+import { Accounts } from './accounts.ts';
 import { Users } from './users.ts';
 
 const UserPath = z.object({ id: z.uuid() });
@@ -23,7 +33,10 @@ const GrantPath = z.object({ id: z.uuid(), grantId: z.uuid() });
 @Allow('users.manage')
 @Controller('users')
 export class UsersController {
-  constructor(@Inject(Users) private readonly users: Users) {}
+  constructor(
+    @Inject(Users) private readonly users: Users,
+    @Inject(Accounts) private readonly accounts: Accounts,
+  ) {}
 
   /** Lists every account by username. */
   @Get()
@@ -60,6 +73,29 @@ export class UsersController {
     return this.users.setActive(id, active);
   }
 
+  /** Unlocks an account after too many failed attempts to sign in. */
+  @Post(':id/unlock')
+  @Returns(UserAccount)
+  @Refuses(HttpStatus.NOT_FOUND, 'There is no such user')
+  async unlock(@Param({ schema: UserPath }) { id }: z.infer<typeof UserPath>) {
+    await this.accounts.unlock(id);
+    return this.users.find(id);
+  }
+
+  /** Gives another user a new password, which unlocks the account and ends its sessions. */
+  @Put(':id/password')
+  @ReturnsNothing()
+  @Refuses(HttpStatus.NOT_FOUND, 'There is no such user')
+  @Refuses(HttpStatus.CONFLICT, 'It is your own account, for which the present password is needed')
+  async resetPassword(
+    @Param({ schema: UserPath }) { id }: z.infer<typeof UserPath>,
+    @Body({ schema: PasswordReset }) { password }: PasswordReset,
+    @CurrentUser() user: User,
+  ) {
+    refuseOwnAccount(user, id);
+    await this.accounts.resetPassword(id, password);
+  }
+
   /** Grants a role, which ends the user's sessions. */
   @Post(':id/grants')
   @Returns(UserAccount, HttpStatus.CREATED)
@@ -81,4 +117,10 @@ export class UsersController {
   withdraw(@Param({ schema: GrantPath }) { id, grantId }: z.infer<typeof GrantPath>) {
     return this.users.withdraw(id, grantId);
   }
+}
+
+/** An unattended computer must not be enough to take over the account that is signed in there. */
+function refuseOwnAccount(user: User, id: string): void {
+  if (user.id !== id) return;
+  throw new ApiError(HttpStatus.CONFLICT, 'identity.own_account', 'It is your own account');
 }
