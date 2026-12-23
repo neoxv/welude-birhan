@@ -15,6 +15,7 @@ ENV NODE_ENV=production
 RUN npm ci --omit=dev -w apps/api -w packages/shared && npm cache clean --force
 COPY packages/shared packages/shared
 COPY apps/api/migrations apps/api/migrations
+COPY apps/api/assets apps/api/assets
 COPY --from=build /app/apps/api/dist apps/api/dist
 USER node
 WORKDIR /app/apps/api

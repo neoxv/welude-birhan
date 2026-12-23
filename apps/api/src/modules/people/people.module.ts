@@ -6,6 +6,7 @@ import { EditingController } from './editing.controller.ts';
 import { Editing } from './editing.ts';
 import { FamilyController } from './family.controller.ts';
 import { Family } from './family.ts';
+import { Newcomers } from './newcomers.ts';
 import { PeopleController } from './people.controller.ts';
 import { People } from './people.ts';
 import { PersonalViews } from './personal-views.ts';
@@ -29,6 +30,7 @@ import { Standings } from './standings.ts';
   providers: [
     People,
     Standings,
+    Newcomers,
     Registration,
     SectionPeriods,
     Family,
@@ -37,6 +39,6 @@ import { Standings } from './standings.ts';
     Editing,
     SpiritualDetails,
   ],
-  exports: [People, Standings, Registration, Duplicates],
+  exports: [People, Standings, Newcomers, Registration, Duplicates],
 })
 export class PeopleModule {}
