@@ -29,11 +29,9 @@ export function Field({ label, hint, error, children }: Props) {
         'aria-invalid': error ? true : undefined,
         'aria-describedby': describedBy || undefined,
       })}
-      {error && (
-        <p id={`${id}-error`} className={styles.error}>
-          {error}
-        </p>
-      )}
+      <p id={`${id}-error`} className={styles.error} aria-live="polite">
+        {error}
+      </p>
       {hint && (
         <p id={`${id}-hint`} className={styles.hint}>
           {hint}

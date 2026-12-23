@@ -22,6 +22,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useDates } from '../dates.ts';
 import styles from './date-field.module.css';
+import { afterPress } from './press.ts';
 
 /** `undefined` while the field is empty, and `'invalid'` while it holds no date that can be sent. */
 export type DateFieldValue = RecordedDate | 'invalid' | undefined;
@@ -30,9 +31,6 @@ export interface DateFieldHandle {
   /** Goes to the field and shows what is wrong with it: for a form that cannot be sent yet. */
   focus: () => void;
 }
-
-/** Milliseconds from pressing a button to letting it go, for nearly everyone. */
-const PRESS_TAKES = 300;
 
 interface Props {
   label: string;
@@ -43,7 +41,7 @@ interface Props {
   approximate?: boolean;
   /** Help beside the field's own, such as what leaving it empty means. */
   hint?: string | undefined;
-  /** What the page has against the value. The field itself explains a date that cannot exist. */
+  /** What the page has against the value. If no such date exists, the field says that instead. */
   error?: string | undefined;
   ref?: React.Ref<DateFieldHandle>;
 }
@@ -96,14 +94,12 @@ export function DateField({
   const leave = (event: FocusEvent) => {
     if (event.currentTarget.contains(event.relatedTarget)) return;
     setIsInside(false);
-    // Pressing a button below leaves the field first. An explanation that appeared at once would
-    // move the button away before the press is complete, and nothing would happen.
-    setTimeout(() => setExplains(true), PRESS_TAKES);
+    afterPress(() => setExplains(true));
   };
 
   const explain = (): string | undefined => {
     if (value !== 'invalid') return error;
-    if (!explains) return undefined;
+    if (!explains && !error) return undefined;
     const entered = read(typed);
     const problem = typeof entered === 'object' ? problemWith(entered) : undefined;
     if (!problem) {
@@ -201,11 +197,9 @@ export function DateField({
         {typed.precision !== 'day' && ` ${t('calendar:field.approximate')}`}
         {hint && ` ${hint}`}
       </p>
-      {explanation && (
-        <p id={`${id}-error`} className={styles.error}>
-          {explanation}
-        </p>
-      )}
+      <p id={`${id}-error`} className={styles.error} aria-live="polite">
+        {explanation}
+      </p>
     </fieldset>
   );
 }
