@@ -1,13 +1,9 @@
 import { z } from 'zod';
 import { IsoDate, type ReadText } from './calendar.ts';
+import { EnglishText } from './text.ts';
 
 /** A name an administrator gives. It is in English; Amharic comes from the translation files. */
-export const SettingName = z
-  .string()
-  .trim()
-  .min(1)
-  .max(100)
-  .refine((name) => !/\p{Script=Ethiopic}/u.test(name), 'must be in English');
+export const SettingName = EnglishText;
 
 /** An age-based division of the school, with the ages that fit it on the day asked about. */
 export const Section = z.object({

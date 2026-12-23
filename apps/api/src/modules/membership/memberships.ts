@@ -5,7 +5,6 @@ import type { IsoDate } from '@wbssms/shared/calendar';
 import { type Form, FormType, type Membership } from '@wbssms/shared/membership';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { QueryBuilder } from 'drizzle-orm/pg-core';
-import { requireAccess } from '../../platform/access.ts';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { coversDay } from '../../platform/database/covers-day.ts';
@@ -68,8 +67,7 @@ export class Memberships {
     return this.database.transaction(async () => {
       // Of two officers with a Form for the same person, the second sees what the first has done.
       await this.people.lock(personId);
-      const person = await this.people.require(personId);
-      requireAccess(access, 'people.register', { sectionId: person.sectionId, personId });
+      const person = await this.people.requireFor(access, 'people.register', personId);
       const day = joinedOn ?? this.clock.today();
       if (day > this.clock.today()) {
         throw new ApiError(

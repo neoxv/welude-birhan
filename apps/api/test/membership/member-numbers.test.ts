@@ -63,7 +63,7 @@ describe('what a number says', () => {
   });
 
   test('the year is the Ethiopian one, which begins at midnight in Addis Ababa', async () => {
-    // The last minute of 5 Pagume 2019, and the first of 1 Meskerem 2020.
+    // The last minute of 6 Pagume 2019, and the first of 1 Meskerem 2020.
     system.clock.set('2027-09-11T20:59:00Z');
     expect(await numberOf(HANA, CHILD_FORM)).toBe('C190001');
     system.clock.set('2027-09-11T21:00:00Z');

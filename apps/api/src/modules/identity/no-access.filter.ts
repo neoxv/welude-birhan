@@ -20,14 +20,14 @@ export class NoAccessFilter implements ExceptionFilter<NoAccess> {
 
   async catch(refusal: NoAccess, host: ArgumentsHost): Promise<void> {
     const http = host.switchToHttp();
-    const { method, path } = http.getRequest<Request>();
+    const { method, route } = http.getRequest<Request & { route: { path: string } }>();
     const response = http.getResponse<Response>();
     try {
       await this.audit.recordEvent({
         action: 'identity.access_refused',
         personId: refusal.personId,
-        // Without the query, which may hold a name or a phone number that was searched for.
-        details: { method, path: path.slice(0, 200), needed: [...refusal.needed] },
+        // The pattern of the route, such as /api/people/:id. What was typed may hold a name.
+        details: { method, path: route.path, needed: [...refusal.needed] },
       });
     } catch (error) {
       // Nest does not wait for a filter, so an error that left it would answer nobody.

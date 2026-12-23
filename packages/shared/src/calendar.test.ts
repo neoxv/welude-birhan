@@ -8,6 +8,8 @@ import {
   type EnteredDate,
   enteredAs,
   formatDate,
+  IsoDate,
+  isMinor,
   monthsAfter,
   problemWith,
   recordBirth,
@@ -317,6 +319,66 @@ describe('some months later', () => {
   ])('%s', (_, from, months, expected) => {
     expect(toEthiopian(monthsAfter(toGregorian(from), months))).toEqual(expected);
   });
+});
+
+describe('a child, until certainly 18', () => {
+  const recordedOn = '2026-12-20'; // 11 Tahsas 2019
+  const [ethiopian, gregorian] = ['ethiopian', 'gregorian'] as const;
+
+  // The last possible birthday counts, whatever the estimate says.
+  test.each<[string, EnteredDate, string]>([
+    [
+      'a day',
+      { calendar: ethiopian, precision: 'day', year: 2001, month: 4, day: 12 },
+      '2026-12-21',
+    ],
+    ['a month', { calendar: ethiopian, precision: 'month', year: 2001, month: 4 }, '2027-01-08'],
+    ['Pagume', { calendar: ethiopian, precision: 'month', year: 2001, month: 13 }, '2027-09-10'],
+    [
+      'a Gregorian month',
+      { calendar: gregorian, precision: 'month', year: 2009, month: 2 },
+      '2027-02-28',
+    ],
+    ['a year', { calendar: ethiopian, precision: 'year', year: 2001 }, '2027-09-10'],
+    ['a Gregorian year', { calendar: gregorian, precision: 'year', year: 2008 }, '2026-12-31'],
+    // Someone who is 17 today may have turned 17 today.
+    ['an estimated age', { calendar: ethiopian, precision: 'age', age: 17 }, '2027-12-21'],
+  ])('known to %s', (_, entered, adultFrom) => {
+    const birthDate = recordDate(entered, recordedOn);
+    const dayBefore = new Date(Date.parse(adultFrom) - 86_400_000).toISOString().slice(0, 10);
+
+    expect([isMinor(birthDate, dayBefore), isMinor(birthDate, adultFrom)]).toEqual([true, false]);
+  });
+
+  test('someone born this year is a child, although the year may end after today', () => {
+    const born = recordDate({ calendar: ethiopian, precision: 'year', year: 2019 }, recordedOn);
+    expect(isMinor(recordBirth(born, recordedOn)!, recordedOn)).toBe(true);
+  });
+});
+
+describe('a date that is sent', () => {
+  test.each(['1900-01-01', '2026-12-20', '2028-02-29'])('%s is taken', (date) => {
+    expect(IsoDate.safeParse(date).success).toBe(true);
+  });
+
+  test('so is every date that a user may type', () => {
+    for (const calendar of ['ethiopian', 'gregorian'] as const) {
+      for (const [year, month, day] of [
+        [1900, 1, 1],
+        [2200, calendar === 'ethiopian' ? 13 : 12, calendar === 'ethiopian' ? 5 : 31],
+      ] as const) {
+        const { date } = recordDate({ calendar, precision: 'day', year, month, day }, '2026-12-20');
+        expect(IsoDate.safeParse(date).success, date).toBe(true);
+      }
+    }
+  });
+
+  test.each(['0000-01-01', '0001-01-01', '1899-12-31', '2300-01-01', '2027-02-29', '2026-13-01'])(
+    '%s is refused',
+    (date) => {
+      expect(IsoDate.safeParse(date).success).toBe(false);
+    },
+  );
 });
 
 describe('showing a date', () => {

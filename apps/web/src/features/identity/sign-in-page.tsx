@@ -44,14 +44,7 @@ export function SignInPage() {
     },
   });
 
-  const someone = isSignedIn(session);
-  // Whoever signs in next may be someone else, who must not see what the last user had open.
-  useEffect(() => {
-    if (someone) return;
-    queryClient.removeQueries({ predicate: ({ queryKey }) => queryKey[0] !== sessionKey[0] });
-  }, [someone, queryClient]);
-
-  if (someone) return <Navigate to={state?.from ?? '/'} replace />;
+  if (isSignedIn(session)) return <Navigate to={state?.from ?? '/'} replace />;
 
   const needsCode =
     signIn.error instanceof ApiFailure && signIn.error.code === 'identity.code_required';

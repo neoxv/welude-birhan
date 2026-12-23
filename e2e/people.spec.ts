@@ -1,7 +1,15 @@
 import amharicPreferences from '../packages/shared/locales/am/preferences.json' with { type: 'json' };
 import amharic from '../packages/shared/locales/am/people.json' with { type: 'json' };
 import { fillEssentials, fillGuardian, uniquePerson } from './support/people.ts';
-import { expect, expectAccessible, openMenu, signIn, test } from './support/test.ts';
+import {
+  ADMINISTRATOR,
+  expect,
+  expectAccessible,
+  openMenu,
+  signIn,
+  test,
+  uniqueName,
+} from './support/test.ts';
 import { signInAs } from './support/users.ts';
 
 test('a Records Officer registers a Learner with only the essential details', async ({
@@ -99,6 +107,51 @@ test('optional details are recorded, and a wrong one is shown where it is', asyn
   await page.getByRole('link', { name: 'Contact' }).click();
   await expect(page.getByRole('main')).toContainText('Bole');
   await expect(page.getByRole('link', { name: '+251711223344' })).toBeVisible();
+});
+
+test('a profile still names what was retired from the lists since', async ({ page, system }) => {
+  await system.setClock('2026-12-20T09:00:00Z');
+  const asAdministrator = () => page.request.post('/api/session', { data: ADMINISTRATOR });
+  await asAdministrator();
+  // Items of its own, so that nothing that other tests choose is retired.
+  const item = async (list: string) => {
+    const name = uniqueName('Item');
+    const path = `/api/lists/${list}/items`;
+    const { id } = await (await page.request.post(path, { data: { name } })).json();
+    const retire = () => page.request.patch(`${path}/${id}`, { data: { retired: true } });
+    return { id, name, retire };
+  };
+  const items = [
+    await item('education_levels'),
+    await item('occupations'),
+    await item('employment'),
+    await item('skills'),
+  ] as const;
+  const [level, occupation, employment, skill] = items;
+  await page.context().clearCookies();
+  await signInAs(page, 'records_officer');
+  const registered = await page.request.post('/api/people', {
+    data: {
+      ...uniquePerson('Abel'),
+      personal: { gender: 'male', birthDate: { date: '2000-09-12', precision: 'day' } },
+      contact: { phones: ['0911 23 45 67'] },
+      work: {
+        educationLevelId: level.id,
+        occupationId: occupation.id,
+        employmentId: employment.id,
+        skillIds: [skill.id],
+      },
+    },
+  });
+  const { id } = await registered.json();
+  await asAdministrator();
+  for (const { retire } of items) expect((await retire()).ok()).toBe(true);
+
+  await page.context().clearCookies();
+  await signInAs(page, 'hr_head');
+  await page.goto(`/members/${id}/work`);
+
+  for (const { name } of items) await expect(page.getByRole('main')).toContainText(name);
 });
 
 test('a birth date in the future and a child too young for a Section are explained', async ({

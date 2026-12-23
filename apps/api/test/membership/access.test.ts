@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Role } from '@wbssms/shared/identity';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { auditEntries } from '../support/audit.ts';
@@ -86,7 +87,11 @@ test('a Section limits what is seen and filed', async () => {
   for (const browser of [head, officer]) {
     expect((await browser.get(`/api/people/${yonas}/membership`)).status).toBe(403);
   }
-  expect((await file(officer, yonas, PERMANENT_FORM)).status).toBe(403);
+  // Nor does the answer tell whether someone exists elsewhere.
+  for (const id of [yonas, randomUUID()]) {
+    const { status, body } = await file(officer, id, PERMANENT_FORM);
+    expect([status, body.code]).toEqual([403, 'app.no_access']);
+  }
   expect((await officer.post('/api/members', { ...YONAS, form: PERMANENT_FORM })).status).toBe(403);
   expect((await officer.post('/api/members', { ...HANA, form: CHILD_FORM })).status).toBe(201);
 });

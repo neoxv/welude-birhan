@@ -1,15 +1,8 @@
 import { z, type ZodType } from 'zod';
 import { inFieldGroup } from './access.ts';
-import { ageOn, IsoDate, RecordedDate } from './calendar.ts';
+import { IsoDate, RecordedDate } from './calendar.ts';
 import { Standing } from './standing.ts';
-
-/** Free text in a record of a person. In English, as is everything outside the translation files. */
-const EnglishText = z
-  .string()
-  .trim()
-  .min(1)
-  .max(100)
-  .refine((text) => !/\p{Script=Ethiopic}/u.test(text), 'must be in English');
+import { EnglishText } from './text.ts';
 
 /** A detail that may be missing. Leaving it out of a request is the same as sending null. */
 const optional = <T extends ZodType>(schema: T) => schema.nullable().default(null);
@@ -54,13 +47,6 @@ export type Names = z.infer<typeof Names>;
 
 export const fullName = ({ givenName, fatherName, grandfatherName }: Names): string =>
   `${givenName} ${fatherName} ${grandfatherName}`;
-
-/** From this age on, a person needs no guardian. */
-export const ADULT_AGE = 18;
-
-/** Whether someone is under 18 on this day, by Ethiopian birthday. An estimate counts as it is. */
-export const isMinor = (birthDate: RecordedDate | null, day: IsoDate): boolean =>
-  birthDate !== null && ageOn(birthDate.date, day) < ADULT_AGE;
 
 /*
  * The details of a person come in parts. Each has its own fields on the form and its own place in

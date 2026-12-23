@@ -53,6 +53,8 @@ Copy `identity/session.controller.ts`. In short:
 
 - Every route says who may use it; see [Access](#access). Get the user with `@CurrentUser() user: User`.
 - Take input with `@Body({ schema })`, `@Query({ schema })` or `@Param({ schema })`. Describe the answer with `@Returns(schema)` or `@ReturnsNothing()`, and refusals with `@Refuses(...)`. This validates, publishes the OpenAPI description, and removes every field that the schema does not have. Answer with an object such as `{ items: [...] }`, not a bare array.
+- For text that a request brings, use `TypedText` or `EnglishText` from `@wbssms/shared/text`, not `z.string()`. They refuse invisible characters, some of which the database cannot take. `IsoDate` refuses years that nobody can mean.
+- Browsers keep no answer: every one says `Cache-Control: no-store`.
 - Refuse with `new ApiError(status, 'area.reason', 'for developers')`. The user reads the text at `area:errors.reason`; a missing one fails `test:web`.
 - Inject with an explicit token: `@Inject(Accounts) private readonly accounts: Accounts`. Without it Nest cannot tell what to inject, because no type metadata is emitted.
 
@@ -88,7 +90,7 @@ requireAccess(access, 'basic_details.view', { sectionId: person.sectionId, perso
 access.may('sessions.run', { sectionId }); // true or false; without a Section: for the whole school
 ```
 
-`sectionId: null` means that the person has no Section, which only whole-school access covers. To refuse for another reason that depends on who the user is, throw `new NoAccess([permission], personId)`. Every refusal answers 403 `app.no_access` and is logged by itself.
+`sectionId: null` means that the person has no Section, which only whole-school access covers. To refuse for another reason that depends on who the user is, throw `new NoAccess([permission], personId)`. Every refusal answers 403 `app.no_access` and is logged by itself, with the pattern of the route and not the address that was typed. Someone limited to Sections gets the same refusal for a record elsewhere and for an id that belongs to nobody, so that the answer does not tell what exists: for a person, `people.requireFor` does that.
 
 **3. Mark restricted fields in the contract:**
 
@@ -170,12 +172,13 @@ const roster = await this.people.inSections(sectionIds, day); // ordered by name
 await this.registration.registerLearner(newPerson, access); // { id }, joins your transaction
 ```
 
-- Each answer is a `PersonOnDay`: the id, the three names, `birthDate`, `sectionId` and `isLearner`. Without a `day`, it is about today. Use the Section of the day in question, such as that of a Session, never today's for the past. Ask once for many people.
-- None of these check who is asking. Call `requireAccess(access, 'basic_details.view', { sectionId, personId })` with today's Section, or limit a list to `access.sections(...)`.
-- `sectionId` is null for someone too young for any Section, who gets none until a Section is recorded. `birthDate` is null only for someone who is on record for another person, such as a guardian: the database asks for a gender and a birth date only of Learners (`learner_from`).
-- **Basic details** are the names, the Section and whether someone is a Learner. Everything else is in the group `personal_details`, including gender, birth date and age. The list of people has basic details only, and for who may see personal details whether the profile is incomplete. A route that shows personal details of someone under 18 logs `people.child_details_viewed`, as `people.controller.ts` does.
+- Each answer is a `PersonOnDay`: the id, the three names, `birthDate`, `sectionId`, `isLearner`, and the `memberNumber`, `category` and `status` of a Member, which are null for others. Without a `day`, it is about today. Use the Section of the day in question, such as that of a Session, never today's for the past. Ask once for many people.
+- None of these check who is asking. For one person whom a request names, call `people.requireFor(access, 'basic_details.view', id)` instead of `require`. Limit a list to `access.sections(...)`.
+- `sectionId` is null for someone too young for any Section, who gets none until a Section is recorded. `birthDate` is null only for someone who is on record for another person, such as a guardian: the database asks for a gender and a birth date only of those who were registered (`learner_from`).
+- **Basic details** are the names, the Section, whether someone is a Learner, and the Member Number, Category and Status. Everything else is in the group `personal_details`, including gender, birth date and age. The list of people has basic details only, and for who may see personal details whether the profile is incomplete. A route that shows personal details of a child (`isMinor`) logs `people.child_details_viewed`, as `people.controller.ts` does.
 - The database refuses two Section periods of one person on the same day (`section_period_overlap`), and any deletion. To change a Section, end the period on the day before and add another. If it began on that same day, it then covers no day, but stays on record.
-- Someone is on record only for another person, such as a guardian, as long as `learner_from` is null. They have no Section, and nothing more is asked of them.
+- Someone is on record only for another person, such as a guardian, as long as `learner_from` is null. They have no Section, and nothing more is asked of them. The day stays when a Learner becomes a Member: someone is a Learner (`isLearner`) from it on for as long as they have no Member Number.
+- `people.lock(id)` makes other changes to the same person wait until your transaction ends. Call it before reading what the change depends on.
 - Put `PersonName` and `PhoneNumber` from `@wbssms/shared/people` in the contract of anything that takes a name or a phone. They put it into the one form in which it is stored, so stored phones can be compared directly. `fullName(person)` writes the name.
 
 ### Guardians and family
@@ -183,13 +186,19 @@ await this.registration.registerLearner(newPerson, access); // { id }, joins you
 `family.ts` in the people module owns who is related to whom (`family_tie`) and what guardians agreed to (`consent`).
 
 - A tie says what `relative_id` is to `person_id`. Two people have at most one tie at a time, whichever way round, so nobody can be the guardian of their own guardian. A change ends the tie and adds another.
-- **Under 18** is `isMinor(birthDate, day)` from `@wbssms/shared/people`. It is asked for each day anew and never stored. In a query, it is `birth_date > yearsBefore(day, ADULT_AGE)`.
+- **Under 18** is `isMinor(birthDate, day)` from `@wbssms/shared/calendar`; see [Children](#children). A parent or guardian must be an adult, also on the day of a consent.
 - `Family.requireEssentials(personId)` refuses to leave someone under 18 without a primary guardian, or anyone registered without a phone of their own or of that guardian. Call it at the end of any transaction that changes a birth date, a phone or a guardian: for the person, and for everyone whose primary guardian they are.
 - **What someone sees of a relative through a person**: names and relationship, and the phones of parents and guardians, whatever Section the relative belongs to. These are family details of the person, so they need `personal_details.view` there. Everything else about the relative follows from the relative's own Section.
-- Whoever shows the details of a guardian calls `recordGuardianView`, which logs `family.guardian_viewed` for each child concerned.
+- Whoever shows the details of a guardian calls `recordGuardianView`, which logs `family.guardian_viewed` for each child concerned. The search for a relative does so for every phone in its answer.
 - To match a phone against a person's own and their guardian's, look in `person.phones` of the person and of the relative in their primary tie: `phones && ARRAY[...]` uses the index `person_phones`, and `family_tie_relative` leads from the guardian back to the children.
 
 **An incomplete profile** is defined in `completeness.ts` and nowhere else. To ask for one more detail, add it to `MissingDetail` and to the table `wanted`, with a text at `family:missing`. `missingDetails(known, day)` lists what is missing from a record, which need not be stored yet, and `isIncomplete(day)` is the same rule as a condition for a query on `person`. A test compares the two. What is missing is a personal detail, so offer a filter by it only within `access.sections('personal_details.view')`.
+
+### Filtering by Category and Status
+
+The people module cannot ask the membership module, which depends on it. Instead, `Standings` in the people module is a place where the membership module registers a query: the number, Category and Status of every Member on a day. `people.ts` joins it as `standing` wherever it reads people, so there is no copy to keep up to date. To sort or filter in such a query, use the columns of `standing`, such as `eq(standing.status, 'active')` or `isNull(standing.memberNumber)`. They work for any day.
+
+`npm run test:api -- large-register` checks the speed with 5,000 people.
 
 ### Adding to a person
 
@@ -204,6 +213,33 @@ A person's details come in parts: `personal`, `contact` and `work`. A new kind o
 | The profile            | A `profileTabs` entry in the `feature.tsx` of _your_ feature, with the permission it `needs`. Its `content` gets the `person` and asks the API for the rest by itself. For more in an existing tab, add a component to that tab in `features/people/profile/`                                                                                                                                                          |
 
 In API tests, `support/people.ts` has `YONAS`, 19 years old, `HANA`, who is 10 and brings a new guardian, `register(officer, HANA)` and `moveToSection`. Registering `HANA` therefore adds two people. For someone else under 18, begin with `HANA`. `support/family.ts` connects people. In browser tests, `e2e/support/people.ts` fills in the form. In browser tests, `signInAs(page, 'section_head', 'Children')` from `e2e/support/users.ts` signs in as a new user with a role.
+
+## Membership
+
+The membership module owns who is a Member, under which number, and in what Category and Status. To show or filter these, use the people module, as above. To file a Form, add `MembershipModule`, the default export of `modules/membership/index.ts`, to your `imports` and inject `Memberships`:
+
+```ts
+await this.memberships.file(personId, form, access); // { memberNumber }, joins your transaction
+await this.memberships.file(personId, form, access, { joinedOn }); // for an import
+```
+
+`file` checks the permission and every rule. The other methods serve the routes of the module itself. `form-rules.ts` says who may file which Form and what follows from it; nothing else does.
+
+**Category and Status** are periods, `category_period` and `status_period`, both days included.
+
+- Change them only through `Periods`. It ends the period before, or cuts it short, and never deletes it. A period that something replaced on its first day covers no day, but stays on record.
+- The database refuses two on the same day (`category_period_overlap`, `status_period_overlap`).
+- **A Status with an end is stored together with the one that follows**, such as six months of Probation and then Active. So the Status is right on every day without a job. Give `setStatuses` the whole sequence; only the last may be without an end.
+- `probation_ends_on` is when a Probation of fixed length is over. After a transfer-in the Status itself has no end, because Probation lasts until the Permanent Form. Someone is overdue when they are still on Probation after that day.
+
+**Member Numbers** are the letter of the Section at the time, the last two digits of the Ethiopian year of joining, and a count, such as `C190001`.
+
+- A number never changes. Not the change of Section, of its letter or of the format alters one.
+- An administrator chooses a hyphen before the count or none, and 4 to 6 digits. The letter and the year always stay, and the count goes on whatever the format, so two numbers never differ in their form alone. The database compares them without the hyphen (`member_number_unique`). To look one up, do the same: capital letters, no hyphen.
+- `MemberNumbers.issue` locks the count of a letter and year until the transaction ends, so registrations with the same letter wait for each other. Call it late and do nothing slow after it. Whoever issues many in one transaction locks the people first and goes by letter and year, or two such transactions can block each other.
+- When a count is used up, `issue` refuses with `membership.numbers_used_up` until more digits are allowed.
+
+In API tests, `support/membership.ts` has a complete Form of each type, `registerMember(officer, HANA, CHILD_FORM)` and `fileForm`.
 
 ## Audit trail
 
@@ -258,7 +294,7 @@ constructor(@Inject(RecordNames) names: RecordNames) {
 
 The name also stands for an id among the changed values, such as the Section of a role.
 
-**Member Numbers** come in the same way, from the membership module (#11). It registers `people.person` with `namesOf`, which gives the Member Number of each Person, and `idOf`, which gives the Person with a Member Number. Nothing else needs to change: the log then shows the number wherever an entry is about a Person, and the Person filter accepts it beside the id. `test/support/example-members.ts` shows how, and `audit-log.test.ts` tests it. **Never register a person's name**: Auditors may not see names.
+**Member Numbers** come in the same way, from the membership module . It registers `people.person` with `namesOf`, which gives the Member Number of each Person, and `idOf`, which gives the Person with a Member Number. Nothing else needs to change: the log then shows the number wherever an entry is about a Person, and the Person filter accepts it beside the id. **Never register a person's name**: Auditors may not see names.
 
 `npm run test:api -- large-audit-log` checks the speed with 100,000 entries. Put `AUDIT_LOG_SIZE=1000000` before it to measure the target itself, one second with a million, and see each time with `--reporter=verbose`.
 
@@ -314,6 +350,7 @@ Import `test`, `expect` and helpers from `e2e/support/test.ts`. Every test runs 
 - **Today** is `clock.today()` in the API and `useDates().today` in the web application: the date in Addis Ababa by the server's clock. Between midnight and 03:00 there, UTC is still on yesterday. For the date of any other moment, use `dateInAddisAbaba(instant)`.
 - **A day in a query on moments** begins at `startOfDay(date)`, which is 21:00 UTC on the day before. The time of day is `timeInAddisAbaba(instant)`.
 - **Age** is `ageOn(birthDate, day)`, in completed years by Ethiopian birthday. PostgreSQL's `age()` counts Gregorian birthdays and is wrong around them. To filter by age in a query, compare birth dates: someone is at least 18 when `birth_date <= yearsBefore(today, 18)`, and at most 30 when `birth_date > yearsBefore(today, 31)`.
+- **Some days or months later** is `daysAfter(day, n)` and `monthsAfter(day, n)`: the same day of an Ethiopian month, twelve of which make a year. Pagume does not count as a month. A period of three months ends on the day before, `daysAfter(monthsAfter(start, 3), -1)`.
 - For anything else, such as the year in a Member Number, use `toEthiopian` and `toGregorian`.
 
 ### Dates that are not known exactly
@@ -334,6 +371,14 @@ Everything but `day` is approximate; ask `isApproximate(recorded)`. `date` is th
 | Estimated age of N | N years and 182 days ago | The same  |
 
 A **birth date** also goes through `recordBirth(recorded, today)` before it is stored or an age is calculated. It gives undefined for a birth in the future, which `ageOn` would not accept. For someone born this year, the estimate may be later than today: then it gives today, still approximate.
+
+### Children
+
+Someone counts as a child until they are certainly 18. With an approximate birth date, that is until the last birthday it leaves open: someone born in 2001 E.C. is a child until the end of 2019 E.C., although the estimate turns 18 half a year earlier. **`isMinor(birthDate, day)`** says so. Use it for everything that protects children, never `ageOn(...) < 18`, ask it for each day anew, and do not store the answer. Someone without a birth date, who is on record only for another person, is taken for an adult.
+
+In a query, the same rule is `minorsBornFrom(day)`, which `isMinorOn` in `completeness.ts` turns into a condition.
+
+### Dates from elsewhere
 
 To read a date from somewhere other than the date field, such as a spreadsheet, make an `EnteredDate`. `problemWith(entered)` says why it cannot be right (its text is at `calendar:errors.<problem>`), and `recordDate(entered, today)` turns it into a `RecordedDate`.
 
@@ -379,7 +424,7 @@ In a browser test, find the field with `page.getByRole('group', { name: 'Birth d
 ## Screens
 
 - `features/<feature>/feature.tsx` exports the routes and menu items of a feature; see `features/identity`. State who may open a page with `needs` or `needsInSection`. Menu groups and their order are in `app/feature.ts`.
-- Wrap each page in `<Page title actions>`. Talk to the API with `request(schema, 'GET', '/path')` or `command(...)` from `api.ts` inside TanStack Query, and show errors with `<Failure error>`. When a session ends, the application goes to the sign-in page by itself.
+- Wrap each page in `<Page title actions>`. Talk to the API with `request(schema, 'GET', '/path')` or `command(...)` from `api.ts` inside TanStack Query, and show errors with `<Failure error>`. When a session ends, the application goes to the sign-in page by itself. Whenever the signed-in user changes, `query-client.ts` forgets everything that was read. Keep what belongs to a user in queries or in the state of a page, not in a variable or in the browser's storage.
 - A component with rules of its own can be shown and tested before any page uses it, in `apps/web/gallery/`: at `/gallery/` under `npm run dev`, and in browser tests as in `e2e/date-field.spec.ts`. The gallery is not part of the application that is shipped.
 - `form.ts` reads a form whose inputs are named after the fields of a contract, and goes to the first one that is wrong.
 - Say what has just been done with `<Notice>`. List things with `<Table>`. Show names with their values in `<Facts>`. Build new kinds of input on `<Field>`, which gives them their label and hint, and an error that screen readers announce. If something appears when a field is left, wrap it in `afterPress` from `ui/press.ts`: it would otherwise move the button that the user is pressing.

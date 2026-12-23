@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { type Family, GivenConsent, NewFamilyTie } from '@wbssms/shared/family';
-import { fullName, isMinor, type PersonProfile } from '@wbssms/shared/people';
+import { isMinor } from '@wbssms/shared/calendar';
+import { fullName, type PersonProfile } from '@wbssms/shared/people';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';

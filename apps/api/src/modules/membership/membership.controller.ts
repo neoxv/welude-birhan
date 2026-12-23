@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpStatus, Inject, Param, Post } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { Access } from '@wbssms/shared/access';
+import { isMinor } from '@wbssms/shared/calendar';
 import {
   Form,
   FormAccepted,
@@ -8,9 +9,8 @@ import {
   NewMember,
   RegisteredMember,
 } from '@wbssms/shared/membership';
-import { isMinor } from '@wbssms/shared/people';
 import { z } from 'zod';
-import { AllowInSection, CurrentAccess, requireAccess } from '../../platform/access.ts';
+import { AllowInSection, CurrentAccess } from '../../platform/access.ts';
 import { Clock } from '../../platform/clock.ts';
 import { Refuses, Returns } from '../../platform/contract.ts';
 import { Database } from '../../platform/database/database.ts';
@@ -72,9 +72,7 @@ export class MembershipController {
     @Param({ schema: PersonPath }) { id }: z.infer<typeof PersonPath>,
     @CurrentAccess() access: Access,
   ) {
-    const person = await this.people.require(id);
-    const { sectionId } = person;
-    requireAccess(access, 'basic_details.view', { sectionId, personId: id });
+    const person = await this.people.requireFor(access, 'basic_details.view', id);
     const membership = await this.memberships.of(id);
     // The Forms are personal details.
     if (
@@ -90,7 +88,7 @@ export class MembershipController {
       });
     }
     return {
-      membership: membership && { ...membership, sectionId },
+      membership: membership && { ...membership, sectionId: person.sectionId },
       canFile: access.may('people.register', person) ? this.memberships.formsFor(person) : [],
     };
   }

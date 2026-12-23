@@ -135,18 +135,18 @@ test('with an approximate birth date, someone is a child until certainly 18', as
   system,
 }) => {
   const officer = await signInWith(system, { role: 'records_officer' });
-  // Born in 2001 E.C., so 18 at some time in 2019 E.C., which ends on 10 September 2027.
+  // Born in 2001 E.C., so on its last day, 5 Pagume, at the latest. That birthday is 10 September 2027.
   const id = await register(officer, bornOn(HANA, '2009-03-10', 'year'));
 
-  system.clock.set('2027-09-10T09:00:00Z');
+  system.clock.set('2027-09-09T09:00:00Z');
   expect((await membershipOf(officer, id)).canFile).toEqual(['child', 'temporary', 'honorary']);
   expect((await file(officer, id, PERMANENT_FORM)).body.code).toBe(
     'membership.permanent_form_of_child',
   );
 
-  system.clock.set('2027-09-11T09:00:00Z');
+  system.clock.set('2027-09-10T09:00:00Z');
   expect((await file(officer, id, CHILD_FORM)).body.code).toBe('membership.child_form_of_adult');
-  expect(await fileForm(officer, id, PERMANENT_FORM)).toMatch(/^I200001$/);
+  expect(await fileForm(officer, id, PERMANENT_FORM)).toBe('I190001');
   expect((await officer.get(`/api/people/${id}`)).body.sectionId).toBe(INTERMEDIATES);
 });
 

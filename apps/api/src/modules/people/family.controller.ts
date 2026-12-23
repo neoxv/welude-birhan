@@ -20,7 +20,7 @@ import {
   RelativesQuery,
 } from '@wbssms/shared/family';
 import { z } from 'zod';
-import { AllowInSection, CurrentAccess, requireAccess } from '../../platform/access.ts';
+import { AllowInSection, CurrentAccess } from '../../platform/access.ts';
 import { Refuses, Returns, ReturnsNothing } from '../../platform/contract.ts';
 import { Family } from './family.ts';
 import { People } from './people.ts';
@@ -121,7 +121,6 @@ export class FamilyController {
   }
 
   async #require(access: Access, permission: Permission, personId: string): Promise<void> {
-    const { sectionId } = await this.people.require(personId);
-    requireAccess(access, permission, { sectionId, personId });
+    await this.people.requireFor(access, permission, personId);
   }
 }

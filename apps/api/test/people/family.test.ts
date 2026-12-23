@@ -1,6 +1,6 @@
 import type { Role } from '@wbssms/shared/identity';
 import { expect } from 'vitest';
-import { auditEntries } from '../support/audit.ts';
+import { auditEntries, whileChangesWait } from '../support/audit.ts';
 import type { TestClient } from '../support/client.ts';
 import { familyOf, registerWithGuardian, relationship, tie } from '../support/family.ts';
 import { bornOn, HANA, register, SARA, YONAS } from '../support/people.ts';
@@ -141,6 +141,72 @@ test('an older sibling can become the guardian once they are 18', async ({ syste
   expect((await officer.delete(`/api/people/${abel}/family/${dependants[0].id}`)).status).toBe(404);
 });
 
+test('a primary guardian replaced and ended at the same time leaves the child with one', async ({
+  system,
+}) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const { child, tie: ofSara } = await registerWithGuardian(officer, HANA);
+  await tie(officer, child, 'Parent', await register(officer, YONAS));
+  const [, father] = (await familyOf(officer, child)).relatives;
+  const path = `/api/people/${child}/family`;
+  const primary = async () =>
+    names((await familyOf(officer, child)).relatives.filter((one: Shown) => one.isPrimaryGuardian));
+
+  const [replaced, ended] = await whileChangesWait(system, 2, () => [
+    officer.put(`${path}/${father.id}/primary-guardian`),
+    officer.delete(`${path}/${ofSara}`),
+  ]);
+
+  expect(replaced!.status).toBe(204);
+  // Too early, she is still needed; too late, that tie has already given way to another.
+  expect([400, 404]).toContain(ended!.status);
+  expect(await primary()).toEqual(['Yonas']);
+
+  const relationshipId = await relationship(officer, 'Guardian');
+  const appoint = (givenName: string) =>
+    officer.post(path, {
+      relationshipId,
+      relative: { kind: 'new', ...SARA, givenName },
+      isPrimaryGuardian: true,
+    });
+  const both = await whileChangesWait(system, 2, () => [appoint('Marta'), appoint('Liya')]);
+
+  expect(both.map(({ status }) => status)).toEqual([204, 204]);
+  expect(await primary()).toHaveLength(1);
+});
+
+test('only an adult is responsible for someone, as a parent too', async ({ system }) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const { child: hana } = await registerWithGuardian(officer, HANA);
+  const { child: abel } = await registerWithGuardian(officer, {
+    ...bornOn(HANA, '2010-06-01'),
+    givenName: 'Abel',
+    contact: { phones: ['0944 00 00 01'] },
+  });
+  const answer = await tie(officer, hana, 'Parent', abel);
+  expect([answer.status, answer.body.code]).toEqual([400, 'family.guardian_too_young']);
+
+  // Someone recorded as an adult, whose birth date is corrected later. No route does that yet.
+  const yonas = await register(officer, YONAS);
+  await tie(officer, hana, 'Parent', yonas);
+  const parent = async (browser: TestClient) =>
+    (await familyOf(browser, hana)).relatives.find((one: Shown) => one.givenName === 'Yonas');
+  expect(await parent(officer)).toMatchObject({ isResponsible: true, phones: ['+251911234567'] });
+  await queryAsOwner(
+    system.database,
+    `UPDATE people.person SET birth_date = '2010-06-01' WHERE id = '${yonas}'`,
+  );
+
+  const head = await signInWith(system, { role: 'section_head', sectionId: CHILDREN });
+  expect(await parent(head)).toMatchObject({ isResponsible: false, phones: null });
+  const { status, body } = await officer.post(`/api/people/${hana}/consents`, {
+    tieId: (await parent(officer)).id,
+    method: 'phone',
+    givenOn: '2026-12-20',
+  });
+  expect([status, body.code]).toEqual([400, 'family.guardian_too_young']);
+});
+
 test('consent is recorded with who gave it, when and how', async ({ system }) => {
   const officer = await signInWith(system, { role: 'records_officer' });
   const given = { method: 'written', givenOn: '2026-12-18' };
@@ -190,6 +256,7 @@ test('relatives are found by name, within the reach of the user', async ({ syste
   expect(await find(officer, 'Sara Dawit')).toEqual([]);
   expect(await find(officer, '%%')).toEqual([]);
   expect(await find(officer, 's')).toEqual([400, 'app.invalid_request']);
+  expect(await find(officer, 'sar\u0000')).toEqual([400, 'app.invalid_request']);
   const { items } = (await officer.get('/api/relatives?name=Sara')).body;
   expect(items).toMatchObject([{ id: guardian, sectionId: null, phones: ['+251933000001'] }]);
   // A child can be a sibling, but the search does not give away how to reach them.
@@ -209,6 +276,30 @@ test('relatives are found by name, within the reach of the user', async ({ syste
   ]) {
     expect(await find(await signInWith(system, grant), 'sar')).toEqual([403, 'app.no_access']);
   }
+});
+
+test('a search that shows how to reach the guardian of a child is logged', async ({ system }) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const { child: hana } = await registerWithGuardian(officer, HANA);
+  await registerWithGuardian(officer, HANA, { ...SARA, givenName: 'Marta', phones: [] });
+  await register(officer, YONAS);
+  const seenBy = async (browser: TestClient, name: string) => {
+    const before = (await views(system)).length;
+    const { items } = (await browser.get(`/api/relatives?name=${name}`)).body;
+    return [names(items), (await views(system)).slice(before)];
+  };
+
+  expect(await seenBy(officer, 'Sara')).toEqual([['Sara'], [hana]]);
+  // No phone is shown of Marta, who has none, or of the child; and Yonas looks after nobody.
+  expect(await seenBy(officer, 'Marta')).toEqual([['Marta'], []]);
+  expect(await seenBy(officer, 'Hana')).toEqual([['Hana', 'Hana'], []]);
+  expect(await seenBy(officer, 'Yonas')).toEqual([['Yonas'], []]);
+  // Sara has no Section, so an officer of one Section finds her without her phone.
+  const ofChildren = await signInWith(system, { role: 'hr_officer', sectionId: CHILDREN });
+  expect(await seenBy(ofChildren, 'Sara')).toEqual([['Sara'], []]);
+
+  const [entry] = await auditEntries(system, 'family.guardian_viewed');
+  expect(entry).toMatchObject({ record_id: hana, person_id: hana, changes: {}, details: {} });
 });
 
 test('each role reaches families as the access table says', async ({ system }) => {

@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { RecordedDate } from '@wbssms/shared/calendar';
+import { isMinor, type RecordedDate } from '@wbssms/shared/calendar';
 import { type FormType, NewMember, RegisteredMember } from '@wbssms/shared/membership';
-import { isMinor, NewPerson, RegisteredPerson } from '@wbssms/shared/people';
+import { NewPerson, RegisteredPerson } from '@wbssms/shared/people';
 import { type FormEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';

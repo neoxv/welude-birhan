@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { inFieldGroup } from './access.ts';
 import { IsoDate } from './calendar.ts';
 import { ConsentMethod, Names, NewConsent, PersonSummary, Relative } from './people.ts';
+import { TypedText } from './text.ts';
 
 /** What one person is to another. */
 const FamilyTie = Names.extend({
@@ -48,7 +49,7 @@ export type NewFamilyTie = z.infer<typeof NewFamilyTie>;
 export const GivenConsent = NewConsent.extend({ tieId: z.uuid() });
 export type GivenConsent = z.infer<typeof GivenConsent>;
 
-export const RelativesQuery = z.object({ name: z.string().trim().min(2).max(100) });
+export const RelativesQuery = z.object({ name: TypedText.min(2).max(100) });
 export type RelativesQuery = z.infer<typeof RelativesQuery>;
 
 /** The first few people with this name, to choose a relative from. */

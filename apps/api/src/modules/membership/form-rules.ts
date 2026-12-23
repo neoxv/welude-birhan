@@ -1,7 +1,6 @@
 import { HttpStatus } from '@nestjs/common';
-import { ageOn, daysAfter, type IsoDate, monthsAfter } from '@wbssms/shared/calendar';
+import { ageOn, daysAfter, type IsoDate, isMinor, monthsAfter } from '@wbssms/shared/calendar';
 import { type FormType, MEMBERSHIP_AGE } from '@wbssms/shared/membership';
-import { isMinor } from '@wbssms/shared/people';
 import type { Category, Status } from '@wbssms/shared/standing';
 import { ApiError } from '../../platform/api-error.ts';
 import type { PersonOnDay } from '../people/index.ts';

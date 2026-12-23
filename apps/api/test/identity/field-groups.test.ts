@@ -79,7 +79,7 @@ test('a refusal from inside a module names the person in the audit trail', async
     person_id: HANA.id,
     details: {
       method: 'GET',
-      path: `/api/example-people/${HANA.id}`,
+      path: '/api/example-people/:id',
       needed: ['basic_details.view'],
     },
   });
