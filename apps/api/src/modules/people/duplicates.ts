@@ -12,8 +12,11 @@ import { People } from './people.ts';
 import { birthDateOf } from './person-details.ts';
 import { familyTie, notDuplicate, person } from './tables.ts';
 
-/** Which of these people the user may be shown. */
-export type Reach = (ids: string[]) => Promise<ReadonlySet<string>>;
+/**
+ * Which of these people the user may be shown: all that a question holds, or only the name and phones
+ * of a relative from elsewhere.
+ */
+export type Reach = (ids: string[]) => Promise<ReadonlyMap<string, 'all' | 'as_relative'>>;
 
 /** Someone who has just been recorded, and what was decided about the people they resemble. */
 interface Newcomer {
@@ -94,17 +97,14 @@ export class Duplicates {
     const found = [];
     const open: string[] = [];
     for (const newcomer of newcomers) {
-      const matches = known.matchesOf(newcomer.someone);
-      const seen = await newcomer.reach(matches.map(({ id }) => id));
-      const isOpen = matches.some(
-        ({ id }) => seen.has(id) && !newcomer.notDuplicateOf.includes(id),
-      );
+      const { shown, hidden } = await this.#compare(known, newcomer.someone, newcomer.reach);
+      const isOpen = shown.some(({ id }) => !newcomer.notDuplicateOf.includes(id));
       const { newGuardian: guardian } = newcomer;
       const isLikeGuardian =
         !!guardian && reasonsBetween(newcomer.someone, guardian.someone).length > 0;
       if (isLikeGuardian && !guardian.isSomeoneElse) open.push('family.guardian.isSomeoneElse');
       if (isOpen) open.push(newcomer.path ? `${newcomer.path}.notDuplicateOf` : 'notDuplicateOf');
-      found.push({ newcomer, matches, seen, likeGuardian: isLikeGuardian && guardian });
+      found.push({ newcomer, shown, hidden, likeGuardian: isLikeGuardian && guardian });
     }
     if (open.length > 0) {
       throw new ApiError(
@@ -114,21 +114,30 @@ export class Duplicates {
         open.map((path) => ({ path, message: 'must say whether everyone alike is somebody else' })),
       );
     }
-    for (const { newcomer, matches, seen, likeGuardian } of found) {
+    for (const { newcomer, shown, hidden, likeGuardian } of found) {
       if (likeGuardian) await this.#rememberNotDuplicate(newcomer.id, likeGuardian.id);
-      for (const { id } of matches) {
-        if (seen.has(id)) await this.#rememberNotDuplicate(newcomer.id, id);
-        else await this.#leaveOpen(newcomer.id, id);
-      }
+      for (const { id } of shown) await this.#rememberNotDuplicate(newcomer.id, id);
+      await this.#leaveOpen(newcomer.id, hidden);
       known.add(newcomer.id, newcomer.someone);
     }
   }
 
   /** The people whom someone new resembles. It says nothing about any whom the user may not see. */
   async find(someone: Someone, reach: Reach): Promise<PossibleDuplicates['items']> {
-    const matches = (await this.known()).matchesOf(someone);
-    const seen = await reach(matches.map(({ id }) => id));
-    return this.#detailsOf(matches.filter(({ id }) => seen.has(id)));
+    const { shown, reached } = await this.#compare(await this.known(), someone, reach);
+    return this.#detailsOf(shown, reached);
+  }
+
+  /** Whom someone resembles by what the user may know, and who else is alike. */
+  async #compare(known: KnownPeople, someone: Someone, reach: Reach) {
+    const reached = await reach(known.namesakesOf(someone));
+    const asRelatives = new Set(
+      [...reached].filter(([, extent]) => extent === 'as_relative').map(([id]) => id),
+    );
+    const shown = known.matchesOf(someone, asRelatives).filter(({ id }) => reached.has(id));
+    const isShown = new Set(shown.map(({ id }) => id));
+    const hidden = known.matchesOf(someone).filter(({ id }) => !isShown.has(id));
+    return { reached, shown, hidden };
   }
 
   /** Logs that someone was not recorded again, because they are this person. */
@@ -156,7 +165,10 @@ export class Duplicates {
     return [...known.pairs()].filter(({ ids }) => !decided.has(ids.join(' ')));
   }
 
-  async #detailsOf(matches: Match[]): Promise<PossibleDuplicates['items']> {
+  async #detailsOf(
+    matches: Match[],
+    reached: Awaited<ReturnType<Reach>>,
+  ): Promise<PossibleDuplicates['items']> {
     const items: PossibleDuplicates['items'] = [];
     const summaries = await this.people.byIds(matches.map(({ id }) => id));
     for (const { id, reasons } of matches) {
@@ -166,7 +178,13 @@ export class Duplicates {
         .leftJoin(familyTie, isPrimaryTie)
         .leftJoin(guardian, eq(guardian.id, familyTie.relativeId))
         .where(eq(person.id, id));
-      items.push({ ...summaries.get(id)!, ...row!, reasons });
+      const summary = summaries.get(id)!;
+      const { givenName, fatherName, grandfatherName } = summary;
+      items.push(
+        reached.get(id) === 'all'
+          ? { ...summary, ...row!, reasons }
+          : { id, givenName, fatherName, grandfatherName, phones: row!.phones, reasons },
+      );
     }
     return items;
   }
@@ -187,15 +205,20 @@ export class Duplicates {
     }
   }
 
-  /** The two stay an undecided pair, for whoever may see both. */
-  async #leaveOpen(newId: string, knownId: string): Promise<void> {
-    for (const concerned of [newId, knownId]) {
-      await this.audit.recordChange({
-        action: 'duplicates.left_open',
-        recordType: 'people.person',
-        recordId: newId,
-        personId: concerned,
-      });
-    }
+  /**
+   * They stay undecided pairs, for whoever may see both. All are logged at once, so that the time it
+   * takes does not tell how many there are.
+   */
+  async #leaveOpen(newId: string, hidden: Match[]): Promise<void> {
+    await this.audit.recordChanges(
+      hidden
+        .flatMap(({ id }) => [newId, id])
+        .map((concerned) => ({
+          action: 'duplicates.left_open',
+          recordType: 'people.person',
+          recordId: newId,
+          personId: concerned,
+        })),
+    );
   }
 }

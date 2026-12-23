@@ -22,7 +22,7 @@ import { Lists } from '../settings/index.ts';
 import { knownColumns, missingDetails } from './completeness.ts';
 import { Duplicates, type Reach } from './duplicates.ts';
 import { byName, People } from './people.ts';
-import { changesOf, columnsOfRelative } from './person-details.ts';
+import { birthDateOf, changesOf, columnsOfRelative } from './person-details.ts';
 import { covers } from './section-periods.ts';
 import { consent, familyTie, person, sectionPeriod } from './tables.ts';
 
@@ -222,13 +222,20 @@ export class Family {
 
   /**
    * Which people the user may be shown as possible duplicates: of a new Learner, those whose profile
-   * they may open, and of a new relative, those whom they may choose instead.
+   * they may open, and of a new relative, those whom they may choose instead. No child is shown as
+   * only a relative, for the phones of children are not.
    */
   reach(as: NewAs, access: Access): Reach {
     return async (ids) => {
-      if (ids.length === 0) return new Set();
+      // Asked also about nobody, or a quicker answer would tell that nobody hidden is alike.
+      const asked = ids.length > 0 ? ids : [randomUUID()];
       const reached = await this.database.connection
-        .select({ id: person.id })
+        .select({
+          id: person.id,
+          sectionId: sectionPeriod.sectionId,
+          birthDate: person.birthDate,
+          birthDatePrecision: person.birthDatePrecision,
+        })
         .from(person)
         .leftJoin(
           sectionPeriod,
@@ -236,11 +243,17 @@ export class Family {
         )
         .where(
           and(
-            inArray(person.id, ids),
+            inArray(person.id, asked),
             as === 'relative' ? await this.#withinReach(access) : inOneOf(access),
           ),
         );
-      return new Set(reached.map(({ id }) => id));
+      const today = this.clock.today();
+      const extents = new Map<string, 'all' | 'as_relative'>();
+      for (const { id, sectionId, ...birth } of reached) {
+        if (access.may('personal_details.view', { sectionId })) extents.set(id, 'all');
+        else if (!isMinor(birthDateOf(birth), today)) extents.set(id, 'as_relative');
+      }
+      return extents;
     };
   }
 

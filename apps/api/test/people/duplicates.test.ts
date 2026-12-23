@@ -1,4 +1,5 @@
-import { expect } from 'vitest';
+import pg from 'pg';
+import { expect, onTestFinished, vi } from 'vitest';
 import { auditEntries, whileChangesWait } from '../support/audit.ts';
 import type { TestClient } from '../support/client.ts';
 import { familyOf, guardedBy, registerWithGuardian, relationship } from '../support/family.ts';
@@ -448,6 +449,77 @@ test('an officer of one Section is not told that someone elsewhere is alike', as
   ]);
   // The guardian belongs to no Section, so there is no profile that the officer could open.
   expect(await search(limited, { as: 'learner', ...SARA })).toEqual(nobody);
+});
+
+test('an officer of one Section learns only the name and phones of a relative from elsewhere', async ({
+  system,
+}) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const names = { givenName: 'Yonas', fatherName: 'Tesfaye', grandfatherName: 'Bekele' };
+  // An adult in Youth, whose own guardian has another phone, looks after a child in Children.
+  const { child: yonas } = await registerWithGuardian(officer, bornOn(YONAS, '1996-09-12'));
+  await register(officer, { ...HANA, ...guardedBy(yonas) });
+  const limited = await signInWith(system, { role: 'records_officer', sectionId: CHILDREN });
+  const about = (reasons: string[]) => ({
+    items: [{ ...names, id: yonas, phones: ['+251911234567'], reasons }],
+    guardianReasons: [],
+  });
+  const asked = (more: object) => search(limited, { as: 'relative', ...names, ...more });
+
+  expect(await asked({})).toEqual(about(['same_names']));
+  expect(await asked({ phones: YONAS.contact.phones })).toEqual(about(['same_names', 'phone']));
+  // Neither what is said nor whether anyone is found tells when they were born.
+  for (const date of ['1996-09-12', '1997-01-01', '1980-01-01']) {
+    const birthDate = { date, precision: 'day' };
+    expect(await asked({ birthDate })).toEqual(about(['same_names']));
+    const other = { birthDate, grandfatherName: 'Alemu' };
+    expect((await asked(other)).items).toEqual([]);
+  }
+  // Nor do the reasons tell the phone of their guardian.
+  expect(await asked({ phones: SARA.phones })).toEqual(about(['same_names']));
+  expect((await asked({ phones: SARA.phones, grandfatherName: 'Alemu' })).items).toEqual([]);
+
+  // Someone who may see them learns it all.
+  const birthDate = { date: '1996-09-12', precision: 'day' };
+  const { items } = await search(officer, { as: 'relative', ...names, birthDate });
+  expect(items).toMatchObject([
+    { sectionId: YOUTH, isLearner: true, birthDate, reasons: ['same_names', 'birth_date'] },
+  ]);
+});
+
+test('the work for a request does not tell that someone hidden is alike', async ({ system }) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const names = { givenName: 'Abebe', fatherName: 'Kassa', grandfatherName: 'Lemma' };
+  const elsewhere = { ...bornOn(YONAS, '1996-09-12'), ...names };
+  const limited = await signInWith(system, { role: 'records_officer', sectionId: CHILDREN });
+  const query = vi.spyOn(pg.Client.prototype, 'query');
+  onTestFinished(() => query.mockRestore());
+  const queriesOf = async (request: () => Promise<{ status: number }>) => {
+    query.mockClear();
+    expect((await request()).status).toBeLessThan(300);
+    return query.mock.calls.length;
+  };
+  const searching = (as: string) =>
+    queriesOf(() => limited.post('/api/duplicates/search', { as, ...names }));
+  const registering = (givenName: string, guardian: object) =>
+    queriesOf(() =>
+      limited.post('/api/people', { ...HANA, givenName, ...guardedBy({ ...SARA, ...guardian }) }),
+    );
+  // The first request of all also reads what is then kept.
+  await searching('learner');
+
+  const without = [await searching('learner'), await searching('relative')];
+  await register(officer, elsewhere);
+  const withOne = [await searching('learner'), await searching('relative')];
+  expect(withOne).toEqual(without);
+
+  const others = { ...elsewhere, givenName: 'Zerihun' };
+  for (let count = 0; count < 5; count++) await register(officer, others);
+  const none = await registering('Liya', {});
+  const one = await registering('Ruth', names);
+  expect(await registering('Meron', { ...names, givenName: 'Zerihun' })).toBe(one);
+  // That it is left open is logged, once for all of them.
+  expect(one - none).toBe(1);
 });
 
 test('who may ask about duplicates', async ({ system }) => {

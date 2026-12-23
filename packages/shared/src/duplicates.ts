@@ -35,11 +35,17 @@ export const DuplicateReason = z.enum([
 ]);
 export type DuplicateReason = z.infer<typeof DuplicateReason>;
 
-export const PossibleDuplicate = PersonSummary.extend({
+/**
+ * Someone on record. Of a relative who does not belong to the Sections of the user, there are only
+ * the names and phones, and `reasons` that rest on nothing else.
+ */
+export const PossibleDuplicate = PersonSummary.partial().extend({
+  ...Names.shape,
+  id: z.uuid(),
+  phones: z.array(z.string()),
   reasons: z.array(DuplicateReason),
   gender: inFieldGroup('personal_details', Gender.nullable()),
   birthDate: inFieldGroup('personal_details', RecordedDate.nullable()),
-  phones: inFieldGroup('personal_details', z.array(z.string())),
   guardian: inFieldGroup(
     'personal_details',
     Names.extend({ phones: z.array(z.string()) }).nullable(),

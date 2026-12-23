@@ -127,9 +127,11 @@ function Comparison({ newcomer, onRecord }: { newcomer: Newcomer; onRecord: Poss
     [
       t('duplicates:standing'),
       null,
+      // Unknown of a relative from another Section.
       onRecord.category
         ? `${t(`membership:categories.${onRecord.category}`)}, ${onRecord.memberNumber}`
-        : t(onRecord.isLearner ? 'people:learner' : 'duplicates:relativeOnly'),
+        : onRecord.isLearner !== undefined &&
+          t(onRecord.isLearner ? 'people:learner' : 'duplicates:relativeOnly'),
     ],
     [
       t('people:fields.sectionId'),

@@ -41,10 +41,16 @@ export class AuditTrail {
    * saved or neither is; anywhere else it throws.
    */
   async recordChange(change: AuditChange): Promise<void> {
+    await this.recordChanges([change]);
+  }
+
+  /** The same for any number of changes, in one query. */
+  async recordChanges(changes: AuditChange[]): Promise<void> {
+    if (changes.length === 0) return;
     if (!this.database.inTransaction) {
-      throw new Error(`Record ${change.action} in the transaction that makes the change`);
+      throw new Error(`Record ${changes[0]!.action} in the transaction that makes the change`);
     }
-    await this.#write(change);
+    await this.#write(changes);
   }
 
   /**
@@ -52,19 +58,21 @@ export class AuditTrail {
    * Wait for it before answering, so that nobody sees what was not logged.
    */
   async recordEvent(event: AuditEvent): Promise<void> {
-    await this.#write(event);
+    await this.#write([event]);
   }
 
-  async #write({ details = {}, changes = {}, ...what }: AuditEvent & { changes?: Changes }) {
+  async #write(entries: (AuditEvent & { changes?: Changes })[]) {
     const actor = this.actor.get();
-    await this.database.connection.insert(entry).values({
-      ...what,
-      id: randomUUID(),
-      recordedAt: this.clock.now(),
-      actorId: actor?.id ?? null,
-      actorUsername: actor?.username ?? null,
-      changes,
-      details,
-    });
+    await this.database.connection.insert(entry).values(
+      entries.map(({ details = {}, changes = {}, ...what }) => ({
+        ...what,
+        id: randomUUID(),
+        recordedAt: this.clock.now(),
+        actorId: actor?.id ?? null,
+        actorUsername: actor?.username ?? null,
+        changes,
+        details,
+      })),
+    );
   }
 }
