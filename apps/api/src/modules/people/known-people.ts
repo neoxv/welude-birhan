@@ -28,6 +28,10 @@ interface Known extends Compared {
   id: string;
 }
 
+/** Why these two may be the same person. Empty if they are not alike. */
+export const reasonsBetween = (one: Someone, other: Someone): DuplicateReason[] =>
+  reasonsFor(prepared(one), prepared(other)) ?? [];
+
 /**
  * Finds people who may be the same. It holds everyone in memory, so that thousands of rows can be
  * compared with the register and with each other in a second or two.

@@ -74,6 +74,7 @@ test('saving is refused until each possible duplicate is decided', async ({ syst
         },
       },
     ],
+    guardianReasons: [],
   });
 
   // An answer about somebody else does not help.
@@ -244,6 +245,37 @@ test('both the newcomer and the guardian can be undecided at once', async ({ sys
   expect(await attempt(officer, { ...decided, family: right })).toBe('registered');
 });
 
+test('a newcomer and their own new guardian are compared too', async ({ system }) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const { givenName, fatherName, grandfatherName } = HANA;
+  const own = { kind: 'new', givenName, fatherName, grandfatherName, phones: SARA.phones };
+  const withGuardian = (guardian: object) => ({ ...HANA, family: { guardian } });
+
+  const { status, body } = await officer.post('/api/people', withGuardian({ relative: own }));
+  expect([status, body.code]).toEqual(undecided);
+  expect(body.fields.map(({ path }: { path: string }) => path)).toEqual([
+    'family.guardian.isSomeoneElse',
+  ]);
+  expect(await total(officer)).toBe(0);
+
+  const asked = {
+    as: 'learner',
+    ...{ givenName, fatherName, grandfatherName },
+    guardianPhones: SARA.phones,
+  };
+  expect(await search(officer, { ...asked, guardian: own })).toEqual({
+    items: [],
+    guardianReasons: ['same_names', 'phone'],
+  });
+  expect((await search(officer, { ...asked, guardian: SARA })).guardianReasons).toEqual([]);
+
+  const decided = withGuardian({ relative: own, isSomeoneElse: true });
+  expect(await attempt(officer, decided)).toBe('registered');
+  expect(await total(officer)).toBe(2);
+  // It is remembered like any other decision.
+  expect(await auditEntries(system, 'duplicates.not_duplicate')).toHaveLength(2);
+});
+
 test('a relative added later is asked about in the same way', async ({ system }) => {
   const officer = await signInWith(system, { role: 'records_officer' });
   const { child, guardian } = await registerWithGuardian(officer, HANA);
@@ -376,7 +408,7 @@ test('an officer of one Section is not told that someone elsewhere is alike', as
   );
   const limited = await signInWith(system, { role: 'records_officer', sectionId: CHILDREN });
 
-  const nobody = { items: [] };
+  const nobody = { items: [], guardianReasons: [] };
   const newGuardian = { ...SARA, givenName: 'Abebe', phones: ['0944 00 00 01'] };
   expect(await search(limited, { as: 'learner', ...sister, guardianId: guardian })).toEqual(nobody);
   expect(await search(limited, { as: 'relative', ...newGuardian })).toEqual(nobody);

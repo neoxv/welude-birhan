@@ -7,7 +7,7 @@ import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
 import { AuditTrail } from '../audit/index.ts';
-import { KnownPeople, type Match, type Someone } from './known-people.ts';
+import { KnownPeople, type Match, reasonsBetween, type Someone } from './known-people.ts';
 import { People } from './people.ts';
 import { birthDateOf } from './person-details.ts';
 import { familyTie, notDuplicate, person } from './tables.ts';
@@ -24,6 +24,8 @@ interface Newcomer {
   /** Where the newcomer is in the request, such as `relative`. Empty for the request itself. */
   path: string;
   reach: Reach;
+  /** Their guardian, if they were recorded in the same request. */
+  newGuardian?: { id: string; someone: Someone; isSomeoneElse: boolean } | undefined;
 }
 
 /** Any number that nothing else locks. */
@@ -90,27 +92,30 @@ export class Duplicates {
    */
   async requireDecisions(known: KnownPeople, newcomers: Newcomer[]): Promise<void> {
     const found = [];
+    const open: string[] = [];
     for (const newcomer of newcomers) {
       const matches = known.matchesOf(newcomer.someone);
       const seen = await newcomer.reach(matches.map(({ id }) => id));
       const isOpen = matches.some(
         ({ id }) => seen.has(id) && !newcomer.notDuplicateOf.includes(id),
       );
-      found.push({ newcomer, matches, seen, isOpen });
+      const { newGuardian: guardian } = newcomer;
+      const isLikeGuardian =
+        !!guardian && reasonsBetween(newcomer.someone, guardian.someone).length > 0;
+      if (isLikeGuardian && !guardian.isSomeoneElse) open.push('family.guardian.isSomeoneElse');
+      if (isOpen) open.push(newcomer.path ? `${newcomer.path}.notDuplicateOf` : 'notDuplicateOf');
+      found.push({ newcomer, matches, seen, likeGuardian: isLikeGuardian && guardian });
     }
-    const open = found.filter(({ isOpen }) => isOpen);
     if (open.length > 0) {
       throw new ApiError(
         HttpStatus.CONFLICT,
         'duplicates.undecided',
         'Someone on record may be the same person',
-        open.map(({ newcomer: { path } }) => ({
-          path: path ? `${path}.notDuplicateOf` : 'notDuplicateOf',
-          message: 'must have everyone who is alike and is somebody else',
-        })),
+        open.map((path) => ({ path, message: 'must say whether everyone alike is somebody else' })),
       );
     }
-    for (const { newcomer, matches, seen } of found) {
+    for (const { newcomer, matches, seen, likeGuardian } of found) {
+      if (likeGuardian) await this.#rememberNotDuplicate(newcomer.id, likeGuardian.id);
       for (const { id } of matches) {
         if (seen.has(id)) await this.#rememberNotDuplicate(newcomer.id, id);
         else await this.#leaveOpen(newcomer.id, id);
@@ -120,10 +125,10 @@ export class Duplicates {
   }
 
   /** The people whom someone new resembles. It says nothing about any whom the user may not see. */
-  async find(someone: Someone, reach: Reach): Promise<PossibleDuplicates> {
+  async find(someone: Someone, reach: Reach): Promise<PossibleDuplicates['items']> {
     const matches = (await this.known()).matchesOf(someone);
     const seen = await reach(matches.map(({ id }) => id));
-    return { items: await this.#detailsOf(matches.filter(({ id }) => seen.has(id))) };
+    return this.#detailsOf(matches.filter(({ id }) => seen.has(id)));
   }
 
   /** Logs that someone was not recorded again, because they are this person. */

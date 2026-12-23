@@ -12,7 +12,8 @@ export const DuplicateSearch = Names.extend({
   as: NewAs,
   birthDate: RecordedDate.nullable().default(null),
   phones: z.array(PhoneNumber).max(5).default([]),
-  /** Of a guardian who is new as well. */
+  /** A guardian who is new as well. They may be the same person too. */
+  guardian: Names.nullable().default(null),
   guardianPhones: z.array(PhoneNumber).max(5).default([]),
   /** A guardian who is on record. */
   guardianId: z.uuid().nullable().default(null),
@@ -47,7 +48,11 @@ export const PossibleDuplicate = PersonSummary.extend({
 export type PossibleDuplicate = z.infer<typeof PossibleDuplicate>;
 
 /** The people whom someone new resembles and the user may see, the most alike first. */
-export const PossibleDuplicates = z.object({ items: z.array(PossibleDuplicate) });
+export const PossibleDuplicates = z.object({
+  items: z.array(PossibleDuplicate),
+  /** Why the new guardian may be the new person. Empty if they are not alike. */
+  guardianReasons: z.array(DuplicateReason),
+});
 export type PossibleDuplicates = z.infer<typeof PossibleDuplicates>;
 
 /** The officer decided that the new person is someone on record, and so is not recorded again. */

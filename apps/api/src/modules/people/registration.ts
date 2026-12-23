@@ -106,6 +106,10 @@ export class Registration {
   ): Promise<void> {
     const relative = newcomer.family.guardian?.relative;
     const isNew = relative?.kind === 'new';
+    const guardian =
+      isNew && guardianId
+        ? this.family.newRelative(guardianId, relative, 'family.guardian.relative', access)
+        : undefined;
     const guardianPhones = isNew ? relative.phones : guardianId && known.get(guardianId)?.phones;
     await this.duplicates.requireDecisions(known, [
       {
@@ -118,10 +122,12 @@ export class Registration {
         notDuplicateOf: newcomer.notDuplicateOf,
         path: '',
         reach: this.family.reach('learner', access),
+        newGuardian: guardian && {
+          ...guardian,
+          isSomeoneElse: newcomer.family.guardian!.isSomeoneElse,
+        },
       },
-      ...(isNew && guardianId
-        ? [this.family.newRelative(guardianId, relative, 'family.guardian.relative', access)]
-        : []),
+      ...(guardian ? [guardian] : []),
     ]);
   }
 
