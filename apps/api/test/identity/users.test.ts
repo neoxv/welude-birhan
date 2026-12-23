@@ -156,6 +156,19 @@ test('a Section Head needs a Section; roles for the whole school cannot have one
   expect((await grant({ role: 'hr_officer', sectionId: CHILDREN })).status).toBe(201);
 });
 
+test('a role can only be limited to a Section that exists', async ({ system }) => {
+  const almaz = await system.signInAsAdministrator();
+  const { id } = await createUser(almaz, 'bekele');
+
+  const { status, body } = await almaz.post(`/api/users/${id}/grants`, {
+    role: 'section_head',
+    sectionId: '00000000-0000-4000-8000-000000000000',
+  });
+
+  expect([status, body.code]).toEqual([400, 'settings.section_not_found']);
+  expect((await almaz.get(`/api/users/${id}`)).body.grants).toEqual([]);
+});
+
 test('the same role cannot be granted twice for the same time and Section', async ({ system }) => {
   const almaz = await system.signInAsAdministrator();
   const { id } = await createUser(almaz, 'bekele', [

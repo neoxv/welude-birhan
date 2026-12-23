@@ -78,9 +78,15 @@ test('a Section is asked for only where the role can have one', async ({ page })
   await page.getByRole('button', { name: 'Grant the role' }).click();
   await expect(page.getByRole('alert')).toHaveText('A Section Head needs a Section.');
 
-  await page.getByLabel('Section').fill('6f0c1f0e-3f0a-4a53-9d0b-0d6c3f1f0004');
+  await page.getByLabel('Section').selectOption('Youth');
   await page.getByRole('button', { name: 'Grant the role' }).click();
-  await expect(page.getByRole('row', { name: /Section Head.*One Section/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /Section Head.*Youth/ })).toBeVisible();
+  await page.getByLabel('Role', { exact: true }).selectOption('HR Officer');
+  const section = page.getByLabel('Section', { exact: true });
+  await expect(section).toHaveValue('');
+  await expect(section.locator('option')).toHaveText([
+    ...['Whole school', 'Children', 'Juniors', 'Intermediates', 'Youth', 'Adults'],
+  ]);
 });
 
 test('a refused change is explained and changes nothing', async ({ page }) => {
@@ -120,7 +126,7 @@ test('menus show only what the user can open, and other pages say whom to ask', 
   await signIn(theirs, { username, password: 'made-up-passphrase' });
   await expect(theirs.getByRole('main')).toContainText('You have no role yet');
   const menu = await openMenu(theirs);
-  await expect(menu.getByRole('link')).toHaveText(['Home']);
+  await expect(menu.getByRole('listitem')).toHaveText(['Home']);
   await expect(menu).not.toContainText('Administration');
 
   await theirs.goto('/admin/users');
@@ -148,7 +154,7 @@ test('a page for the whole school is not offered to someone with access to one S
   await signIn(page);
   await expect(page.getByRole('heading', { name: /^Welcome/ })).toBeVisible();
 
-  await expect((await openMenu(page)).getByRole('link')).toHaveText(['Home']);
+  await expect((await openMenu(page)).getByRole('listitem')).toHaveText(['Home']);
   await page.goto('/admin/users');
 
   await expect(page.getByRole('heading', { name: 'No access' })).toBeVisible();

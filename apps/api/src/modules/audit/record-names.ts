@@ -24,6 +24,16 @@ export class RecordNames {
     this.#namings.set(recordType, naming);
   }
 
+  /** The names of whatever these ids belong to, for ids whose kind of record is not known. */
+  async namesOf(ids: string[]): Promise<Record<string, string>> {
+    const names: Record<string, string> = {};
+    if (ids.length === 0) return names;
+    for (const { namesOf } of this.#namings.values()) {
+      Object.assign(names, Object.fromEntries(await namesOf(ids)));
+    }
+    return names;
+  }
+
   async idOf(recordType: string, name: string): Promise<string | undefined> {
     return this.#namings.get(recordType)?.idOf?.(name);
   }

@@ -65,7 +65,15 @@ export class AuditLog {
     const [found] = await this.database.connection.select().from(entry).where(eq(entry.id, id));
     if (!found) throw entryNotFound();
     const [summary] = await this.#describe([found]);
-    return { ...summary!, changes: found.changes, details: found.details };
+    const { changes, details } = found;
+    const values = [
+      ...Object.values(changes).flatMap((change) =>
+        'old' in change ? [change.old, change.new] : [],
+      ),
+      ...Object.values(details),
+    ];
+    const ids = values.filter((value) => z.uuid().safeParse(value).success) as string[];
+    return { ...summary!, changes, details, names: await this.names.namesOf(ids) };
   }
 
   async filters(): Promise<AuditFilters> {

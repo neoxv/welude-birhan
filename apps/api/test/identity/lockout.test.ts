@@ -32,6 +32,25 @@ test('five failed attempts lock an account until a System Administrator unlocks 
   expect((await system.client().post('/api/session', credentials)).status).toBe(201);
 });
 
+test('the number of attempts is a setting, which applies at once', async ({ system }) => {
+  const almaz = await system.signInAsAdministrator();
+  const { id, credentials } = await createUser(almaz, 'bekele');
+  const setLimit = (failedAttempts: number) =>
+    almaz.patch('/api/settings/thresholds', { failedAttempts });
+  const isLocked = async () => (await almaz.get(`/api/users/${id}`)).body.locked;
+
+  await setLimit(7);
+  await failFiveTimes(system, 'bekele');
+  expect(await isLocked()).toBe(false);
+
+  // Five attempts are already too many now, but only another failure locks the account.
+  await setLimit(3);
+  expect(await isLocked()).toBe(false);
+  await attempt(system, 'bekele');
+  expect(await isLocked()).toBe(true);
+  expect((await system.client().post('/api/session', credentials)).status).toBe(401);
+});
+
 test('unlocking gives all five attempts again', async ({ system }) => {
   const almaz = await system.signInAsAdministrator();
   const { id, credentials } = await createUser(almaz, 'bekele');

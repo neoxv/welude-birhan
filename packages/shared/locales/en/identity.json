@@ -23,7 +23,8 @@
     "failed": "Not signed out. Try again"
   },
   "account": {
-    "title": "Your account"
+    "title": "Your account",
+    "link": "Your account, {{username}}"
   },
   "passwordChange": {
     "title": "Change your password",
@@ -145,8 +146,9 @@
     "title": "Grant a role",
     "chooseRole": "Choose a role",
     "section": "Section",
-    "sectionRequired": "The identifier of the only Section this role applies to.",
-    "sectionPossible": "The identifier of the only Section this role applies to. Leave it empty for the whole school.",
+    "chooseSection": "Choose a Section",
+    "sectionRequired": "The only Section this role applies to.",
+    "sectionPossible": "Leave it at the whole school, or choose the only Section this role applies to.",
     "startsOn": "First day",
     "startsOnHint": "Leave it empty to start today.",
     "endsOn": "Last day",

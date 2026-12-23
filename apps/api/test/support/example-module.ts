@@ -6,12 +6,22 @@ import {
   Module,
   Param,
   Post,
+  Query,
   type Type,
 } from '@nestjs/common';
 import { type Access, inFieldGroup, Permission } from '@wbssms/shared/access';
+import { IsoDate } from '@wbssms/shared/calendar';
+import { ListItem, ListName, sectionForAge, Thresholds } from '@wbssms/shared/settings';
 import { z } from 'zod';
 import { AuditTrail, changesBetween } from '../../src/modules/audit/index.ts';
-import { Allow, AllowInSection, CurrentAccess, requireAccess } from '../../src/platform/access.ts';
+import SettingsModule, * as settings from '../../src/modules/settings/index.ts';
+import {
+  Allow,
+  AllowInSection,
+  AnyUser,
+  CurrentAccess,
+  requireAccess,
+} from '../../src/platform/access.ts';
 import { ApiError } from '../../src/platform/api-error.ts';
 import { Returns } from '../../src/platform/contract.ts';
 import { CHILDREN, YOUTH } from './users.ts';
@@ -126,5 +136,45 @@ class ExamplePeopleController {
   }
 }
 
-@Module({ controllers: [...Permission.options.map(routesFor), ExamplePeopleController] })
+const AgeOnDay = z.object({ age: z.coerce.number(), day: IsoDate });
+const ChosenItem = z.object({ list: ListName, id: z.uuid(), before: z.uuid().optional() });
+
+/** Uses the settings the way that a form, an import or a Session does. */
+@AnyUser()
+@Controller('example-settings')
+class ExampleSettingsController {
+  constructor(
+    @Inject(settings.Sections) private readonly sections: settings.Sections,
+    @Inject(settings.Lists) private readonly lists: settings.Lists,
+    @Inject(settings.Thresholds) private readonly thresholds: settings.Thresholds,
+  ) {}
+
+  @Get('section')
+  @Returns(z.object({ name: z.string().nullable(), letter: z.string().nullable() }))
+  async section(@Query({ schema: AgeOnDay }) { age, day }: z.infer<typeof AgeOnDay>) {
+    const section = sectionForAge(await this.sections.on(day), age);
+    return { name: section?.name ?? null, letter: section?.letter ?? null };
+  }
+
+  @Get('item')
+  @Returns(ListItem)
+  item(@Query({ schema: ChosenItem }) { list, id, before }: z.infer<typeof ChosenItem>) {
+    return this.lists.require(list, id, before);
+  }
+
+  @Get('thresholds')
+  @Returns(Thresholds)
+  current() {
+    return this.thresholds.current();
+  }
+}
+
+@Module({
+  imports: [SettingsModule],
+  controllers: [
+    ...Permission.options.map(routesFor),
+    ExamplePeopleController,
+    ExampleSettingsController,
+  ],
+})
 export class ExampleModule {}

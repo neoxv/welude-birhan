@@ -23,7 +23,8 @@
     "failed": "አልወጡም። እንደገና ይሞክሩ"
   },
   "account": {
-    "title": "የእርስዎ መለያ"
+    "title": "የእርስዎ መለያ",
+    "link": "የእርስዎ መለያ፣ {{username}}"
   },
   "passwordChange": {
     "title": "የይለፍ ቃልዎን ይቀይሩ",
@@ -145,8 +146,9 @@
     "title": "ኃላፊነት ስጥ",
     "chooseRole": "ኃላፊነት ይምረጡ",
     "section": "የዕድሜ ክፍል",
-    "sectionRequired": "ኃላፊነቱ የሚሠራበት ብቸኛ የዕድሜ ክፍል መለያ።",
-    "sectionPossible": "ኃላፊነቱ የሚሠራበት ብቸኛ የዕድሜ ክፍል መለያ። ለመላው ትምህርት ቤት ከሆነ ባዶ ይተዉት።",
+    "chooseSection": "የዕድሜ ክፍል ይምረጡ",
+    "sectionRequired": "ኃላፊነቱ የሚሠራበት ብቸኛ የዕድሜ ክፍል።",
+    "sectionPossible": "ለመላው ትምህርት ቤት ይተዉት፣ ወይም ኃላፊነቱ የሚሠራበትን ብቸኛ የዕድሜ ክፍል ይምረጡ።",
     "startsOn": "የመጀመሪያ ቀን",
     "startsOnHint": "ዛሬ እንዲጀምር ባዶ ይተዉት።",
     "endsOn": "የመጨረሻ ቀን",

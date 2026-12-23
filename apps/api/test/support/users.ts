@@ -2,7 +2,7 @@ import type { Role } from '@wbssms/shared/identity';
 import type { TestClient } from './client.ts';
 import type { TestSystem } from './system.ts';
 
-/** Stands for a Section. Until the settings module owns them, any UUID will do. */
+/** Two of the Sections that every system starts with. The others are in `support/settings.ts`. */
 export const CHILDREN = '6f0c1f0e-3f0a-4a53-9d0b-0d6c3f1f0001';
 export const YOUTH = '6f0c1f0e-3f0a-4a53-9d0b-0d6c3f1f0004';
 

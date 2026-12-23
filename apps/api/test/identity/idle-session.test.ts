@@ -30,6 +30,27 @@ test('a session ends after 30 idle minutes and says why', async ({ system }) => 
   }
 });
 
+test('the idle time is a setting, which applies at once to open sessions', async ({ system }) => {
+  // Without the rule that would send this administrator to set up two-step sign-in first.
+  const almaz = await system.signInAsAdministrator();
+  const browser = await signIn(system);
+  const setIdleMinutes = async (idleMinutes: number) => {
+    system.protectAccounts(false);
+    await almaz.patch('/api/settings/thresholds', { idleMinutes });
+    system.protectAccounts();
+  };
+
+  await setIdleMinutes(60);
+  system.clock.advance({ minutes: 59 });
+  expect((await browser.get('/api/session')).body.idleMinutes).toBe(60);
+
+  await setIdleMinutes(10);
+  system.clock.advance({ minutes: 9 });
+  expect((await browser.get('/api/session')).body.idleMinutes).toBe(10);
+  system.clock.advance({ minutes: 10 });
+  expect((await browser.get('/api/session')).body.code).toBe('identity.session_idle');
+});
+
 test('an idle session stays ended', async ({ system }) => {
   const browser = await signIn(system);
   system.clock.advance({ minutes: 30 });

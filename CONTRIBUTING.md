@@ -60,7 +60,8 @@ Copy `identity/session.controller.ts`. In short:
 - Query through `database.connection`. Wrap a change and everything that belongs to it in `database.transaction(async () => ...)`; other modules called inside join the same transaction.
 - A `transaction` inside another is a part of it. If the part fails, only its own changes are undone, so the caller may catch the error and go on, for example with the next row of an import. Without a `transaction` of its own around it, a failed step that is caught leaves its earlier changes in place.
 - Wait for everything inside a transaction before it ends, and run its parts one after the other. Work that outlives its transaction, or that goes on beside an unfinished part, throws. So do not use `Promise.all` where one of the calls may open a transaction.
-- Drizzle wraps database errors: the PostgreSQL code is in `error.cause.code` (`23505` duplicate, `23P01` overlap).
+- A failed query is logged without its values, because they can be personal data. Log errors as objects, `logger.error(error)`: `SafeLogger` cannot clean a text such as `error.message`.
+- Drizzle wraps database errors: the PostgreSQL code is in `error.cause.code` (`23505` duplicate, `23P01` overlap). To turn one into a refusal, name the constraint in the migration and ask `violates(error, 'section_letter_unique')` from `platform/database/violation.ts`.
 - Never use the database's `now()`; pass `clock.now()`. The day at the school is `clock.today()`: until 03:00 in Addis Ababa, the UTC date is still yesterday.
 
 ## Access
@@ -102,6 +103,59 @@ export const PersonProfile = z.object({
 The field becomes optional, and the API leaves it out for anyone without `<group>.view` in that person's Section. For this the handler must return `sectionId` in the same object as the field, also where the contract does not have it; otherwise the request fails. This works inside objects, arrays, tuples, records, unions, intersections and `z.lazy`, also when they are optional, nullable, read-only or have a default. With anything else in `@Returns` in which a restricted field could be missed, such as `.transform()`, `.pipe()`, `.required()`, `z.unknown()` or `z.looseObject()`, the API does not start, and the error names the route. Use `z.json()` for free-form data, which must hold nothing restricted. The filter protects answers made with `@Returns` only: a file, such as an export, must ask `access.may` itself.
 
 **In the web application**, give the page in `feature.tsx` its `needs: ['users.manage']` if its API routes use `@Allow`, or `needsInSection: [...]` if they use `@AllowInSection`. Other users get the no-access page, and no menu item. Within a page, `useAccess()` answers the same questions as above. It only decides what to show.
+
+## Accounts and sessions
+
+`identity/account-protection.ts` has the rules, with the two limits from the settings.
+
+- **A System Administrator without two-step sign-in** gets 403 `identity.two_step_needed` from every route but those marked `@AnyUser({ beforeTwoStep: true })`, which are only the ones on the way to setting it up. The web application shows that page by itself.
+- **Someone who lost the phone** signs in with a recovery code. Without those either, a System Administrator turns two-step sign-in off on the user's page. If no System Administrator can sign in, whoever runs the server uses `commands/restore-access.ts <username>`, which sets a new password, unlocks the account and turns two-step sign-in off until it is set up again. All of it is in the audit log.
+- **Failed attempts** are judged one after another, under a lock on the account (`lockAccount`). Take the same lock for anything that a sign-in must not overtake, and start a session only while holding it. A refused sign-in never says that an account is locked.
+- **Before something that would let a stranger at an unattended computer keep the account**, ask for the password and do it inside `accounts.withPassword`.
+- **Idle sessions**: `api.ts` sends with each request how long ago the user last touched the page (`x-idle-seconds`). So a page may ask for news as often as it likes without keeping the session alive. A request that changes something counts as activity, so do not send one from a timer. Do not call `fetch` yourself.
+
+## Secrets in the database
+
+`Encryption` in `platform/encryption.ts` encrypts what must stay secret even in a copy of the database. Inject it; no import into your Nest module is needed.
+
+```ts
+const place = `people.spiritual_details:${person.id}`;
+const stored = this.encryption.encrypt(JSON.stringify(details), place); // for a text column
+const details = JSON.parse(this.encryption.decrypt(stored, place));
+```
+
+- `place` ties a value to its field and record. Decrypting with another one fails, so a value cannot be moved to another record in the database. When records are merged, decrypt and encrypt again.
+- The same value looks different each time, so it cannot be searched or compared. To look something up, store a hash beside it, as for sessions and recovery codes. SHA-256 is enough only for long random values.
+- The key is `ENCRYPTION_KEY`, 32 bytes in base64 (`openssl rand -base64 32`), and the API does not start without it. Whoever loses or changes it can never read the values again, so it must be kept apart from the backups of the database.
+
+## Sections, lists and thresholds
+
+The settings module owns them. Add `SettingsModule`, the default export of `modules/settings/index.ts`, to the `imports` of your Nest module, and inject what you need:
+
+```ts
+// Sections: the ages depend on the day. Ask once for many people.
+const sections = await this.sections.on(day); // [{ id, code, name, letter, minAge, maxAge }]
+const section = sectionForAge(sections, ageOn(birthDate, day)); // from @wbssms/shared/settings
+await this.sections.require(sectionId); // the Section today, or 400 settings.section_not_found
+
+// Lists: store the id of the item.
+const reason = await this.lists.require('termination_reasons', id); // 400 settings.item_not_offered
+await this.lists.require('occupations', id, person.occupationId); // may keep an item that is retired
+const { occupations } = await this.lists.all(); // with the retired items, to name those in records
+
+// Thresholds: read them when a rule needs one, because a change applies at once.
+const { failedAttempts, idleMinutes, lateGraceMinutes, lockingDays } =
+  await this.thresholds.current();
+```
+
+- `sectionForAge` answers undefined for a child too young for any Section. Everyone older fits exactly one.
+- The letter is the present one, for a Member Number issued now. A Section's name, letter and ages can change; its id and `code` cannot.
+- Do not test for names. A rule about an item uses its `code`: the reasons `death`, `withdrawal` and `transfer_out` are always there. If a rule needs another, set `fixed` for that item in a migration, so that nobody can retire it.
+- A new list is a value of `ListName`, its items in a migration of the settings module, and texts at `settings:lists` and `settings:items.<list>`. A new threshold is a column and a field of `Thresholds`.
+
+**In the web application**, every signed-in user may read `sectionsQuery` and `listsQuery` from `school.ts`. Offer only items that are not `retired`, and the one that the record already has. Show names through `useSettingNames()`: `name('sections', section)` or `name('items.occupations', item)`. They are stored in English. The Amharic comes from the translation files as long as the name is still the original one; a name that an administrator changed or added is shown as it was typed.
+
+In API tests, `CHILDREN` and `YOUTH` in `support/users.ts` and `SECTIONS` in `support/settings.ts` are the ids of the Sections that every system starts with. In browser tests, the tests of a worker share the settings, so put back what you change.
 
 ## Audit trail
 
@@ -154,6 +208,8 @@ constructor(@Inject(RecordNames) names: RecordNames) {
 }
 ```
 
+The name also stands for an id among the changed values, such as the Section of a role.
+
 **Member Numbers** come in the same way, from the membership module (#11). It registers `people.person` with `namesOf`, which gives the Member Number of each Person, and `idOf`, which gives the Person with a Member Number. Nothing else needs to change: the log then shows the number wherever an entry is about a Person, and the Person filter accepts it beside the id. `test/support/example-members.ts` shows how, and `audit-log.test.ts` tests it. **Never register a person's name**: Auditors may not see names.
 
 `npm run test:api -- large-audit-log` checks the speed with 100,000 entries. Put `AUDIT_LOG_SIZE=1000000` before it to measure the target itself, one second with a million, and see each time with `--reporter=verbose`.
@@ -192,7 +248,7 @@ test('a session starts at the time of signing in', async ({ system }) => {
 });
 ```
 
-Each test gets a `system` of its own: the real API, a clone of a migrated database, and the first System Administrator. That takes about a tenth of a second. For many small cases on the same data, such as the access table, start one with `startTestSystem()` in `beforeAll` and stop it in `afterAll`. Put helpers that prepare data in `test/support/`, one file per module, and let them work through the API. `signInWith(system, { role: 'section_head', sectionId: YOUTH })` in `support/users.ts` gives you a user with any roles, and `auditEntries(system, action)` in `support/audit.ts` what was logged. `whileChangesWait` makes changes meet that must not overlap. `queryAsOwner` is only for what must be true of the stored data itself, such as a hash or a refused deletion.
+Each test gets a `system` of its own: the real API, a clone of a migrated database, and the first System Administrator. That takes about a tenth of a second. For many small cases on the same data, such as the access table, start one with `startTestSystem()` in `beforeAll` and stop it in `afterAll`. Put helpers that prepare data in `test/support/`, one file per module, and let them work through the API. `signInWith(system, { role: 'section_head', sectionId: YOUTH })` in `support/users.ts` gives you a user with any roles, and `auditEntries(system, action)` in `support/audit.ts` what was logged. `whileChangesWait` makes changes meet that must not overlap. A test system starts without two rules that would get in the way: System Administrators need no two-step sign-in, and sessions do not end when the clock moves on. `system.protectAccounts()` turns them on, in browser tests too. `queryAsOwner` is only for what must be true of the stored data itself, such as a hash or a refused deletion.
 
 ### The clock
 
