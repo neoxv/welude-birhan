@@ -15,10 +15,13 @@ export const navigationGroups = [
 export type PageRoute = RouteObject & {
   path: string;
   /**
-   * Opens the page to users with one of these permissions, in at least one Section. Others get the
-   * no-access page and no menu item. Leave it out only for pages that serve every user.
+   * Opens the page to users with one of these permissions for the whole school, for API routes with
+   * `@Allow`. Others get the no-access page and no menu item. Leave out both this and
+   * `needsInSection` only for pages that serve every user.
    */
   needs?: readonly Permission[];
+  /** Also opens it to users with one of these in some Sections only, for `@AllowInSection`. */
+  needsInSection?: readonly Permission[];
 };
 
 export interface NavigationItem {

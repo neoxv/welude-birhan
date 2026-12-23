@@ -39,6 +39,7 @@
     }
   },
   "approximate": "{{date}} (ግምታዊ)",
+  "moment": "{{date}}፣ {{time}}",
   "field": {
     "typedIn": {
       "ethiopian": "የኢትዮጵያ ዘመን አቆጣጠር።",

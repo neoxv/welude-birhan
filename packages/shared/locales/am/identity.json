@@ -99,6 +99,29 @@
   "records": {
     "account": "ተጠቃሚ"
   },
+  "fields": {
+    "username": "የተጠቃሚ ስም",
+    "password": "የይለፍ ቃል",
+    "active": "ንቁ",
+    "role": "ኃላፊነት",
+    "sectionId": "የዕድሜ ክፍል",
+    "startsOn": "የመጀመሪያ ቀን",
+    "endsOn": "የመጨረሻ ቀን",
+    "grantId": "የኃላፊነቱ መለያ",
+    "reason": "ምክንያት",
+    "method": "የጥያቄው ዓይነት",
+    "path": "የተጠየቀው አድራሻ",
+    "needed": "የሚያስፈልገው ፈቃድ"
+  },
+  "values": {
+    "role": "$t(identity:roles.{{value}})",
+    "reason": "$t(identity:signInFailures.{{value}})"
+  },
+  "signInFailures": {
+    "unknown_username": "እንዲህ ያለ የተጠቃሚ ስም የለም",
+    "wrong_password": "የይለፍ ቃሉ ትክክል አይደለም",
+    "deactivated": "ተጠቃሚው ታግዷል"
+  },
   "errors": {
     "invalid_credentials": "የተጠቃሚ ስሙ ወይም የይለፍ ቃሉ ትክክል አይደለም። እንደገና ይሞክሩ።",
     "not_signed_in": "አልገቡም።",

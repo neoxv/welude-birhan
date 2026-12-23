@@ -68,6 +68,16 @@ export function dateInAddisAbaba(instant: Date): IsoDate {
   return new Date(instant.getTime() + 3 * 3_600_000).toISOString().slice(0, 10);
 }
 
+/** The moment a day begins at the school. */
+export function startOfDay(date: IsoDate): Date {
+  return new Date(dayNumberOf(date) * MILLISECONDS_IN_A_DAY - 3 * 3_600_000);
+}
+
+/** The time of day at the school, on the 24-hour clock: `08:21`. */
+export function timeInAddisAbaba(instant: Date): string {
+  return new Date(instant.getTime() + 3 * 3_600_000).toISOString().slice(11, 16);
+}
+
 /** Completed years, counted by Ethiopian birthdays. */
 export function ageOn(birthDate: IsoDate, on: IsoDate): number {
   if (on < birthDate) throw new RangeError(`${on} is before the birth on ${birthDate}`);
