@@ -1,0 +1,120 @@
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import type { IsoDate, RecordedDate } from '@wbssms/shared/calendar';
+import type { People as PeoplePage, PersonProfile, PersonSummary } from '@wbssms/shared/people';
+import { and, asc, count, eq, inArray, lte, type SQL, sql } from 'drizzle-orm';
+import { ApiError } from '../../platform/api-error.ts';
+import { Clock } from '../../platform/clock.ts';
+import { Database } from '../../platform/database/database.ts';
+import { isIncomplete, knownColumns, missingDetails } from './completeness.ts';
+import { birthDateOf, detailsOf } from './person-details.ts';
+import { covers } from './section-periods.ts';
+import { person, sectionPeriod } from './tables.ts';
+
+/** Someone as they were on the day asked about. */
+export interface PersonOnDay extends PersonSummary {
+  /** Null only for someone who is on record for another person, such as a guardian. */
+  birthDate: RecordedDate | null;
+}
+
+const PAGE_SIZE = 50;
+
+/** Reads people. It does not know who is asking, so the caller decides what they may see. */
+@Injectable()
+export class People {
+  constructor(
+    @Inject(Database) private readonly database: Database,
+    @Inject(Clock) private readonly clock: Clock,
+  ) {}
+
+  /** These people by id, with their Section on that day. Leaves out ids that belong to nobody. */
+  async byIds(
+    ids: readonly string[],
+    day: IsoDate = this.clock.today(),
+  ): Promise<Map<string, PersonOnDay>> {
+    if (ids.length === 0) return new Map();
+    const found = await this.#onDay(day).where(inArray(person.id, [...ids]));
+    return new Map(found.map((row) => [row.id, personOnDay(row)]));
+  }
+
+  /** Everyone who belonged to one of these Sections on that day, ordered by name. */
+  async inSections(
+    sectionIds: readonly string[],
+    day: IsoDate = this.clock.today(),
+  ): Promise<PersonOnDay[]> {
+    const found = await this.#onDay(day)
+      .where(inArray(sectionPeriod.sectionId, [...sectionIds]))
+      .orderBy(...byName);
+    return found.map(personOnDay);
+  }
+
+  /** The person with this id, today. Refuses the request if there is none. */
+  async require(id: string): Promise<PersonOnDay> {
+    const found = (await this.byIds([id])).get(id);
+    if (!found) throw notFound();
+    return found;
+  }
+
+  /** One page of the register, of the whole school or of some Sections. */
+  async page(sections: 'all' | readonly string[], page: number): Promise<PeoplePage> {
+    const day = this.clock.today();
+    const within = sections === 'all' ? undefined : inArray(sectionPeriod.sectionId, [...sections]);
+    const items = await this.#onDay(day, { isIncomplete: isIncomplete(day) })
+      .where(within)
+      .orderBy(...byName)
+      .limit(PAGE_SIZE)
+      .offset((page - 1) * PAGE_SIZE);
+    const [counted] = await this.database.connection
+      .select({ total: count() })
+      .from(person)
+      .leftJoin(sectionPeriod, and(eq(sectionPeriod.personId, person.id), covers(day)))
+      .where(within);
+    return { items: items.map(personOnDay), total: counted!.total, pageSize: PAGE_SIZE };
+  }
+
+  /** Everything that is recorded about a person, for a route that leaves out restricted fields. */
+  async profile(id: string): Promise<Required<PersonProfile>> {
+    const summary = await this.require(id);
+    const [row] = await this.database.connection
+      .select(knownColumns)
+      .from(person)
+      .where(eq(person.id, id));
+    return {
+      ...summary,
+      ...detailsOf(row!),
+      missing: missingDetails(row!, this.clock.today()),
+    };
+  }
+
+  #onDay<T extends Record<string, SQL> = Record<never, SQL>>(day: IsoDate, more?: T) {
+    return this.database.connection
+      .select({
+        id: person.id,
+        givenName: person.givenName,
+        fatherName: person.fatherName,
+        grandfatherName: person.grandfatherName,
+        birthDate: person.birthDate,
+        birthDatePrecision: person.birthDatePrecision,
+        sectionId: sectionPeriod.sectionId,
+        isLearner: sql<boolean>`${lte(person.learnerFrom, day)} IS TRUE`,
+        ...(more as T),
+      })
+      .from(person)
+      .leftJoin(sectionPeriod, and(eq(sectionPeriod.personId, person.id), covers(day)));
+  }
+}
+
+export const byName = [
+  asc(person.givenName),
+  asc(person.fatherName),
+  asc(person.grandfatherName),
+  asc(person.id),
+];
+
+const personOnDay = <T extends Parameters<typeof birthDateOf>[0]>({
+  birthDate,
+  birthDatePrecision,
+  ...rest
+}: T) => ({ ...rest, birthDate: birthDateOf({ birthDate, birthDatePrecision }) });
+
+const notFound = () =>
+  new ApiError(HttpStatus.NOT_FOUND, 'people.person_not_found', 'There is no such person');

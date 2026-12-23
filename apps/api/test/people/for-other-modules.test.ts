@@ -1,0 +1,70 @@
+import { afterEach, beforeEach, expect, test } from 'vitest';
+import type { TestClient } from '../support/client.ts';
+import { ExampleRosterModule } from '../support/example-roster.ts';
+import { bornOn, HANA, moveToSection, register, YONAS } from '../support/people.ts';
+import { JUNIORS } from '../support/settings.ts';
+import { startTestSystem, type TestSystem } from '../support/system.ts';
+import { CHILDREN, signInWith, YOUTH } from '../support/users.ts';
+
+/** What the people module offers to the others, asked for by the example Roster. */
+
+let system: TestSystem;
+let officer: TestClient;
+beforeEach(async () => {
+  system = await startTestSystem({ modules: [ExampleRosterModule] });
+  officer = await signInWith(system, { role: 'records_officer' });
+});
+afterEach(() => system.stop());
+
+const roster = async (sectionIds: string[], day?: string) => {
+  const { body } = await officer.get(
+    `/api/example-roster/sections?ids=${sectionIds.join(',')}${day ? `&day=${day}` : ''}`,
+  );
+  return body.items.map(({ givenName }: { givenName: string }) => givenName);
+};
+
+test('the people of some Sections on a day, before and after a change of Section', async () => {
+  const hana = await register(officer, HANA);
+  await register(officer, YONAS);
+  await register(officer, { ...HANA, givenName: 'Abel' });
+  await register(officer, bornOn(HANA, '2025-01-01'));
+  await moveToSection(system, hana, JUNIORS, '2026-12-27');
+
+  expect(await roster([CHILDREN])).toEqual(['Abel', 'Hana']);
+  expect(await roster([CHILDREN, YOUTH])).toEqual(['Abel', 'Hana', 'Yonas']);
+  expect(await roster([JUNIORS], '2026-12-26')).toEqual([]);
+  expect(await roster([JUNIORS], '2026-12-27')).toEqual(['Hana']);
+  expect(await roster([CHILDREN], '2026-12-27')).toEqual(['Abel']);
+  // Nobody was registered yet.
+  expect(await roster([CHILDREN, YOUTH], '2026-12-19')).toEqual([]);
+});
+
+test('people by id, as they were on a day', async () => {
+  const hana = await register(officer, HANA);
+  const nobody = crypto.randomUUID();
+  await moveToSection(system, hana, JUNIORS, '2026-12-27');
+  const ask = async (day: string) =>
+    (await officer.get(`/api/example-roster/people?ids=${nobody},${hana}&day=${day}`)).body.items;
+
+  const names = { givenName: 'Hana', fatherName: 'Dawit', grandfatherName: 'Alemu' };
+  const birthDate = HANA.personal.birthDate;
+  expect(await ask('2026-12-20')).toEqual([
+    { id: hana, ...names, birthDate, sectionId: CHILDREN, isLearner: true },
+  ]);
+  expect(await ask('2026-12-27')).toEqual([
+    { id: hana, ...names, birthDate, sectionId: JUNIORS, isLearner: true },
+  ]);
+  expect(await ask('2026-12-19')).toEqual([
+    { id: hana, ...names, birthDate, sectionId: null, isLearner: false },
+  ]);
+});
+
+test('one person who must exist', async () => {
+  const hana = await register(officer, HANA);
+
+  expect((await officer.get(`/api/example-roster/person?id=${hana}`)).body.givenName).toBe('Hana');
+  const { status, body } = await officer.get(
+    `/api/example-roster/person?id=${crypto.randomUUID()}`,
+  );
+  expect([status, body.code]).toEqual([404, 'people.person_not_found']);
+});

@@ -113,6 +113,49 @@ test('a form points to a missing or unfinished date instead of sending it', asyn
   await expect(page.getByLabel('Sent')).toHaveText('{"date":"2007-09-23","precision":"day"}');
 });
 
+test('a button below the field works however long it is pressed', async ({ page }) => {
+  const birth = field(page, 'Birth date');
+  const register = page.getByRole('button', { name: 'Register' });
+  await birth.getByLabel('Day').fill('12');
+  const { x, y, width, height } = (await register.boundingBox())!;
+
+  // Pressing leaves the field, whose explanation would push the button away from under the mouse.
+  await page.mouse.move(x + width / 2, y + height - 3);
+  await page.mouse.down();
+  await page.waitForTimeout(700);
+  await expect(birth).not.toContainText('Fill in every part');
+  await page.mouse.up();
+
+  await expect(birth.getByLabel('Day')).toBeFocused();
+  await expect(birth.getByLabel('Day')).toHaveAccessibleDescription(
+    'Fill in every part of the date, using digits.',
+  );
+});
+
+test('a button below the field works when it is tapped', async ({ page, hasTouch }) => {
+  test.skip(!hasTouch, 'Only a phone is tapped');
+  const birth = field(page, 'Birth date');
+  await birth.getByLabel('Day').fill('12');
+
+  await page.getByRole('button', { name: 'Register' }).tap({ position: { x: 20, y: 40 } });
+
+  await expect(birth.getByLabel('Day')).toBeFocused();
+  await expect(birth).toContainText('Fill in every part of the date, using digits.');
+});
+
+test('an explanation is announced when it appears', async ({ page }) => {
+  const start = field(page, 'Start date');
+  // Screen readers announce what changes in a place that they already know.
+  const announced = start.locator('[aria-live="polite"]');
+  await expect(announced).toHaveCount(1);
+  await expect(announced).toBeEmpty();
+
+  await start.getByLabel('Day').fill('12');
+  await start.getByLabel('Day').blur();
+
+  await expect(announced).toHaveText('Fill in every part of the date, using digits.');
+});
+
 test('changing the calendar changes how a date is typed, never the date', async ({ page }) => {
   const stored = field(page, 'Stored birth date');
   const start = field(page, 'Start date');

@@ -142,7 +142,7 @@ test('menus show only what the user can open, and other pages say whom to ask', 
 test('a page for the whole school is not offered to someone with access to one Section', async ({
   page,
 }) => {
-  // No role that opens the pages of today can be limited to a Section, so the answer is changed.
+  // No role that opens the pages about users can be limited to a Section, so the answer is changed.
   await page.route('**/api/session', async (route) => {
     const response = await route.fetch();
     const session = await response.json();
@@ -154,7 +154,11 @@ test('a page for the whole school is not offered to someone with access to one S
   await signIn(page);
   await expect(page.getByRole('heading', { name: /^Welcome/ })).toBeVisible();
 
-  await expect((await openMenu(page)).getByRole('listitem')).toHaveText(['Home']);
+  // The register has something for one Section as well; the pages of the administration do not.
+  await expect((await openMenu(page)).getByRole('listitem')).toHaveText([
+    'Home',
+    'Register of people',
+  ]);
   await page.goto('/admin/users');
 
   await expect(page.getByRole('heading', { name: 'No access' })).toBeVisible();

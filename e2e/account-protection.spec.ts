@@ -9,6 +9,7 @@ import {
   uniqueName,
   type Page,
 } from './support/test.ts';
+import { uniquePerson } from './support/people.ts';
 
 const NOW = '2026-12-20T09:00:00Z';
 const PASSWORD = 'made-up-passphrase';
@@ -17,7 +18,7 @@ test.beforeEach(({ system }) => system.setClock(NOW));
 test.afterEach(({ system }) => system.protectAccounts(false));
 
 /** Creates a user the quick way, with the administrator's own requests. */
-async function newUser(page: Page, name: string, grant?: { role: string; endsOn: string }) {
+async function newUser(page: Page, name: string, grant?: { role: string; endsOn?: string }) {
   await page.request.post('/api/session', { data: ADMINISTRATOR });
   const credentials = { username: uniqueName(name), password: PASSWORD };
   const { id } = await (await page.request.post('/api/users', { data: credentials })).json();
@@ -154,6 +155,77 @@ test('an unattended page is taken off the screen, and the sign-in page says why'
   await fillIn(page, dawit);
   await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible();
 });
+
+for (const { how, end } of [
+  {
+    how: 'by itself',
+    end: (page: Page) => page.clock.runFor('31:00'),
+  },
+  {
+    how: 'without reaching the server',
+    end: async (page: Page) => {
+      await page.route('**/api/**', (route) => route.abort());
+      await page.clock.runFor('31:00');
+      await page.unroute('**/api/**');
+    },
+  },
+  {
+    how: 'when a request finds the session idle',
+    end: (page: Page) =>
+      page
+        .getByRole('link', { name: /^Abel / })
+        .first()
+        .click(),
+  },
+]) {
+  test(`after a page has hidden ${how}, the next user sees nothing of the last one`, async ({
+    page,
+    system,
+  }) => {
+    const first = await newUser(page, 'first', { role: 'records_officer' });
+    const second = await newUser(page, 'second', { role: 'records_officer' });
+    const { fatherName } = uniquePerson('Abel');
+    await page.clock.install();
+    await signIn(page, first);
+    const registered = await page.request.post('/api/people', {
+      data: {
+        ...{ givenName: 'Abel', fatherName, grandfatherName: 'Bekele' },
+        personal: { gender: 'male', birthDate: { date: '2000-09-12', precision: 'day' } },
+        contact: { phones: ['0911 23 45 67'] },
+      },
+    });
+    expect(registered.status()).toBe(201);
+    await system.protectAccounts(true);
+    await page.goto('/members');
+    const person = page.getByRole('row', { name: new RegExp(fatherName) });
+    await expect(person).toBeVisible();
+
+    await system.setClock('2026-12-20T09:31:00Z');
+    await end(page);
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    await expect(page.getByText(fatherName)).toBeHidden();
+
+    // Whatever the page still remembers would show while the server has not answered yet.
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    await page.route('**/api/people?*', async (route) => {
+      await answered;
+      await route.continue();
+    });
+    const asked = page.waitForRequest('**/api/people?*');
+    await fillIn(page, second);
+    if (page.url().endsWith('/login')) await page.waitForURL((url) => url.pathname !== '/login');
+    if (!page.url().endsWith('/members')) {
+      await (await openMenu(page)).getByRole('link', { name: 'Register of people' }).click();
+    }
+    await asked;
+    await expect(page.getByRole('heading', { name: 'Register of people' })).toBeVisible();
+    await expect(page.getByText(fatherName)).toBeHidden();
+
+    answer();
+    await expect(person).toBeVisible();
+  });
+}
 
 test('a page that cannot reach the server hides itself all the same', async ({ page, system }) => {
   const eden = await newUser(page, 'eden');

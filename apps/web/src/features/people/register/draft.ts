@@ -1,0 +1,20 @@
+import { type IsWrong, readInputs } from '../../../form.ts';
+
+/** What each part of the form gets. A part names its inputs after the fields of `NewPerson`. */
+export interface PartProps {
+  /** Whether what was sent has something wrong at this field, such as `contact.phones.0`. */
+  isWrong: IsWrong;
+}
+
+/** Reads the whole form, whichever parts it has, as a draft of `NewPerson`. */
+export function readForm(form: HTMLFormElement) {
+  const draft = readInputs(form, { personal: {}, contact: { phones: [] } }) as {
+    contact: { phones: unknown[] };
+    family?: { guardian?: { relative?: { kind?: string; phones?: unknown[] } } };
+  };
+  // One phone is needed. Whether a guardian who is on record has one, only the API knows.
+  const guardian = draft.family?.guardian?.relative;
+  const mayHavePhone = guardian?.kind === 'existing' || guardian?.phones;
+  if (draft.contact.phones.length === 0 && !mayHavePhone) draft.contact.phones = [undefined];
+  return draft;
+}

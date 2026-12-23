@@ -171,7 +171,7 @@ test('a list item is added, renamed and retired, and an Auditor sees who did it'
   await expectAccessible(theirs);
   await expect((await openMenu(theirs)).getByRole('link', { name: 'Lists' })).toHaveCount(0);
   // The audit log names the Section too, although it stores only the id.
-  await theirs.goto('/audit?action=identity.role_granted');
+  await theirs.goto(`/audit?action=identity.role_granted&recordId=${id}`);
   await theirs.getByRole('row').nth(1).getByRole('link').click();
   await expect(theirs.getByRole('complementary').getByRole('row', { name: /^Section/ })).toHaveText(
     'SectionEmptyYouth',

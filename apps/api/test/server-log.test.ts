@@ -4,9 +4,11 @@ import { expect, test as base, vi } from 'vitest';
 import { Public } from '../src/platform/access.ts';
 import { ReturnsNothing } from '../src/platform/contract.ts';
 import { Database } from '../src/platform/database/database.ts';
+import { YONAS } from './support/people.ts';
 import { queryAsOwner } from './support/postgres.ts';
 import { runCommand } from './support/run-command.ts';
 import { ADMINISTRATOR, startTestSystem, type TestSystem } from './support/system.ts';
+import { signInWith } from './support/users.ts';
 
 const NAME = 'Hana Example\n    at home (Addis:1:1)';
 
@@ -91,6 +93,36 @@ test.for([
     }
   },
 );
+
+test('a person whom the database refuses stays out of the log', async ({ system, log }) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  // A constraint of the test's own, so that no check of the input can come first. PostgreSQL then
+  // repeats the whole row in its answer.
+  await queryAsOwner(
+    system.database,
+    "ALTER TABLE people.person ADD CONSTRAINT refused CHECK (given_name <> 'Yonas')",
+  );
+  const person = {
+    ...YONAS,
+    personal: { ...YONAS.personal, baptismalName: 'Gebre Mariam', placeOfBirth: 'Gimbi' },
+    contact: {
+      ...YONAS.contact,
+      address: { landmark: 'Behind the mill' },
+      emergencyContact: { name: 'Sara Girma', phone: '0933 00 00 01' },
+    },
+  };
+
+  expect((await officer.post('/api/people', person)).status).toBe(500);
+
+  expect(log()).toContain('23514');
+  expect(log()).toContain('insert into "people"."person"');
+  for (const value of [
+    ...['Yonas', 'Tesfaye', 'Bekele', 'Gebre', 'Gimbi', 'mill', 'Sara'],
+    ...['911234567', '933000001', '2007-09-12'],
+  ]) {
+    expect(log()).not.toContain(value);
+  }
+});
 
 test('other errors are logged as they are', async ({ system, log }) => {
   expect((await system.client().get('/api/failing/own-mistake')).status).toBe(500);

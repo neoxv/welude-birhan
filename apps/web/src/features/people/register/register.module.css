@@ -1,0 +1,80 @@
+.form {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-6);
+  max-width: 44rem;
+}
+
+.part {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  gap: var(--space-4);
+}
+
+/* What can wait stays closed, so that the essential details fit on a phone. */
+.optional {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.optional summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--touch);
+  padding: var(--space-2) var(--space-4);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.optional summary::before {
+  width: 1.25rem;
+  content: '+' / '';
+}
+
+.optional[open] summary::before {
+  content: '\2212' / '';
+}
+
+.optional > .part {
+  padding: var(--space-2) var(--space-4) var(--space-4);
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: start;
+  gap: var(--space-4);
+}
+
+.choices {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choices legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.choices div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-6);
+}
+
+.choices label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch);
+}
+
+.choices input {
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--green-700);
+}

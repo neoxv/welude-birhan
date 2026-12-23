@@ -2,9 +2,9 @@ import type { AgeBand } from '@wbssms/shared/settings';
 import type { TestClient } from './client.ts';
 import { CHILDREN, YOUTH } from './users.ts';
 
-const JUNIORS = '6f0c1f0e-3f0a-4a53-9d0b-0d6c3f1f0002';
-const INTERMEDIATES = '6f0c1f0e-3f0a-4a53-9d0b-0d6c3f1f0003';
-const ADULTS = '6f0c1f0e-3f0a-4a53-9d0b-0d6c3f1f0005';
+export const JUNIORS = '6f0c1f0e-3f0a-4a53-9d0b-0d6c3f1f0002';
+export const INTERMEDIATES = '6f0c1f0e-3f0a-4a53-9d0b-0d6c3f1f0003';
+export const ADULTS = '6f0c1f0e-3f0a-4a53-9d0b-0d6c3f1f0005';
 /** From the youngest to the oldest. */
 export const SECTIONS = [CHILDREN, JUNIORS, INTERMEDIATES, YOUTH, ADULTS] as const;
 
