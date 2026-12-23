@@ -19,8 +19,14 @@ function pageOf({ to }: NavigationItem): PageRoute {
   return page;
 }
 
-export function mayOpen({ needs }: Pick<PageRoute, 'needs'>, access: Access): boolean {
-  return !needs || needs.some((permission) => access.mayAnywhere(permission));
+export type Needs = Pick<PageRoute, 'needs' | 'needsInSection'>;
+
+export function mayOpen({ needs, needsInSection }: Needs, access: Access): boolean {
+  if (!needs && !needsInSection) return true;
+  return (
+    !!needs?.some((permission) => access.may(permission)) ||
+    !!needsInSection?.some((permission) => access.mayAnywhere(permission))
+  );
 }
 
 /** The menu for a user: the groups that have something they can open. */
