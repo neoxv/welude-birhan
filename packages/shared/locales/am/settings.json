@@ -206,8 +206,21 @@
     "failedAttempts": "መለያ ከመቆለፉ በፊት የሚፈቀዱ ያልተሳኩ ሙከራዎች",
     "idleMinutes": "ያለ ሥራ ቆይቶ ከመውጣት በፊት ያሉ ደቂቃዎች",
     "lateGraceMinutes": "ከተጀመረ በኋላ ዘግይቷል ከመባሉ በፊት ያሉ ደቂቃዎች",
-    "lockingDays": "መርሐ ግብሩ የሚቆለፍበት የቀናት ብዛት",
+    "lockingDays": "ክፍለ ጊዜው የሚቆለፍበት የቀናት ብዛት",
     "range": "ከ{{first}} እስከ {{last}} ያለ ሙሉ ቁጥር"
+  },
+  "numberFormat": {
+    "title": "የአባልነት ቁጥር አጻጻፍ",
+    "explanation": "ከአሁን በኋላ የአባልነት ቁጥሮች የሚጻፉበት መንገድ። ቀደም ብለው የተሰጡ ቁጥሮች እንዳሉ ይቆያሉ።",
+    "fixed": "ሁለት ቁጥሮች እንዳይመሳሰሉ ቁጥሩ ሁልጊዜ በዕድሜ ክፍሉ ፊደል እና አባል በሆነበት ዓመተ ምሕረት የመጨረሻ ሁለት አኃዞች ይጀምራል።",
+    "example": "የ{{section}} የዚህ ዓመት የመጀመሪያ ቁጥር ይህን ይመስላል፦",
+    "separator": "በዓመቱ እና በተራ ቁጥሩ መካከል",
+    "separators": {
+      "none": "ምንም",
+      "hyphen": "ሰረዝ"
+    },
+    "sequenceDigits": "የተራ ቁጥሩ አኃዞች",
+    "digits": "{{count}} አኃዝ፦ ለእያንዳንዱ የዕድሜ ክፍል እና ዓመት እስከ {{most}} ቁጥሮች"
   },
   "history": {
     "title": "የቅንብር ታሪክ",
@@ -234,7 +247,9 @@
     "failedAttempts": "ያልተሳኩ ሙከራዎች",
     "idleMinutes": "ያለ ሥራ የቆዩ ደቂቃዎች",
     "lateGraceMinutes": "የመዘግየት ይቅርታ ደቂቃዎች",
-    "lockingDays": "እስከ መቆለፍ ያሉ ቀናት"
+    "lockingDays": "እስከ መቆለፍ ያሉ ቀናት",
+    "separator": "በዓመቱ እና በተራ ቁጥሩ መካከል",
+    "sequenceDigits": "የተራ ቁጥሩ አኃዞች"
   },
   "form": {
     "save": "አስቀምጥ",
@@ -249,17 +264,20 @@
     "item_changed": "የዝርዝር ምርጫ ተቀይሯል",
     "unit_added": "አካል ተጨምሯል",
     "unit_changed": "አካል ተቀይሯል",
-    "thresholds_changed": "ቅንብሮች ተቀይረዋል"
+    "thresholds_changed": "ቅንብሮች ተቀይረዋል",
+    "member_number_format_changed": "የአባልነት ቁጥር አጻጻፍ ተቀይሯል"
   },
   "records": {
     "section": "የዕድሜ ክፍል",
     "list_item": "የዝርዝር ምርጫ",
     "unit": "አካል",
-    "thresholds": "ቅንብሮች"
+    "thresholds": "ቅንብሮች",
+    "member_number_format": "የአባልነት ቁጥር አጻጻፍ"
   },
   "values": {
     "type": "$t(settings:unitTypes.{{value}})",
-    "list": "$t(settings:lists.{{value}})"
+    "list": "$t(settings:lists.{{value}})",
+    "separator": "$t(settings:numberFormat.separators.{{value}})"
   },
   "errors": {
     "section_not_found": "ይህ የዕድሜ ክፍል የለም።",

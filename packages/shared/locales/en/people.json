@@ -28,7 +28,7 @@
     "male": "Male"
   },
   "register": {
-    "title": "Register a Learner",
+    "title": "Register a person",
     "explanation": "The first few details are enough. Everything else can be added later.",
     "submit": "Register",
     "done": "The Learner is registered."
@@ -86,7 +86,8 @@
   },
   "audit": {
     "learner_registered": "Learner registered",
-    "child_details_viewed": "Personal details of a child viewed"
+    "child_details_viewed": "Personal details of a child viewed",
+    "section_given": "Section given"
   },
   "records": {
     "person": "Person"

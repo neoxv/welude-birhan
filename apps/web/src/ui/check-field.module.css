@@ -1,0 +1,28 @@
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--touch);
+}
+
+.check input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--green-700);
+}
+
+.check input[aria-invalid] {
+  outline: 2px solid var(--red-700);
+}
+
+.error {
+  margin: 0;
+  color: var(--red-700);
+  font-size: var(--text-small);
+}
+
+/* As in field.module.css: it takes no room, but screen readers must know it already. */
+.error:empty {
+  position: absolute;
+}

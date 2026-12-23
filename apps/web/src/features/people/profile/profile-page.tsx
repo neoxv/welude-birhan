@@ -13,7 +13,10 @@ import { personQuery, useSectionNames } from '../people.ts';
 import styles from '../people.module.css';
 
 /** Goes with the address of a profile to say that the person has just been registered. */
-export const JUST_REGISTERED = { justRegistered: true };
+export const justRegistered = (memberNumber?: string) => ({
+  justRegistered: true,
+  ...(memberNumber && { memberNumber }),
+});
 
 /** One person. The tabs come from the features that know something about people. */
 export function ProfilePage() {
@@ -34,15 +37,18 @@ function Profile({ person }: { person: PersonProfile }) {
   const { t } = useTranslation();
   const access = useAccess();
   const { tab: path } = useParams();
-  const { state } = useLocation() as { state: Partial<typeof JUST_REGISTERED> | null };
+  const { state } = useLocation() as { state: Partial<ReturnType<typeof justRegistered>> | null };
   const tabs = profileTabs.filter(({ needs }) => access.may(needs, person));
   const open = path ? tabs.find((tab) => tab.path === path) : tabs[0];
   if (!open) return <NotFoundPage />;
   const Content = open.content;
+  const registered = state?.memberNumber
+    ? t('membership:registered', { memberNumber: state.memberNumber })
+    : t('people:register.done');
 
   return (
     <Page title={fullName(person)} actions={<Link to="/members">{t('people:list.all')}</Link>}>
-      <Notice>{state?.justRegistered ? t('people:register.done') : undefined}</Notice>
+      <Notice>{state?.justRegistered ? registered : undefined}</Notice>
       <Standing person={person} />
       <Missing details={person.missing} />
       <nav aria-label={t('people:profile.tabs')} className={styles.tabs}>
@@ -63,7 +69,8 @@ function Profile({ person }: { person: PersonProfile }) {
   );
 }
 
-function Standing({ person: { isLearner, sectionId } }: { person: PersonProfile }) {
+function Standing({ person }: { person: PersonProfile }) {
+  const { isLearner, sectionId, memberNumber, category, status } = person;
   const { t } = useTranslation();
   const sectionName = useSectionNames();
   const noSection = isLearner ? t('people:section.none') : t('people:section.notNeeded');
@@ -71,10 +78,13 @@ function Standing({ person: { isLearner, sectionId } }: { person: PersonProfile 
     <div className={styles.standing}>
       {isLearner && (
         <>
-          <span className={styles.learner}>{t('people:learner')}</span>
+          <span className={styles.badge}>{t('people:learner')}</span>
           <span>{t('people:noMemberNumber')}</span>
         </>
       )}
+      {memberNumber && <strong className={styles.badge}>{memberNumber}</strong>}
+      {category && <span>{t(`membership:categories.${category}`)}</span>}
+      {status && <span>{t(`membership:statuses.${status}`)}</span>}
       <span>{sectionId ? sectionName(sectionId) : noSection}</span>
     </div>
   );

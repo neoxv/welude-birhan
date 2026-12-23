@@ -42,7 +42,7 @@ export class CheckInController {
   @Post('check-ins')
   @Returns(CheckedIn)
   @Refuses(HttpStatus.NOT_FOUND, 'There is no such Session or person')
-  @Refuses(HttpStatus.CONFLICT, 'The Session is not open')
+  @Refuses(HttpStatus.CONFLICT, 'The Session is not open, or the Member is Terminated')
   byName(
     @CurrentUser() user: User,
     @CurrentAccess() access: Access,

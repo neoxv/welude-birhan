@@ -57,6 +57,10 @@ export function PeoplePage() {
               cell: (person) => <Link to={`/members/${person.id}`}>{fullName(person)}</Link>,
             },
             {
+              label: t('membership:fields.memberNumber'),
+              cell: ({ memberNumber }) => memberNumber,
+            },
+            {
               label: t('people:fields.sectionId'),
               cell: ({ sectionId, isLearner }) => {
                 if (sectionId) return sectionName(sectionId);
@@ -65,7 +69,14 @@ export function PeoplePage() {
             },
             {
               label: t('people:list.standing'),
-              cell: ({ isLearner }) => isLearner && t('people:learner'),
+              cell: ({ isLearner, category }) =>
+                category
+                  ? t(`membership:categories.${category}`)
+                  : isLearner && t('people:learner'),
+            },
+            {
+              label: t('membership:fields.status'),
+              cell: ({ status }) => status && t(`membership:statuses.${status}`),
             },
             ...(access.mayAnywhere('personal_details.view')
               ? [

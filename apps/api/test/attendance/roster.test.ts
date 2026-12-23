@@ -1,7 +1,15 @@
 import type { SessionPeople } from '@wbssms/shared/attendance';
+import { Category, Status } from '@wbssms/shared/standing';
 import { expect } from 'vitest';
 import type { TestClient } from '../support/client.ts';
 import { checkIn, createProgram, createSession, openSession } from '../support/attendance.ts';
+import {
+  FIRST_SEMESTER,
+  HONORARY_FORM,
+  registerMember,
+  setCategory,
+  setStatus,
+} from '../support/membership.ts';
 import { bornOn, HANA, moveToSection, register, YONAS } from '../support/people.ts';
 import { JUNIORS } from '../support/settings.ts';
 import { test } from '../support/test.ts';
@@ -107,4 +115,91 @@ test('someone who is not on the Roster can come too, and is told apart', async (
   await checkIn(officer, id, yonas);
   expect(await peopleAt(officer, id)).toEqual({ expected: ['Yonas'], came: ['Yonas', 'Hana'] });
   expect((await officer.get(`${SESSIONS}/${id}`)).body).toMatchObject({ late: 2, missing: 0 });
+});
+
+test('Terminated, Special Regular and Honorary Members are not on the Roster, and all others are', async ({
+  system,
+}) => {
+  const officer = await signInWith(system, { role: 'hr_officer' });
+  const standings = new Map<string, string>();
+  for (const category of Category.options) {
+    for (const status of Status.options) {
+      const { id } = await registerMember(officer, YONAS, FIRST_SEMESTER);
+      await setCategory(system, id, category, '2026-12-20');
+      await setStatus(system, id, status, '2026-12-20');
+      standings.set(id, `${category} ${status}`);
+    }
+  }
+  const programId = await createProgram(system, 'Bible study', [YOUTH]);
+  const id = await createSession(officer, programId);
+
+  const { items } = (await officer.get(`${SESSIONS}/${id}/people`)).body as SessionPeople;
+
+  expect(items.map(({ person }) => standings.get(person.id)).sort()).toEqual([
+    'candidate active',
+    'candidate on_leave',
+    'candidate probation',
+    'candidate suspended',
+    'child active',
+    'child on_leave',
+    'child probation',
+    'child suspended',
+    'regular active',
+    'regular on_leave',
+    'regular probation',
+    'regular suspended',
+  ]);
+  expect((await officer.get(`${SESSIONS}/${id}`)).body.missing).toBe(12);
+});
+
+test('the Category and Status on the day of the Session decide, whenever the Roster is read', async ({
+  system,
+}) => {
+  const officer = await signInWith(system, { role: 'hr_officer' });
+  const member = async (givenName: string) =>
+    (await registerMember(officer, { ...YONAS, givenName }, FIRST_SEMESTER)).id;
+  await setStatus(system, await member('Leaving'), 'terminated', '2026-12-27');
+  await setCategory(system, await member('Longserving'), 'special_regular', '2026-12-27');
+  const back = await member('Returning');
+  await setStatus(system, back, 'terminated', '2026-12-20');
+  await setStatus(system, back, 'probation', '2026-12-27');
+  const programId = await createProgram(system, 'Bible study', [YOUTH]);
+  const [before, after] = [
+    await createSession(officer, programId, { date: '2026-12-26' }),
+    await createSession(officer, programId, { date: '2026-12-27' }),
+  ];
+
+  for (const now of ['2026-12-20T09:00:00Z', '2027-03-01T09:00:00Z']) {
+    system.clock.set(now);
+    const viewer = await signInWith(system, { role: 'hr_officer' });
+    expect((await peopleAt(viewer, before)).expected).toEqual(['Leaving', 'Longserving']);
+    expect((await peopleAt(viewer, after)).expected).toEqual(['Returning']);
+  }
+});
+
+test('Special Regular and Honorary Members are checked in if they come', async ({ system }) => {
+  const officer = await signInWith(system, { role: 'hr_officer' });
+  const honorary = await registerMember(officer, { ...YONAS, givenName: 'Abel' }, HONORARY_FORM);
+  const special = await registerMember(officer, { ...YONAS, givenName: 'Biruk' }, FIRST_SEMESTER);
+  await setCategory(system, special.id, 'special_regular', '2026-12-20');
+  const id = await openSession(officer, await createProgram(system, 'Bible study', [YOUTH]));
+
+  for (const { id: personId, memberNumber } of [honorary, special]) {
+    expect((await checkIn(officer, id, personId)).person.memberNumber).toBe(memberNumber);
+  }
+
+  const { expected, came } = await peopleAt(officer, id);
+  expect([expected, came.sort()]).toEqual([[], ['Abel', 'Biruk']]);
+  expect((await officer.get(`${SESSIONS}/${id}`)).body).toMatchObject({ late: 2, missing: 0 });
+});
+
+test('the Roster shows the Member Numbers', async ({ system }) => {
+  const officer = await signInWith(system, { role: 'hr_officer' });
+  const { memberNumber } = await registerMember(officer, YONAS, FIRST_SEMESTER);
+  await register(officer, { ...YONAS, givenName: 'Zerihun' });
+  const id = await createSession(officer, await createProgram(system, 'Bible study', [YOUTH]));
+
+  const { items } = (await officer.get(`${SESSIONS}/${id}/people`)).body as SessionPeople;
+
+  expect(items.map(({ person }) => person.memberNumber)).toEqual([memberNumber, null]);
 });

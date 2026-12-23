@@ -137,6 +137,7 @@
     "series_ends_before_start": "The last day is before the first day.",
     "series_too_long": "A series can last at most a year. Choose an earlier last day.",
     "session_not_scheduled": "The Session has already been opened.",
-    "session_not_open": "The Session is not open, so nobody can be found or checked in."
+    "session_not_open": "The Session is not open, so nobody can be found or checked in.",
+    "member_terminated": "This person's Membership is Terminated, so they cannot be checked in. Ask them to speak to an HR Officer."
   }
 }

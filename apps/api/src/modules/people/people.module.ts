@@ -7,11 +7,12 @@ import { People } from './people.ts';
 import { RegistrationController } from './registration.controller.ts';
 import { Registration } from './registration.ts';
 import { SectionPeriods } from './section-periods.ts';
+import { Standings } from './standings.ts';
 
 @Module({
   imports: [SettingsModule],
   controllers: [PeopleController, RegistrationController, FamilyController],
-  providers: [People, Registration, SectionPeriods, Family],
-  exports: [People, Registration],
+  providers: [People, Standings, Registration, SectionPeriods, Family],
+  exports: [People, Standings, Registration],
 })
 export class PeopleModule {}

@@ -9,11 +9,12 @@ import {
   createSession,
   openSession,
 } from '../support/attendance.ts';
+import { CHILD_FORM, fileForm, FIRST_SEMESTER, setStatus } from '../support/membership.ts';
 import { HANA, register, YONAS } from '../support/people.ts';
 import { queryAsOwner } from '../support/postgres.ts';
 import type { TestSystem } from '../support/system.ts';
 import { test } from '../support/test.ts';
-import { signInWith, YOUTH } from '../support/users.ts';
+import { CHILDREN, signInWith, YOUTH } from '../support/users.ts';
 
 const SESSIONS = '/api/attendance/sessions';
 
@@ -46,7 +47,14 @@ test('someone is checked in by name with a reason, and who did it is kept', asyn
   expect([status, body]).toEqual([
     200,
     {
-      person: expect.objectContaining({ id: hana, givenName: 'Hana', memberNumber: null }),
+      person: {
+        id: hana,
+        givenName: 'Hana',
+        fatherName: 'Dawit',
+        grandfatherName: 'Alemu',
+        memberNumber: null,
+        sectionId: CHILDREN,
+      },
       record,
       isRepeat: false,
     },
@@ -173,6 +181,62 @@ describe('one record for each person and Session', () => {
   });
 });
 
+describe('a Terminated Member', () => {
+  const refused = [409, 'attendance.member_terminated'];
+
+  test('is found by name but not checked in, and the operator learns why', async ({ system }) => {
+    const { operator, id, yonas } = await openedSession(system);
+    const officer = await signInWith(system, { role: 'records_officer' });
+    await fileForm(officer, yonas, FIRST_SEMESTER);
+    await setStatus(system, yonas, 'terminated', '2026-12-20');
+
+    const { items } = (await operator.get(`${SESSIONS}/${id}/name-search?name=yonas`)).body;
+    expect(items).toMatchObject([{ id: yonas }]);
+    const attempt = await operator.post(`${SESSIONS}/${id}/check-ins`, {
+      personId: yonas,
+      reason: 'lost',
+    });
+
+    expect([attempt.status, attempt.body.code]).toEqual(refused);
+    expect((await operator.get(`${SESSIONS}/${id}/people`)).body.items).toEqual([]);
+    expect(await auditEntries(system, 'attendance.person_checked_in')).toEqual([]);
+  });
+
+  test('is judged by the Status on the day of the Session', async ({ system }) => {
+    const { operator, id, yonas } = await openedSession(system);
+    const officer = await signInWith(system, { role: 'records_officer' });
+    await fileForm(officer, yonas, FIRST_SEMESTER);
+    await setStatus(system, yonas, 'terminated', '2026-12-21');
+    const programId = await createProgram(system, 'Bible study', [YOUTH]);
+    const next = await openSession(operator, programId, { date: '2026-12-21' });
+
+    expect((await checkIn(operator, id, yonas)).isRepeat).toBe(false);
+    const { status, body } = await operator.post(`${SESSIONS}/${next}/check-ins`, {
+      personId: yonas,
+      reason: 'lost',
+    });
+    expect([status, body.code]).toEqual(refused);
+  });
+
+  test('of another Section is refused to a Section Head without a word of why', async ({
+    system,
+  }) => {
+    const { hana } = await openedSession(system);
+    const officer = await signInWith(system, { role: 'records_officer' });
+    await fileForm(officer, hana, CHILD_FORM);
+    await setStatus(system, hana, 'terminated', '2026-12-20');
+    const head = await signInWith(system, { role: 'section_head', sectionId: YOUTH });
+    const id = await openSession(head, await createProgram(system, 'Bible study', [YOUTH]));
+
+    const { status, body } = await head.post(`${SESSIONS}/${id}/check-ins`, {
+      personId: hana,
+      reason: 'lost',
+    });
+
+    expect([status, body.code]).toEqual([403, 'app.no_access']);
+  });
+});
+
 describe('the name search', () => {
   test('finds people by any part of their name, with name, number and Section only', async ({
     system,
@@ -180,6 +244,7 @@ describe('the name search', () => {
     const { operator, id, hana } = await openedSession(system);
     const officer = await signInWith(system, { role: 'records_officer' });
     await register(officer, { ...HANA, givenName: 'Gebre', fatherName: 'G/Mariam' });
+    const memberNumber = await fileForm(officer, hana, CHILD_FORM);
     const search = async (name: string) => {
       const { status, body } = await operator.get(
         `${SESSIONS}/${id}/name-search?${new URLSearchParams({ name })}`,
@@ -195,7 +260,7 @@ describe('the name search', () => {
           givenName: 'Hana',
           fatherName: 'Dawit',
           grandfatherName: 'Alemu',
-          memberNumber: null,
+          memberNumber,
           sectionId: expect.any(String),
         },
       ],

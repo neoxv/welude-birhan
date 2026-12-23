@@ -11,6 +11,7 @@ import { Database } from '../../platform/database/database.ts';
 import { AuditTrail, changesBetween } from '../audit/index.ts';
 import { Lists, Sections } from '../settings/index.ts';
 import { Family } from './family.ts';
+import type { PersonOnDay } from './people.ts';
 import { changesOf, columnsOf, requireOfferedItems } from './person-details.ts';
 import { SectionPeriods } from './section-periods.ts';
 import { person } from './tables.ts';
@@ -62,6 +63,26 @@ export class Registration {
       await this.family.begin(id, newcomer.family, access);
       return { id };
     });
+  }
+
+  /**
+   * Gives a Section to someone who was too young for one when they were registered: the one that fits
+   * their age today. Call it in a transaction. Null if they are still too young.
+   */
+  async placeInSection({ id, birthDate }: PersonOnDay): Promise<string | null> {
+    const today = this.clock.today();
+    if (!birthDate) return null;
+    const sectionId = await this.#sectionFor(undefined, ageOn(birthDate.date, today));
+    if (!sectionId) return null;
+    await this.sectionPeriods.begin(id, sectionId, today);
+    await this.audit.recordChange({
+      action: 'people.section_given',
+      recordType: 'people.person',
+      recordId: id,
+      personId: id,
+      changes: changesBetween(null, { sectionId }, { sensitive: [] }),
+    });
+    return sectionId;
   }
 
   /** The Section that was chosen, or else the one that fits the age. Null if they are too young. */

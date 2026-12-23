@@ -4,8 +4,9 @@ import type { CheckedIn, CheckInReason, Session } from '@wbssms/shared/attendanc
 import { requireAccess, type User } from '../../platform/access.ts';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
+import { People } from '../people/index.ts';
 import { Thresholds } from '../settings/index.ts';
-import { Attendees, dayOf } from './attendees.ts';
+import { dayOf } from './attendees.ts';
 import { Records } from './records.ts';
 import { Sessions } from './sessions.ts';
 
@@ -23,7 +24,7 @@ export class CheckIn {
     @Inject(Clock) private readonly clock: Clock,
     @Inject(Thresholds) private readonly thresholds: Thresholds,
     @Inject(Sessions) private readonly sessions: Sessions,
-    @Inject(Attendees) private readonly attendees: Attendees,
+    @Inject(People) private readonly people: People,
     @Inject(Records) private readonly records: Records,
   ) {}
 
@@ -34,7 +35,7 @@ export class CheckIn {
     operator: { user: User; access: Access },
   ): Promise<CheckedIn> {
     return this.sessions.whileOpen(sessionId, operator.access, async (session) => {
-      const person = (await this.attendees.byIds([personId], dayOf(session))).get(personId);
+      const person = (await this.people.byIds([personId], dayOf(session))).get(personId);
       // Someone limited to a Section must not learn who else exists, as in `people.requireFor`.
       requireAccess(operator.access, 'sessions.run', {
         sectionId: person?.sectionId ?? null,
@@ -45,6 +46,13 @@ export class CheckIn {
           HttpStatus.NOT_FOUND,
           'people.person_not_found',
           'There is no such person',
+        );
+      }
+      if (person.status === 'terminated') {
+        throw new ApiError(
+          HttpStatus.CONFLICT,
+          'attendance.member_terminated',
+          'The Membership was terminated on the day of the Session',
         );
       }
       const now = this.clock.now();

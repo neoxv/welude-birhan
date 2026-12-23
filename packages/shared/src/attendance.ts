@@ -76,11 +76,11 @@ export const SessionDetails = Session.extend({
 });
 export type SessionDetails = z.infer<typeof SessionDetails>;
 
-/** All that check-in shows of a person. The Section is that of the day of the Session. */
-export const Attendee = PersonSummary.omit({ isLearner: true }).extend({
-  /** Null for a Learner. */
-  memberNumber: z.string().nullable(),
-});
+/**
+ * All that check-in shows of a person, as they were on the day of the Session. The Member Number is
+ * null for a Learner. Category and Status are not for operators.
+ */
+export const Attendee = PersonSummary.omit({ isLearner: true, category: true, status: true });
 export type Attendee = z.infer<typeof Attendee>;
 
 export const AttendanceRecord = z.object({

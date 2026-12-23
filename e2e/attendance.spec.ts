@@ -6,8 +6,13 @@ import { signInAs } from './support/users.ts';
 const TEN = '2016-10-01';
 const NINETEEN = '2007-09-12';
 
+interface Learner {
+  id: string;
+  name: string;
+}
+
 /** Registers a Learner of 10 or 19 years with a request, as the pages for it have their own tests. */
-async function register(page: Page, givenName: string, birthDate: string): Promise<string> {
+async function register(page: Page, givenName: string, birthDate: string): Promise<Learner> {
   const letters = [...crypto.randomUUID().slice(0, 8)].map((digit) =>
     String.fromCharCode(97 + Number.parseInt(digit, 16)),
   );
@@ -36,17 +41,18 @@ async function register(page: Page, givenName: string, birthDate: string): Promi
     },
   });
   expect(response.status()).toBe(201);
-  return `${givenName} ${fatherName} Bekele`;
+  const { id } = await response.json();
+  return { id, name: `${givenName} ${fatherName} Bekele` };
 }
 
 test('from a new Program to a Session that fills up', async ({ page, browser, system }) => {
   await system.setClock('2026-12-20T05:50:00Z');
   const program = uniqueName('Bible study');
   await signInAs(page, 'hr_officer');
-  const [hana, yonas] = [
-    await register(page, 'Hana', TEN),
-    await register(page, 'Yonas', NINETEEN),
-  ];
+  const { id, name: hana } = await register(page, 'Hana', TEN);
+  const { name: yonas } = await register(page, 'Yonas', NINETEEN);
+  const form = await page.request.post(`/api/people/${id}/forms`, { data: { type: 'child' } });
+  const { memberNumber } = await form.json();
 
   // An HR Officer creates the Program.
   await (await openMenu(page)).getByRole('link', { name: 'Programs' }).click();
@@ -150,14 +156,15 @@ test('from a new Program to a Session that fills up', async ({ page, browser, sy
   ]) {
     await search.fill(hana.split(' ')[1]!);
     await search.press('Enter');
-    await operator.getByRole('button', { name: hana }).click();
+    await operator.getByRole('button', { name: hana }).filter({ hasText: memberNumber }).click();
     await operator.getByRole('button', { name: 'Has no card yet' }).click();
     await expect(main).toContainText(said);
     await system.setClock('2026-12-20T06:20:00Z');
   }
-  await expect(
-    operator.getByRole('table', { name: 'Here', exact: true }).getByRole('row'),
-  ).toHaveCount(3);
+  const came = operator.getByRole('table', { name: 'Here', exact: true });
+  await expect(came.getByRole('row')).toHaveCount(3);
+  await expect(came.getByRole('row', { name: hana })).toContainText(memberNumber);
+  await expect(came.getByRole('row', { name: yonas })).toContainText('Learner');
   await context.close();
 });
 
@@ -203,7 +210,7 @@ test('a Section Head sees and sets up only Sessions of the own Section', async (
 test('check-in speaks Amharic', async ({ page, system }) => {
   await system.setClock('2026-12-20T05:50:00Z');
   await signInAs(page, 'hr_officer');
-  const name = await register(page, 'Abel', NINETEEN);
+  const { name } = await register(page, 'Abel', NINETEEN);
   const program = await page.request.post('/api/attendance/programs', {
     data: { name: uniqueName('Liturgy'), sectionIds: null },
   });

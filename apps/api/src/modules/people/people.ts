@@ -2,7 +2,19 @@ import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { Access, Permission } from '@wbssms/shared/access';
 import type { IsoDate, RecordedDate } from '@wbssms/shared/calendar';
 import type { People as PeoplePage, PersonProfile, PersonSummary } from '@wbssms/shared/people';
-import { and, asc, count, eq, inArray, isNotNull, lte, or, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 import { requireAccess } from '../../platform/access.ts';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
@@ -10,6 +22,7 @@ import { Database } from '../../platform/database/database.ts';
 import { isIncomplete, knownColumns, missingDetails } from './completeness.ts';
 import { birthDateOf, detailsOf } from './person-details.ts';
 import { covers } from './section-periods.ts';
+import { standing, Standings } from './standings.ts';
 import { person, sectionPeriod } from './tables.ts';
 
 /** Someone as they were on the day asked about. */
@@ -26,6 +39,7 @@ export class People {
   constructor(
     @Inject(Database) private readonly database: Database,
     @Inject(Clock) private readonly clock: Clock,
+    @Inject(Standings) private readonly standings: Standings,
   ) {}
 
   /** These people by id, with their Section on that day. Leaves out ids that belong to nobody. */
@@ -80,6 +94,18 @@ export class People {
     const found = (await this.byIds([id])).get(id);
     if (!found) throw notFound();
     return found;
+  }
+
+  /**
+   * Makes others who lock this person wait until the transaction ends. Call it before reading what a
+   * change depends on, so that two changes at the same moment follow each other.
+   */
+  async lock(id: string): Promise<void> {
+    await this.database.connection
+      .select({ id: person.id })
+      .from(person)
+      .where(eq(person.id, id))
+      .for('no key update');
   }
 
   /**
@@ -138,11 +164,13 @@ export class People {
         birthDate: person.birthDate,
         birthDatePrecision: person.birthDatePrecision,
         sectionId: sectionPeriod.sectionId,
-        isLearner: sql<boolean>`${lte(person.learnerFrom, day)} IS TRUE`,
+        isLearner: sql<boolean>`${lte(person.learnerFrom, day)} IS TRUE AND ${isNull(standing.memberNumber)}`,
+        ...standing,
         ...(more as T),
       })
       .from(person)
-      .leftJoin(sectionPeriod, and(eq(sectionPeriod.personId, person.id), covers(day)));
+      .leftJoin(sectionPeriod, and(eq(sectionPeriod.personId, person.id), covers(day)))
+      .leftJoin(this.standings.on(day), sql`standing.person_id = ${person.id}`);
   }
 }
 
