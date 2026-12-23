@@ -7,6 +7,7 @@
     "count_one": "{{count}} ሰው",
     "count_other": "{{count}} ሰዎች",
     "standing": "አቋም",
+    "profile": "መገለጫ",
     "pages": "ገጾች",
     "page": "ገጽ {{page}} ከ{{pages}}",
     "previous": "ቀዳሚ ገጽ",
@@ -16,6 +17,7 @@
   "noMemberNumber": "የአባልነት ቁጥር የለውም",
   "section": {
     "none": "እስካሁን የዕድሜ ክፍል የለውም",
+    "notNeeded": "የዕድሜ ክፍል የለውም",
     "tooYoung": "ዕድሜ {{age}}፦ ለዕድሜ ክፍል ገና ነው፤ ያለ ክፍል መመዝገብ ይቻላል።",
     "suggested": "{{section}} ለዕድሜው ({{age}}) ይስማማል። ሌላ የሚመርጡት ምክንያት ካለ ብቻ ነው።",
     "hint": "የትውልድ ቀኑ ሲታወቅ ለዕድሜው የሚስማማው ክፍል ይጠቆማል።",
