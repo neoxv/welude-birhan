@@ -52,6 +52,9 @@
   "session": {
     "title": "Session",
     "notOpenYet": "Nobody can be checked in before the Session is open.",
+    "opensLater": "The Session can be opened from {{from}} until {{until}}.",
+    "neverOpened": "The Session was not opened. That could be done until {{until}}.",
+    "over": "Attendance could be taken until {{until}}. The Session is still open, but nobody can be checked in.",
     "open": "Open the Session",
     "counts": "How many have come",
     "missing": "Not here yet",
@@ -60,25 +63,25 @@
     "number": "Member Number",
     "statusAt": "{{status}}, {{time}}",
     "byName": "By name: {{reason}} ({{username}})",
-    "namesWithheld": "You see the names only while the Session is open.",
+    "namesWithheld": "You see the names only while attendance is being taken.",
     "otherSections_one": "{{count}} person of another Section is not named here.",
     "otherSections_other": "{{count}} people of other Sections are not named here."
   },
   "checkIn": {
     "title": "Check in by name",
     "nameHint": "Any part of the name in English letters.",
-    "tooShort": "Enter at least 2 letters",
+    "tooShort": "Enter at least 2 letters of one of the names",
     "search": "Search",
     "nobody": "Nobody has this name. Try another part of the name or another spelling.",
     "found_one": "{{count}} person found. Choose them to check them in.",
     "found_other": "{{count}} people found. Choose one to check them in.",
     "more": "The first {{count}} people. Enter more of the name to see others.",
     "about": "{{number}}, {{section}}",
-    "already": "Already recorded at {{time}}",
+    "already": "Already recorded on {{time}}",
     "why": "Why is {{name}} checked in without a card?",
     "cancel": "Choose someone else",
     "done": "{{name}}: {{status}}, {{time}}",
-    "repeat": "{{name}} was already recorded at {{time}} and is not counted again."
+    "repeat": "{{name}} was already recorded on {{time}} and is not counted again."
   },
   "states": {
     "scheduled": "Scheduled",
@@ -110,13 +113,15 @@
     "sessionId": "Session",
     "status": "Attendance",
     "method": "How",
-    "reason": "Reason"
+    "reason": "Reason",
+    "results": "Results shown"
   },
   "audit": {
     "program_created": "Program created",
     "session_created": "Session set up",
     "session_opened": "Session opened",
-    "person_checked_in": "Person checked in"
+    "person_checked_in": "Person checked in",
+    "people_searched": "People searched by name"
   },
   "records": {
     "program": "Program",
@@ -124,9 +129,7 @@
     "record": "Attendance record"
   },
   "values": {
-    "status": "$t(attendance:statuses.{{value}})",
-    "method": "$t(attendance:methods.{{value}})",
-    "reason": "$t(attendance:reasons.{{value}})"
+    "method": "$t(attendance:methods.{{value}})"
   },
   "errors": {
     "program_not_found": "This Program does not exist.",
@@ -138,6 +141,9 @@
     "series_too_long": "A series can last at most a year. Choose an earlier last day.",
     "session_not_scheduled": "The Session has already been opened.",
     "session_not_open": "The Session is not open, so nobody can be found or checked in.",
+    "too_early": "It is too early to take attendance at this Session.",
+    "too_late": "The time to take attendance at this Session is over.",
+    "not_registered": "This person is neither a Learner nor a Member, so they cannot be checked in. Ask them to register first.",
     "member_terminated": "This person's Membership is Terminated, so they cannot be checked in. Ask them to speak to an HR Officer."
   }
 }

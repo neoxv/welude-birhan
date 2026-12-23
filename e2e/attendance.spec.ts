@@ -108,7 +108,7 @@ test('from a new Program to a Session that fills up', async ({ page, browser, sy
   await operator.getByRole('link', { name: '11 Tahsas 2019 E.C., 09:00' }).click();
   const main = operator.getByRole('main');
   await expect(operator.getByRole('heading', { name: program })).toBeVisible();
-  await expect(main).toContainText('You see the names only while the Session is open.');
+  await expect(main).toContainText('You see the names only while attendance is being taken.');
   await expect(operator.getByLabel('Name', { exact: true })).toHaveCount(0);
   await expectAccessible(operator);
   await operator.getByRole('button', { name: 'Open the Session' }).click();
@@ -121,9 +121,9 @@ test('from a new Program to a Session that fills up', async ({ page, browser, sy
   await expect(page.getByRole('main')).toContainText('Nobody has been checked in.');
 
   const search = operator.getByLabel('Name', { exact: true });
-  await search.fill('x');
+  await search.fill('x y');
   await operator.getByRole('button', { name: 'Search' }).click();
-  await expect(search).toHaveAccessibleDescription(/Enter at least 2 letters/);
+  await expect(search).toHaveAccessibleDescription(/Enter at least 2 letters of one of the names/);
   await search.fill(yonas.split(' ')[1]!.toLowerCase());
   await search.press('Enter');
   await expect(main).toContainText('1 person found.');
@@ -134,7 +134,7 @@ test('from a new Program to a Session that fills up', async ({ page, browser, sy
   ).toBeFocused();
   await expectAccessible(operator);
   await operator.getByRole('button', { name: 'Forgot the card' }).click();
-  await expect(main).toContainText(`${yonas}: Present, 08:50`);
+  await expect(main).toContainText(`${yonas}: Present, 11 Tahsas 2019 E.C., 08:50`);
   await expect(search).toBeFocused();
   await expect(search).toHaveValue('');
   await expect(operator.getByRole('table', { name: 'Here', exact: true })).toContainText(yonas);
@@ -145,14 +145,15 @@ test('from a new Program to a Session that fills up', async ({ page, browser, sy
   // Without loading the page again.
   const here = page.getByRole('table', { name: 'Here', exact: true });
   await expect(here).toContainText(yonas, { timeout: 15_000 });
+  await expect(here).toContainText('Present, 11 Tahsas 2019 E.C., 08:50');
   await expect(here).toContainText('By name: Forgot the card');
   await expectAccessible(page);
 
   // Someone else late, who is not on the Roster, and then a second time.
   await system.setClock('2026-12-20T06:16:00Z');
   for (const said of [
-    `${hana}: Late, 09:16`,
-    `${hana} was already recorded at 09:16 and is not counted again.`,
+    `${hana}: Late, 11 Tahsas 2019 E.C., 09:16`,
+    `${hana} was already recorded on 11 Tahsas 2019 E.C., 09:16 and is not counted again.`,
   ]) {
     await search.fill(hana.split(' ')[1]!);
     await search.press('Enter');
@@ -166,6 +167,61 @@ test('from a new Program to a Session that fills up', async ({ page, browser, sy
   await expect(came.getByRole('row', { name: hana })).toContainText(memberNumber);
   await expect(came.getByRole('row', { name: yonas })).toContainText('Learner');
   await context.close();
+});
+
+test('a Session says when attendance can be taken, and offers it only then', async ({
+  page,
+  system,
+}) => {
+  // The night vigil begins at 22:00.
+  await system.setClock('2026-12-20T15:59:00Z');
+  await signInAs(page, 'hr_officer');
+  const { name } = await register(page, 'Yonas', NINETEEN);
+  const program = await page.request.post('/api/attendance/programs', {
+    data: { name: uniqueName('Vigil'), sectionIds: null },
+  });
+  const sessions = await page.request.post('/api/attendance/sessions', {
+    data: {
+      programId: (await program.json()).id,
+      date: '2026-12-20',
+      time: '22:00',
+      location: 'Church',
+    },
+  });
+  const { id } = (await sessions.json()).items[0];
+  await page.context().clearCookies();
+  await signInAs(page, 'attendance_operator');
+  await page.goto(`/attendance/sessions/${id}`);
+  const main = page.getByRole('main');
+  const open = page.getByRole('button', { name: 'Open the Session' });
+
+  await expect(main).toContainText(
+    'The Session can be opened from 11 Tahsas 2019 E.C., 19:00 until 12 Tahsas 2019 E.C., 10:00.',
+  );
+  await expect(open).toHaveCount(0);
+  await expectAccessible(page);
+
+  // Without loading the page again.
+  await system.setClock('2026-12-20T16:00:00Z');
+  await open.click({ timeout: 15_000 });
+  const search = page.getByLabel('Name', { exact: true });
+  // After midnight, so the day matters.
+  await system.setClock('2026-12-20T21:30:00Z');
+  await search.fill(name.split(' ')[1]!);
+  await search.press('Enter');
+  await page.getByRole('button', { name }).click();
+  await page.getByRole('button', { name: 'Forgot the card' }).click();
+  const here = page.getByRole('table', { name: 'Here', exact: true });
+  await expect(here).toContainText('Late, 12 Tahsas 2019 E.C., 00:30');
+
+  await system.setClock('2026-12-21T07:00:01Z');
+  await expect(main).toContainText('Attendance could be taken until 12 Tahsas 2019 E.C., 10:00.', {
+    timeout: 15_000,
+  });
+  await expect(search).toHaveCount(0);
+  await expect(main).toContainText('You see the names only while attendance is being taken.');
+  await expect(main).not.toContainText(name);
+  await expectAccessible(page);
 });
 
 test('a Section Head sees and sets up only Sessions of the own Section', async ({

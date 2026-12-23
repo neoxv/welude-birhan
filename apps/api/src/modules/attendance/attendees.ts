@@ -8,7 +8,10 @@ import type {
   SessionPeople,
 } from '@wbssms/shared/attendance';
 import { dateInAddisAbaba, type IsoDate } from '@wbssms/shared/calendar';
+import { Clock } from '../../platform/clock.ts';
+import { AuditTrail } from '../audit/index.ts';
 import { People, type PersonOnDay } from '../people/index.ts';
+import { windowOf } from './attendance-window.ts';
 import { Records } from './records.ts';
 
 const SEARCH_LIMIT = 20;
@@ -29,6 +32,8 @@ export const dayOf = ({ startsAt }: Pick<Session, 'startsAt'>): IsoDate =>
 @Injectable()
 export class Attendees {
   constructor(
+    @Inject(Clock) private readonly clock: Clock,
+    @Inject(AuditTrail) private readonly audit: AuditTrail,
     @Inject(People) private readonly people: People,
     @Inject(Records) private readonly records: Records,
   ) {}
@@ -39,19 +44,20 @@ export class Attendees {
     return (await this.people.inSections(sectionIds, day)).filter(isExpected);
   }
 
-  /** The Session, with how many on its Roster have not come. */
+  /** The Session, with when attendance can be taken and how many on its Roster have not come. */
   async details(session: Session): Promise<SessionDetails> {
     const roster = await this.roster(session.program, dayOf(session));
     const records = await this.records.of(session.id);
     return {
       ...session,
+      attendance: windowOf(session, this.clock.now()),
       missing: roster && roster.filter(({ id }) => !records.has(id)).length,
     };
   }
 
   /**
    * The Roster with what is recorded about each, and whoever else came. Someone who may only run the
-   * Session sees names while it is open, and not before or after.
+   * Session sees names while it is open and attendance can be taken, and not before or after.
    */
   async at(session: Session, access: Access): Promise<SessionPeople> {
     const day = dayOf(session);
@@ -62,9 +68,10 @@ export class Attendees {
       [...records.keys()].filter((id) => !expected.has(id)),
       day,
     );
+    const isTaking =
+      session.state === 'open' && windowOf(session, this.clock.now()).timing === 'during';
     const mayName = (person: PersonOnDay) =>
-      access.may('basic_details.view', person) ||
-      (session.state === 'open' && access.may('sessions.run', person));
+      access.may('basic_details.view', person) || (isTaking && access.may('sessions.run', person));
     const everyone = [...roster, ...others.values()];
     const visible = everyone.filter(mayName);
     return {
@@ -77,13 +84,23 @@ export class Attendees {
     };
   }
 
-  /** The people with this name whom the user may check in to the Session. */
+  /**
+   * The people with this name whom the user may check in to the Session. The log keeps that they
+   * searched and how many they were shown, but not the name.
+   */
   async search(name: string, session: Session, access: Access): Promise<FoundPeople> {
     const found = await this.people.withName(name, {
       day: dayOf(session),
       sections: access.sections('sessions.run'),
       limit: SEARCH_LIMIT + 1,
     });
-    return { items: found.slice(0, SEARCH_LIMIT), hasMore: found.length > SEARCH_LIMIT };
+    const items = found.slice(0, SEARCH_LIMIT);
+    await this.audit.recordEvent({
+      action: 'attendance.people_searched',
+      recordType: 'attendance.session',
+      recordId: session.id,
+      details: { results: items.length },
+    });
+    return { items, hasMore: found.length > SEARCH_LIMIT };
   }
 }
