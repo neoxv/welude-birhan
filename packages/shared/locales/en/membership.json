@@ -100,6 +100,7 @@
     "permanent_form_of_child": "The Permanent Form is only for people who are certainly 18 or older. If the birth date is approximate, wait until the last day it can be, or correct it.",
     "joined_in_future": "The day of joining is in the future. Check it.",
     "section_needed": "No Section has this age, and the Member Number begins with the letter of one. Ask a System Administrator to check the ages of the Sections.",
-    "numbers_used_up": "All Member Numbers of this Section and year have been issued. Ask a System Administrator to allow longer numbers. Nothing was saved."
+    "numbers_used_up": "All Member Numbers of this Section and year have been issued. Ask a System Administrator to allow longer numbers. Nothing was saved.",
+    "before_joining": "The day is before this person became a Member. Check it."
   }
 }

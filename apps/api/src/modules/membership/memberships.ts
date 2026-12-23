@@ -77,6 +77,13 @@ export class Memberships {
         );
       }
       const present = await this.current(personId);
+      if (present && day < present.joinedOn) {
+        throw new ApiError(
+          HttpStatus.BAD_REQUEST,
+          'membership.before_joining',
+          'Nothing about a Membership can have changed before it began',
+        );
+      }
       const objection = objectionTo(form.type, person, day);
       if (objection) throw objection;
       return present

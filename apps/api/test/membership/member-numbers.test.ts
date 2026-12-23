@@ -7,6 +7,7 @@ import {
   FIRST_SEMESTER,
   HONORARY_FORM,
   membershipOf,
+  PERMANENT_FORM,
   registerMember,
   standingOf,
   TRANSFER,
@@ -131,6 +132,27 @@ describe('an import', () => {
       const { status, body } = await commit([[yonas, day, HONORARY_FORM]]);
       expect([status, body.code]).toEqual([400, code]);
     }
+  });
+
+  test('refuses a Permanent Form from before the Member joined or became what they are', async () => {
+    const yonas = await register(officer, bornOn(YONAS, '1985-01-01'));
+    expect((await commit([[yonas, '2015-01-10', FIRST_SEMESTER]])).status).toBe(201);
+
+    const { status, body } = await commit([[yonas, '2015-01-09', PERMANENT_FORM]]);
+
+    expect([status, body.code]).toEqual([400, 'membership.before_joining']);
+    expect((await membershipOf(officer, yonas)).membership).toMatchObject({
+      category: 'candidate',
+      categorySince: '2015-01-10',
+    });
+    // On the day itself or later, it is accepted.
+    expect((await commit([[yonas, '2017-09-11', PERMANENT_FORM]])).status).toBe(201);
+    expect((await membershipOf(officer, yonas)).membership).toMatchObject({
+      category: 'regular',
+      categorySince: '2017-09-11',
+      status: 'active',
+      statusSince: '2017-09-11',
+    });
   });
 
   test('that fails leaves no Member and uses no number', async () => {
