@@ -246,6 +246,36 @@ test('only what the lists offer can be chosen', async ({ system }) => {
   expect((await officer.get('/api/people')).body.total).toBe(0);
 });
 
+test('a person keeps what was chosen from a list after it is retired', async ({ system }) => {
+  const almaz = await system.signInAsAdministrator();
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const { lists } = (await officer.get('/api/lists')).body;
+  const work = {
+    educationLevelId: lists.education_levels[0].id,
+    fieldOfStudy: null,
+    occupationId: lists.occupations[0].id,
+    employmentId: lists.employment[0].id,
+    skillIds: [lists.skills[0].id, lists.skills[1].id],
+  };
+  const id = await register(officer, { ...YONAS, work });
+
+  for (const [list, itemId] of [
+    ['education_levels', work.educationLevelId],
+    ['occupations', work.occupationId],
+    ['employment', work.employmentId],
+    ['skills', work.skillIds[0]],
+  ]) {
+    const answer = await almaz.patch(`/api/lists/${list}/items/${itemId}`, { retired: true });
+    expect(answer.status).toBe(200);
+  }
+
+  expect((await officer.get(`/api/people/${id}`)).body.work).toEqual(work);
+  // It still has a name to show, but is offered to nobody else.
+  const after = (await officer.get('/api/lists')).body.lists;
+  expect(after.skills[0]).toMatchObject({ id: work.skillIds[0], retired: true });
+  expect((await officer.post('/api/people', { ...YONAS, work })).status).toBe(400);
+});
+
 test('a registration is logged without any personal value', async ({ system }) => {
   const officer = await signInWith(system, { role: 'records_officer' });
   const { user } = (await officer.get('/api/session')).body;
