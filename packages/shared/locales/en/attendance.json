@@ -142,6 +142,7 @@
     "session_not_open": "The Session is not open, so nobody can be found or checked in.",
     "too_early": "It is too early to take attendance at this Session.",
     "too_late": "The time to take attendance at this Session is over.",
+    "not_registered": "This person is neither a Learner nor a Member, so they cannot be checked in. Ask them to register first.",
     "member_terminated": "This person's Membership is Terminated, so they cannot be checked in. Ask them to speak to an HR Officer."
   }
 }

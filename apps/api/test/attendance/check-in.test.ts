@@ -9,8 +9,9 @@ import {
   createSession,
   openSession,
 } from '../support/attendance.ts';
+import { familyOf } from '../support/family.ts';
 import { CHILD_FORM, fileForm, FIRST_SEMESTER, setStatus } from '../support/membership.ts';
-import { HANA, register, YONAS } from '../support/people.ts';
+import { bornOn, HANA, register, YONAS } from '../support/people.ts';
 import { queryAsOwner } from '../support/postgres.ts';
 import type { TestSystem } from '../support/system.ts';
 import { test } from '../support/test.ts';
@@ -92,6 +93,42 @@ test('a check-in needs a reason and someone in the register', async ({ system })
     'people.person_not_found',
   ]);
   expect((await operator.get(`${SESSIONS}/${id}`)).body.present).toBe(0);
+});
+
+test('someone who is neither Learner nor Member is refused, without their name', async ({
+  system,
+}) => {
+  const { operator, id, hana } = await openedSession(system);
+  const officer = await signInWith(system, { role: 'records_officer' });
+  // Hana's guardian, who is on record only for her.
+  const [sara] = (await familyOf(officer, hana)).relatives;
+
+  const { status, body } = await operator.post(`${SESSIONS}/${id}/check-ins`, {
+    personId: sara.personId,
+    reason: 'lost',
+  });
+
+  expect([status, body.code]).toEqual([409, 'attendance.not_registered']);
+  expect(JSON.stringify(body)).not.toMatch(/Sara|Girma|Wolde/);
+  expect((await operator.get(`${SESSIONS}/${id}/people`)).body.items).toEqual([]);
+});
+
+test('a child too young for a Section, and someone registered during the Session, can come', async ({
+  system,
+}) => {
+  system.clock.set('2026-12-20T19:00:00Z');
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const operator = await signInWith(system, { role: 'attendance_operator' });
+  const programId = await createProgram(system, 'Vigil');
+  const id = await openSession(operator, programId, { time: '22:00' });
+  const baby = await register(officer, bornOn(HANA, '2025-01-01'));
+  // After midnight at the school, so on the day after that of the Session.
+  system.clock.set('2026-12-20T22:00:00Z');
+  const yonas = await register(officer, YONAS);
+
+  for (const personId of [baby, yonas]) {
+    expect((await checkIn(operator, id, personId)).record.status).toBe('late');
+  }
 });
 
 describe('late', () => {
