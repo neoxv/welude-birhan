@@ -186,7 +186,7 @@ await this.registration.registerLearner(newPerson, access); // { id }, joins you
 
 - A tie says what `relative_id` is to `person_id`. Two people have at most one tie at a time, whichever way round, so nobody can be the guardian of their own guardian. A change ends the tie and adds another.
 - **Under 18** is `isMinor(birthDate, day)` from `@wbssms/shared/calendar`; see [Children](#children). A parent or guardian must be an adult, also on the day of a consent.
-- `Family.requireEssentials(personId)` refuses to leave someone under 18 without a primary guardian, or anyone registered without a phone of their own or of that guardian. Call it at the end of any transaction that changes a birth date, a phone or a guardian: for the person, and for everyone whose primary guardian they are.
+- `Family.requireEssentials(personId)` refuses to leave someone under 18 without a primary guardian, or anyone registered without a phone of their own or of that guardian. Call it at the end of any transaction that changes a birth date, a phone or a guardian: for the person, and for everyone whose primary guardian they are. `requireFitting` does both for a birth date or phone.
 - **What someone sees of a relative through a person**: names and relationship, and the phones of parents and guardians, whatever Section the relative belongs to. These are family details of the person, so they need `personal_details.view` there. Everything else about the relative follows from the relative's own Section.
 - Whoever shows the details of a guardian calls `recordGuardianView`, which logs `family.guardian_viewed` for each child concerned. The search for a relative does so for every phone in its answer.
 - To match a phone against a person's own and their guardian's, look in `person.phones` of the person and of the relative in their primary tie: `phones && ARRAY[...]` uses the index `person_phones`, and `family_tie_relative` leads from the guardian back to the children.
@@ -206,6 +206,20 @@ A person's details come in parts: `personal`, `contact` and `work`. A new kind o
 | The profile            | A `profileTabs` entry in the `feature.tsx` of _your_ feature, with the permission it `needs`. Its `content` gets the `person` and asks the API for the rest by itself. For more in an existing tab, add a component to that tab in `features/people/profile/`                                                                                                                                                          |
 
 In API tests, `support/people.ts` has `YONAS`, 19 years old, `HANA`, who is 10 and brings a new guardian, `register(officer, HANA)` and `moveToSection`. Registering `HANA` therefore adds two people. For someone else under 18, begin with `HANA`. `support/family.ts` connects people. In browser tests, `e2e/support/people.ts` fills in the form. In browser tests, `signInAs(page, 'section_head', 'Children')` from `e2e/support/users.ts` signs in as a new user with a role.
+
+### Changing a person, and what they were before
+
+`editing.ts` in the people module changes details, and `spiritual-details.ts` those that only HR may see. The contracts are in `@wbssms/shared/editing`. Every change goes through them, or it would be missing from the history.
+
+- **Only what changed is sent**, with the `version` from which the form started. If the record has changed since, the answer is 409 `editing.changed_meanwhile`. The form then reads it again, keeps what was typed, and shows what the other person changed. `<EditablePart>` in `features/editing/` does all of this for any part of the profile.
+- **A reason** is needed when something recorded is changed or cleared (`needsReason`), not to fill in what is missing.
+- **The history** has the old and the new values, in tables of the people module (`detail_change`, `spiritual_change`), because the audit log may not hold them. It is saved in the transaction of the change. Names are basic details, and everything else in it is personal, the reason too: it may say more than the change. Someone who may see only basic details gets no reasons, and no sign of a save that changed nothing else.
+- **Spiritual details** have a version, a history, routes and an audit action of their own, so that nothing about the person tells others that they changed. They are encrypted, past ones and reasons as well. Whatever shows any of them calls `recordView` first.
+- **Whoever shows personal details**, past ones too, calls `PersonalViews.record`, which logs the view of a child or of a child's guardian.
+- **A birth date or phones**: begin the transaction with `Family.lockWithRelatives`, and after the change call `Family.requireFitting`. It calls `requireEssentials` for everyone concerned, and refuses to turn a parent or guardian on record into a child. The Section stays as it was.
+- **A new detail** goes into `EditableDetails`; `editing.test.ts` fails until it can be changed. Its input goes into `features/editing/inputs.tsx`, and its field into a part in `person-part.tsx`.
+
+In API tests, `edit(officer, id, { kebele: '7' })` from `support/editing.ts` changes a person, and `openDetails` gives a save that starts from the record as it is now.
 
 ## Audit trail
 
@@ -231,7 +245,7 @@ await this.database.transaction(async () => {
 ```ts
 if (access.may('spiritual_details.view', person)) {
   await this.audit.recordEvent({
-    action: 'people.spiritual_details_viewed',
+    action: 'spiritual.details_viewed',
     recordType: 'people.person',
     recordId: person.id,
     personId: person.id,

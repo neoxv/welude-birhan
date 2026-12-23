@@ -62,6 +62,9 @@ export class Editing {
         .update(person)
         .set({ ...columns, version: row.version + 1 })
         .where(eq(person.id, personId));
+      if (changed.some(({ field }) => field === 'birthDate' || field === 'phones')) {
+        await this.family.requireFitting(personId);
+      }
       await this.database.connection
         .insert(detailChange)
         .values({ ...madeNow(personId, this.clock, this.actor), reason, changes: changed });
@@ -72,9 +75,6 @@ export class Editing {
         personId,
         changes: changesBetween(columnsOf(before), columns, { sensitive: 'all' }),
       });
-      if (changed.some(({ field }) => field === 'birthDate' || field === 'phones')) {
-        await this.family.requireFitting(personId);
-      }
     });
   }
 
