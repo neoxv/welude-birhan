@@ -27,7 +27,7 @@ export class CheckInController {
   @Get('name-search')
   @Returns(FoundPeople)
   @Refuses(HttpStatus.NOT_FOUND, 'There is no such Session')
-  @Refuses(HttpStatus.CONFLICT, 'The Session is not open')
+  @Refuses(HttpStatus.CONFLICT, 'The Session is not open, or it is too early or late')
   search(
     @CurrentAccess() access: Access,
     @Param({ schema: SessionPath }) { id }: SessionPath,
@@ -42,7 +42,7 @@ export class CheckInController {
   @Post('check-ins')
   @Returns(CheckedIn)
   @Refuses(HttpStatus.NOT_FOUND, 'There is no such Session or person')
-  @Refuses(HttpStatus.CONFLICT, 'The Session is not open, or the Member is Terminated')
+  @Refuses(HttpStatus.CONFLICT, 'It is not a time to take attendance, or the Member is Terminated')
   byName(
     @CurrentUser() user: User,
     @CurrentAccess() access: Access,

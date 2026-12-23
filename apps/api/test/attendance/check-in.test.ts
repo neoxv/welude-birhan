@@ -208,9 +208,10 @@ describe('a Terminated Member', () => {
     await fileForm(officer, yonas, FIRST_SEMESTER);
     await setStatus(system, yonas, 'terminated', '2026-12-21');
     const programId = await createProgram(system, 'Bible study', [YOUTH]);
-    const next = await openSession(operator, programId, { date: '2026-12-21' });
-
     expect((await checkIn(operator, id, yonas)).isRepeat).toBe(false);
+
+    system.clock.set('2026-12-21T06:00:00Z');
+    const next = await openSession(operator, programId, { date: '2026-12-21' });
     const { status, body } = await operator.post(`${SESSIONS}/${next}/check-ins`, {
       personId: yonas,
       reason: 'lost',

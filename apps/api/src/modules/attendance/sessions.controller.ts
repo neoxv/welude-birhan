@@ -72,7 +72,7 @@ export class SessionsController {
   @Post(':id/open')
   @Returns(SessionDetails)
   @Refuses(HttpStatus.NOT_FOUND, 'There is no such Session')
-  @Refuses(HttpStatus.CONFLICT, 'The Session has already been opened')
+  @Refuses(HttpStatus.CONFLICT, 'The Session has already been opened, or it is too early or late')
   async open(@CurrentAccess() access: Access, @Param({ schema: SessionPath }) { id }: SessionPath) {
     return this.attendees.details(await this.sessions.open(id, access));
   }

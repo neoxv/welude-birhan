@@ -142,10 +142,10 @@ describe('a Section Head', () => {
     for (const action of ['shows', 'people', 'search', 'checksIn'] as const) {
       expect([action, (await actions[action]()).status]).toEqual([action, 200]);
     }
-    const own = await createSession(head, programs.youth, { date: '2026-12-22' });
-    expect((await head.post(`${SESSIONS}/${own}/open`)).status).toBe(200);
     expect(await programNames(head)).toEqual(['Bible study']);
     expect(await sessionIds(head)).toEqual([open.youth]);
+    const own = await createSession(head, programs.youth, { time: '10:00' });
+    expect((await head.post(`${SESSIONS}/${own}/open`)).status).toBe(200);
     expect(answer(await head.post(PROGRAMS, { name: 'Choir', sectionIds: [YOUTH] }))).toEqual(
       refused,
     );
@@ -199,7 +199,7 @@ describe('a Section Head', () => {
 
   test('does not meet people of another Section, even at the own Session', async () => {
     const officer = await signInAs('hr_officer');
-    const id = await openSession(officer, programs.youth, { date: '2026-12-23' });
+    const id = await openSession(officer, programs.youth, { time: '11:00' });
     await checkIn(officer, id, hana);
     const head = await signInAs('section_head', YOUTH);
 
@@ -220,7 +220,7 @@ describe('a Section Head', () => {
 test('an Attendance Operator sees names only while the Session is open', async () => {
   const operator = await signInAs('attendance_operator');
   const officer = await signInAs('hr_officer');
-  const id = await createSession(operator, programs.youth, { date: '2026-12-24' });
+  const id = await createSession(operator, programs.youth, { time: '13:00' });
 
   expect(await peopleAt(operator, id)).toEqual({ names: [], withheld: 1 });
   expect((await operator.get(`${SESSIONS}/${id}`)).body.missing).toBe(1);
@@ -241,10 +241,12 @@ testAlone(
   async ({ system }) => {
     const officer = await signInWith(system, { role: 'hr_officer' });
     const child = await register(officer, HANA);
-    const id = await openSession(officer, await createProgram(system, 'Stories', [CHILDREN]));
+    system.clock.set('2026-12-20T19:00:00Z');
+    const programId = await createProgram(system, 'Vigil', [CHILDREN]);
+    const id = await openSession(officer, programId, { time: '22:00' });
     await moveToSection(system, child, JUNIORS, '2026-12-21');
-    // The Session is still open on the next day.
-    system.clock.set('2026-12-21T09:00:00Z');
+    // The Session goes on into the next day.
+    system.clock.set('2026-12-20T23:00:00Z');
     const head = await signInWith(system, { role: 'section_head', sectionId: CHILDREN });
 
     expect(await peopleAt(head, id)).toEqual({ names: ['Hana'], withheld: 0 });

@@ -8,7 +8,9 @@ import type {
   SessionPeople,
 } from '@wbssms/shared/attendance';
 import { dateInAddisAbaba, type IsoDate } from '@wbssms/shared/calendar';
+import { Clock } from '../../platform/clock.ts';
 import { People, type PersonOnDay } from '../people/index.ts';
+import { windowOf } from './attendance-window.ts';
 import { Records } from './records.ts';
 
 const SEARCH_LIMIT = 20;
@@ -29,6 +31,7 @@ export const dayOf = ({ startsAt }: Pick<Session, 'startsAt'>): IsoDate =>
 @Injectable()
 export class Attendees {
   constructor(
+    @Inject(Clock) private readonly clock: Clock,
     @Inject(People) private readonly people: People,
     @Inject(Records) private readonly records: Records,
   ) {}
@@ -39,19 +42,20 @@ export class Attendees {
     return (await this.people.inSections(sectionIds, day)).filter(isExpected);
   }
 
-  /** The Session, with how many on its Roster have not come. */
+  /** The Session, with when attendance can be taken and how many on its Roster have not come. */
   async details(session: Session): Promise<SessionDetails> {
     const roster = await this.roster(session.program, dayOf(session));
     const records = await this.records.of(session.id);
     return {
       ...session,
+      attendance: windowOf(session, this.clock.now()),
       missing: roster && roster.filter(({ id }) => !records.has(id)).length,
     };
   }
 
   /**
    * The Roster with what is recorded about each, and whoever else came. Someone who may only run the
-   * Session sees names while it is open, and not before or after.
+   * Session sees names while it is open and attendance can be taken, and not before or after.
    */
   async at(session: Session, access: Access): Promise<SessionPeople> {
     const day = dayOf(session);
@@ -62,9 +66,11 @@ export class Attendees {
       [...records.keys()].filter((id) => !expected.has(id)),
       day,
     );
+    const isTaking =
+      session.state === 'open' && windowOf(session, this.clock.now()).timing === 'during';
     const mayName = (person: PersonOnDay) =>
       access.may('basic_details.view', person) ||
-      (session.state === 'open' && access.may('sessions.run', person));
+      (isTaking && access.may('sessions.run', person));
     const everyone = [...roster, ...others.values()];
     const visible = everyone.filter(mayName);
     return {
