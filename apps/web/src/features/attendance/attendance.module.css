@@ -1,0 +1,167 @@
+.part {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.form {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
+  max-width: 32rem;
+}
+
+.form > div,
+.form > fieldset:has(legend + p) {
+  width: 100%;
+}
+
+.soft {
+  color: var(--ink-soft);
+}
+
+.error {
+  color: var(--red-700);
+  font-size: var(--text-small);
+}
+
+.choices {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choices legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.choices div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-6);
+}
+
+.choices label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch);
+}
+
+.choices input {
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--green-700);
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-6);
+}
+
+.links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch);
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 18rem));
+  gap: var(--space-4);
+}
+
+/* Keeps a date from being broken into a word on each line. */
+.when {
+  display: inline-block;
+  min-width: 9rem;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-2) var(--space-6);
+}
+
+/* Large, so that the numbers can be read from an arm's length while people come in. */
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.counts div {
+  display: flex;
+  flex: 1 1 6rem;
+  flex-direction: column-reverse;
+  max-width: 14rem;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.counts dt {
+  color: var(--ink-soft);
+}
+
+.counts dd {
+  margin: 0;
+  font: 600 var(--text-title) / 1.25 var(--font-title);
+}
+
+.checkIn {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 40rem;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--green-700);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.search {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+}
+
+.search > div {
+  width: 100%;
+}
+
+.found {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.found button {
+  display: grid;
+  width: 100%;
+  min-height: var(--touch);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.found button:hover {
+  background: var(--green-50);
+}
+
+.reasons {
+  display: grid;
+  gap: var(--space-2);
+}

@@ -18,6 +18,8 @@ interface Dates {
   showDate: (value: IsoDate | RecordedDate) => string;
   /** The date and time at the school of a moment such as `2026-12-20T09:00:00.000Z`. */
   showMoment: (instant: string) => string;
+  /** Only the time at the school, such as `12:00`, where the day is clear. */
+  showTime: (instant: string) => string;
 }
 
 /** Everything a page needs to show dates. Works on every page inside the shell. */
@@ -33,5 +35,6 @@ export function useDates(): Dates {
       time: timeInAddisAbaba(moment),
     });
   };
-  return { calendar, today, showDate, showMoment };
+  const showTime = (instant: string) => timeInAddisAbaba(new Date(instant));
+  return { calendar, today, showDate, showMoment, showTime };
 }
