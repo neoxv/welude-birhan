@@ -1,4 +1,4 @@
-import { type IsWrong, readInputs } from '../../../form.ts';
+import { type Draft, type IsWrong, readInputs } from '../../../form.ts';
 
 /** What each part of the form gets. A part names its inputs after the fields of `NewPerson`. */
 export interface PartProps {
@@ -10,6 +10,7 @@ export interface PartProps {
 export function readForm(form: HTMLFormElement) {
   const draft = readInputs(form, { personal: {}, contact: { phones: [] } }) as {
     contact: { phones: unknown[] };
+    form?: Draft;
     family?: { guardian?: { relative?: { kind?: string; phones?: unknown[] } } };
   };
   // One phone is needed. Whether a guardian who is on record has one, only the API knows.

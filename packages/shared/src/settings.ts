@@ -146,6 +146,31 @@ export type Thresholds = z.infer<typeof Thresholds>;
 export const ThresholdsChange = Thresholds.partial();
 export type ThresholdsChange = z.infer<typeof ThresholdsChange>;
 
+/**
+ * How Member Numbers are written. Always a Section letter, two digits of the Ethiopian year joined
+ * and a sequence, because then two numbers never look alike, whatever formats were used: each letter
+ * and year has one sequence, which goes on when the format changes. ADR 0002 rules out fewer digits.
+ */
+export const MemberNumberFormat = z.object({
+  /** Between the year and the sequence. */
+  separator: z.enum(['none', 'hyphen']),
+  sequenceDigits: z.int().min(4).max(6),
+});
+export type MemberNumberFormat = z.infer<typeof MemberNumberFormat>;
+
+export const MemberNumberFormatChange = MemberNumberFormat.partial();
+export type MemberNumberFormatChange = z.infer<typeof MemberNumberFormatChange>;
+
+/** Such as `C190001`. `year` is that of the Ethiopian calendar. */
+export function writeMemberNumber(
+  { letter, year, sequence }: { letter: string; year: number; sequence: number },
+  { separator, sequenceDigits }: MemberNumberFormat,
+): string {
+  const hyphen = separator === 'hyphen' ? '-' : '';
+  const digits = String(sequence).padStart(sequenceDigits, '0');
+  return `${letter}${String(year % 100).padStart(2, '0')}${hyphen}${digits}`;
+}
+
 const SettingValue = z.union([z.string(), z.number(), z.boolean(), z.null()]);
 
 /** One change to the settings. */

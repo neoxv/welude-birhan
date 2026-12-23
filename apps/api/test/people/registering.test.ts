@@ -24,6 +24,9 @@ test('a newcomer is registered with only the essential details, as a Learner', a
     grandfatherName: 'Bekele',
     sectionId: YOUTH,
     isLearner: true,
+    memberNumber: null,
+    category: null,
+    status: null,
     personal: {
       gender: 'male',
       birthDate: { date: '2007-09-12', precision: 'day' },

@@ -1,6 +1,7 @@
 import { z, type ZodType } from 'zod';
 import { inFieldGroup } from './access.ts';
 import { IsoDate, RecordedDate } from './calendar.ts';
+import { Standing } from './standing.ts';
 import { EnglishText } from './text.ts';
 
 /** A detail that may be missing. Leaving it out of a request is the same as sending null. */
@@ -139,6 +140,8 @@ export const PersonSummary = Names.extend({
   sectionId: z.uuid().nullable(),
   /** Registered to study or attend, without a Membership and so without a Member Number. */
   isLearner: z.boolean(),
+  /** The Member Number, Category and Status. */
+  ...Standing.shape,
 });
 export type PersonSummary = z.infer<typeof PersonSummary>;
 

@@ -1,0 +1,148 @@
+import { FormType } from '@wbssms/shared/membership';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { Draft, IsWrong } from '../../form.ts';
+import { CheckField } from '../../ui/check-field.tsx';
+import { SelectField } from '../../ui/select-field.tsx';
+import { TextField } from '../../ui/text-field.tsx';
+import styles from './membership.module.css';
+
+interface ChoiceProps {
+  value: FormType | undefined;
+  onChange: (type: FormType | undefined) => void;
+}
+
+/** Whether a newcomer files a Form at once, and which. */
+export function FormChoice({ value, onChange }: ChoiceProps) {
+  const { t } = useTranslation();
+  const options = useFormOptions(FormType.options);
+  return (
+    <div className={styles.part}>
+      <SelectField
+        label={t('membership:form.join')}
+        // The type goes with the fields of the Form.
+        name=""
+        emptyOption={t('membership:form.asLearner')}
+        options={options}
+        value={value ?? ''}
+        onChange={(event) => onChange(typeIn(event.target.value))}
+        hint={value ? undefined : t('membership:form.joinHint')}
+      />
+      {value && <p>{t(`membership:rules.${value}`)}</p>}
+    </div>
+  );
+}
+
+export function useFormOptions(types: readonly FormType[]) {
+  const { t } = useTranslation();
+  return types.map((type) => ({ value: type, label: t(`membership:forms.${type}`) }));
+}
+
+export const typeIn = (value: string) => FormType.safeParse(value).data;
+
+interface Props {
+  type: FormType;
+  /** Goes before the name of each input: `form.`, or nothing. */
+  prefix: string;
+  isWrong: IsWrong;
+}
+
+/** What a Form of this type asks for. The inputs are named after the fields of `Form`. */
+export function FormFields({ type, prefix, isWrong }: Props) {
+  const { t } = useTranslation();
+  const [basis, setBasis] = useState('');
+  const [isClergy, setIsClergy] = useState(false);
+
+  const confirm = (field: string, label: string) => (
+    <CheckField
+      label={label}
+      name={`${prefix}${field}`}
+      value="true"
+      error={isWrong(`${prefix}${field}`) ? t('membership:form.confirmMissing') : undefined}
+    />
+  );
+  const text = (field: string, label: string, hint?: string, error?: string) => (
+    <TextField
+      label={label}
+      name={`${prefix}${field}`}
+      autoComplete="off"
+      hint={hint}
+      error={isWrong(`${prefix}${field}`) ? (error ?? t('membership:form.textMissing')) : undefined}
+    />
+  );
+
+  return (
+    <div className={styles.part}>
+      <input type="hidden" name={`${prefix}type`} value={type} />
+      {type === 'temporary' && (
+        <>
+          <SelectField
+            label={t('membership:form.basis')}
+            name={`${prefix}basis`}
+            emptyOption={t('people:form.choose')}
+            options={(['first_semester', 'transfer'] as const).map((value) => ({
+              value,
+              label: t(`membership:bases.${value}`),
+            }))}
+            value={basis}
+            onChange={(event) => setBasis(event.target.value)}
+            error={isWrong(`${prefix}basis`) ? t('membership:form.basisMissing') : undefined}
+          />
+          {basis === 'first_semester' &&
+            confirm('completionVerified', t('membership:form.semesterVerified'))}
+          {basis === 'transfer' && (
+            <div className={styles.fields}>
+              {text(
+                'formerSchool',
+                t('membership:fields.formerSchool'),
+                undefined,
+                t('membership:form.schoolMissing'),
+              )}
+              {text(
+                'letterReference',
+                t('membership:fields.letterReference'),
+                t('membership:form.referenceHint'),
+              )}
+            </div>
+          )}
+        </>
+      )}
+      {type === 'permanent' && (
+        <>
+          <div>
+            {confirm('completionVerified', t('membership:form.yearVerified'))}
+            {confirm('believerDeclared', t('membership:form.believerDeclared'))}
+            {confirm('bylawsAccepted', t('membership:form.bylawsAccepted'))}
+            {/* With this name, proof that is left out is found missing, not ignored. */}
+            <CheckField
+              label={t('membership:form.clergy')}
+              name={`${prefix}clergy.isClergy`}
+              value="true"
+              checked={isClergy}
+              onChange={(event) => setIsClergy(event.target.checked)}
+            />
+          </div>
+          {isClergy &&
+            text(
+              'clergy.churchEducation',
+              t('membership:fields.churchEducation'),
+              t('membership:form.churchEducationHint'),
+            )}
+        </>
+      )}
+      {type === 'honorary' &&
+        text(
+          'decisionReference',
+          t('membership:fields.decisionReference'),
+          t('membership:form.referenceHint'),
+        )}
+      {text('oldPaperId', t('membership:fields.oldPaperId'), t('membership:form.oldPaperIdHint'))}
+    </div>
+  );
+}
+
+/** Gives the ticked boxes among the inputs above the value that the contract expects. */
+export const readFormFields = (draft: Draft = {}): Draft =>
+  Object.fromEntries(
+    Object.entries(draft).map(([field, value]) => [field, value === 'true' ? true : value]),
+  );

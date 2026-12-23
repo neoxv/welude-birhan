@@ -1,0 +1,57 @@
+import type { FormType } from '@wbssms/shared/membership';
+import type { Category, Status } from '@wbssms/shared/standing';
+import { boolean, date, integer, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+
+const schema = pgSchema('membership');
+
+export const membership = schema.table('membership', {
+  id: uuid('id').primaryKey(),
+  personId: uuid('person_id').notNull(),
+  joinedOn: date('joined_on').notNull(),
+  memberNumber: text('member_number').notNull(),
+  oldPaperId: text('old_paper_id'),
+});
+
+export const numberSequence = schema.table('number_sequence', {
+  letter: text('letter').notNull(),
+  /** The last two digits of the Ethiopian year. */
+  year: integer('year').notNull(),
+  lastIssued: integer('last_issued').notNull(),
+});
+
+export const form = schema.table('form', {
+  id: uuid('id').primaryKey(),
+  membershipId: uuid('membership_id').notNull(),
+  type: text('type').$type<FormType>().notNull(),
+  filedOn: date('filed_on').notNull(),
+  recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
+  completionVerified: boolean('completion_verified'),
+  formerSchool: text('former_school'),
+  letterReference: text('letter_reference'),
+  believerDeclared: boolean('believer_declared'),
+  bylawsAccepted: boolean('bylaws_accepted'),
+  churchEducation: text('church_education'),
+  decisionReference: text('decision_reference'),
+});
+
+export const categoryPeriod = schema.table('category_period', {
+  id: uuid('id').primaryKey(),
+  membershipId: uuid('membership_id').notNull(),
+  category: text('category').$type<Category>().notNull(),
+  startsOn: date('starts_on').notNull(),
+  /** The last day. The day before `startsOn` if it was replaced before it began. */
+  endsOn: date('ends_on'),
+  formId: uuid('form_id'),
+});
+
+export const statusPeriod = schema.table('status_period', {
+  id: uuid('id').primaryKey(),
+  membershipId: uuid('membership_id').notNull(),
+  status: text('status').$type<Status>().notNull(),
+  startsOn: date('starts_on').notNull(),
+  /** The last day, as above. Whoever stores one also stores the period that follows. */
+  endsOn: date('ends_on'),
+  /** The last day of a Probation of fixed length, which itself lasts until a Permanent Form. */
+  probationEndsOn: date('probation_ends_on'),
+  formId: uuid('form_id'),
+});

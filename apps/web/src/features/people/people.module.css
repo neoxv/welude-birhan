@@ -19,7 +19,7 @@
   gap: var(--space-2) var(--space-4);
 }
 
-.learner {
+.badge {
   padding: var(--space-1) var(--space-3);
   border: 1px solid var(--green-600);
   border-radius: var(--radius);
