@@ -166,6 +166,7 @@
     "signed_in": "Signed in",
     "signed_out": "Signed out",
     "sign_in_failed": "Sign-in failed",
+    "code_asked": "Right password given, and a code asked for",
     "access_refused": "Access refused",
     "account_locked": "User locked",
     "account_unlocked": "User unlocked",
@@ -209,7 +210,8 @@
     "wrong_password": "Wrong password",
     "deactivated": "The user is deactivated",
     "locked": "The user is locked",
-    "wrong_code": "Right password, wrong code"
+    "wrong_code": "Right password, wrong code",
+    "codes_unreadable": "Right password, but the server could not check the code"
   },
   "errors": {
     "invalid_credentials": "The username or password is wrong, or the account is locked. After several failed attempts, only a System Administrator can unlock it.",
@@ -224,6 +226,7 @@
     "last_administrator": "The system needs at least one System Administrator whose role has no end. Give someone else the role first.",
     "code_required": "Enter the code from your authenticator app as well.",
     "invalid_code": "This code is wrong or has been used already. Wait for the next one and try again.",
+    "codes_unreadable": "The server cannot check codes from your app. Use a recovery code, or ask a System Administrator to turn off two-step sign-in for you.",
     "session_idle": "You were signed out because you had not used the system for a while.",
     "wrong_password": "The password is wrong. Too many failed attempts lock your account.",
     "account_locked": "Your account is locked after too many failed attempts. Ask a System Administrator to unlock it.",

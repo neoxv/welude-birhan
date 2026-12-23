@@ -272,6 +272,25 @@ test('a System Administrator unlocks a user and resets the password', async ({ p
   expect(again.status()).toBe(201);
 });
 
+test('a System Administrator who is locked has to ask another one', async ({ page }) => {
+  const { id, ...liya } = await newUser(page, 'liya', {
+    role: 'system_administrator',
+    endsOn: '2026-12-31',
+  });
+  await signIn(page, liya);
+  for (let count = 0; count < 5; count++) {
+    await page.request.put('/api/password', {
+      data: { currentPassword: 'guess', newPassword: 'a-better-passphrase' },
+    });
+  }
+
+  await page.goto(`/admin/users/${id}`);
+
+  await expect(page.getByRole('main')).toContainText('locked after too many failed attempts');
+  await expect(page.getByRole('button', { name: 'Deactivate' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Unlock' })).toBeHidden();
+});
+
 test('a user changes their own password', async ({ page }) => {
   const genet = await newUser(page, 'genet');
   await signIn(page, genet);

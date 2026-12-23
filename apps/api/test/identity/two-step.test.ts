@@ -1,4 +1,5 @@
 import { expect, test as base, vi } from 'vitest';
+import { Encryption } from '../../src/platform/encryption.ts';
 import { auditEntries } from '../support/audit.ts';
 import { codeAt } from '../support/authenticator.ts';
 import type { TestClient } from '../support/client.ts';
@@ -36,6 +37,16 @@ async function turnOn(system: TestSystem, browser: TestClient, { password }: Cre
     recoveryCodes: confirmed.body.recoveryCodes as string[],
     code: () => codeAt(body.secret, system.clock.now()),
   };
+}
+
+/** Leaves the account's secret as it is when ENCRYPTION_KEY is no longer the one it was saved with. */
+async function encryptWithAnotherKey(system: TestSystem, id: string) {
+  const other = new Encryption(Buffer.alloc(32, 'another-key'));
+  const stored = other.encrypt('JBSWY3DPEHPK3PXP', `identity.two_step_secret:${id}`);
+  await queryAsOwner(
+    system.database,
+    `UPDATE identity.account SET two_step_secret = '${stored}' WHERE id = '${id}'`,
+  );
 }
 
 const signIn = (system: TestSystem, credentials: Credentials & { code?: string }) =>
@@ -380,6 +391,37 @@ test('the changes are logged, without a secret or a code', async ({ system }) =>
   }
 });
 
+test('a right password that stops at the code is logged each time, with the same answer as before', async ({
+  system,
+}) => {
+  const { credentials, id, bekele } = await prepare(system);
+  const phone = await turnOn(system, bekele, credentials);
+  const before = (await auditEntries(system)).length;
+
+  const missing = [await signIn(system, credentials), await signIn(system, credentials)];
+  const wrong = await signIn(system, { ...credentials, code: 'WRONG' });
+
+  for (const { status, body } of missing) {
+    expect(status).toBe(401);
+    expect(body).toEqual({ code: 'identity.code_required', message: 'A code is needed too' });
+  }
+  expect(wrong.body).toEqual({ code: 'identity.invalid_code', message: 'The code is not valid' });
+  const asked = {
+    action: 'identity.code_asked',
+    actor_id: null,
+    record_type: 'identity.account',
+    record_id: id,
+  };
+  expect((await auditEntries(system)).slice(before)).toMatchObject([
+    asked,
+    asked,
+    { action: 'identity.sign_in_failed', record_id: id, details: { reason: 'wrong_code' } },
+  ]);
+  // Being asked for the code is a step on the way in, and not a failed attempt.
+  for (let count = 0; count < 5; count++) await signIn(system, credentials);
+  expect((await signIn(system, { ...credentials, code: phone.code() })).status).toBe(201);
+});
+
 test('secrets and recovery codes cannot be read in the database, or moved to another user', async ({
   system,
 }) => {
@@ -405,9 +447,48 @@ test('secrets and recovery codes cannot be read in the database, or moved to ano
        (SELECT two_step_secret FROM identity.account WHERE username = 'bekele')
      WHERE username = 'almaz'`,
   );
-  // Nest logs the error that this causes on purpose.
+  // The API logs the error that this causes on purpose.
   const errors = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
   const { status } = await signIn(system, { ...ADMINISTRATOR, code: theirs.code() });
   errors.mockRestore();
-  expect(status).toBe(500);
+  expect(status).toBe(401);
+});
+
+test('after the encryption key has changed, codes are refused with the reason, and recovery codes work', async ({
+  system,
+}) => {
+  const { credentials, id, bekele } = await prepare(system);
+  const phone = await turnOn(system, bekele, credentials);
+  await encryptWithAnotherKey(system, id);
+  let log = '';
+  const errors = vi
+    .spyOn(process.stderr, 'write')
+    .mockImplementation((text) => ((log += String(text)), true));
+
+  const refused = [];
+  for (let count = 0; count < 6; count++) {
+    refused.push(await signIn(system, { ...credentials, code: phone.code() }));
+  }
+  const stranger = await signIn(system, { ...credentials, password: 'guess', code: phone.code() });
+  errors.mockRestore();
+
+  // Six times, because it is not the user's mistake and must not lock the account.
+  for (const { status, body } of refused) {
+    expect(status).toBe(401);
+    expect(body.code).toBe('identity.codes_unreadable');
+  }
+  expect(stranger.body.code).toBe('identity.invalid_credentials');
+  expect(log).toContain(`identity.two_step_secret:${id} cannot be decrypted`);
+  expect(log).toContain('ENCRYPTION_KEY');
+  for (const secret of [phone.secret, phone.code(), credentials.password]) {
+    expect(log).not.toContain(secret);
+  }
+  const failed = await auditEntries(system, 'identity.sign_in_failed');
+  expect(failed[0]).toMatchObject({ record_id: id, details: { reason: 'codes_unreadable' } });
+
+  const browser = system.client();
+  const recovered = { ...credentials, code: phone.recoveryCodes[0]! };
+  expect((await browser.post('/api/session', recovered)).status).toBe(201);
+  const moved = await turnOn(system, browser, credentials);
+  expect((await signIn(system, { ...credentials, code: moved.code() })).status).toBe(201);
 });

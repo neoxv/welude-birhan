@@ -8,6 +8,8 @@ import { SettableClock } from './settable-clock.ts';
 
 /** What `openssl rand -base64 32` would print, for encrypting made-up data. */
 export const ENCRYPTION_KEY = Buffer.alloc(32, 'test-only').toString('base64');
+/** The default in compose.yaml. */
+export const TRIAL_KEY = 'bG9jYWwtdHJpYWwtb25seWxvY2FsLXRyaWFsLW9ubHk=';
 const TEST_KEY = Buffer.from(ENCRYPTION_KEY, 'base64');
 
 /** The first System Administrator of every test system. */

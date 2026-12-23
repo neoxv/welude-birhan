@@ -117,6 +117,29 @@ test('guessing the present password at an unattended computer locks the account'
   expect((await system.client().post('/api/session', ADMINISTRATOR)).status).toBe(401);
 });
 
+test('no route lets an open session guess the password beyond the limit', async ({ system }) => {
+  const almaz = await system.signInAsAdministrator();
+  const { id } = (await almaz.get('/api/session')).body.user;
+  await almaz.post('/api/two-step/setup');
+  const guesses = [
+    () => almaz.put('/api/password', { currentPassword: 'guess', newPassword: NEW }),
+    () => almaz.put('/api/two-step', { password: 'guess', code: '123456' }),
+    () => almaz.post('/api/two-step/recovery-codes', { password: 'guess' }),
+    () => almaz.delete('/api/two-step', { password: 'guess' }),
+  ];
+
+  const answers = [];
+  for (let round = 0; round < 3; round++) {
+    for (const guess of guesses) answers.push((await guess()).body.code);
+    const own = await almaz.post(`/api/users/${id}/unlock`);
+    expect(own.status).toBe(409);
+    expect(own.body.code).toBe('identity.own_account');
+  }
+
+  expect(answers.slice(0, 5)).toEqual(Array(5).fill('identity.wrong_password'));
+  expect(answers.slice(5)).toEqual(Array(7).fill('identity.account_locked'));
+});
+
 test('a sign-in with the old password that meets a reset opens nothing', async ({ system }) => {
   const almaz = await system.signInAsAdministrator();
   const { id, credentials } = await createUser(almaz, 'bekele');
