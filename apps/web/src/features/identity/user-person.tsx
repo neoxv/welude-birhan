@@ -8,10 +8,10 @@ import { request } from '../../api.ts';
 import { readInputs, useWrongFields } from '../../form.ts';
 import { Button } from '../../ui/button.tsx';
 import { Failure } from '../../ui/failure.tsx';
+import { PartForm } from '../../ui/part-form.tsx';
 import { PersonSearch } from '../people/person-search.tsx';
 import { useSession } from './session.ts';
 import { useUserChange } from './users.ts';
-import styles from './users.module.css';
 
 const Chosen = z.object({ personId: z.uuid() });
 
@@ -52,23 +52,24 @@ export function UserPerson({ user, onBegin, onDone }: Props) {
         <p>{t('identity:userPerson.none')}</p>
       )}
       <p>{t(isOwn ? 'identity:userPerson.own' : 'identity:userPerson.explanation')}</p>
-      {link.error && <Failure error={link.error} />}
       {!isOwn && user.person && (
         <div>
+          {link.error && <Failure error={link.error} />}
           <Button busy={link.isPending} onClick={() => change(null)}>
             {t('identity:userPerson.unlink')}
           </Button>
         </div>
       )}
       {!isOwn && !user.person && (
-        <form
-          ref={form}
-          className={styles.form}
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            const chosen = check(Chosen, readInputs(event.currentTarget, {}));
-            if (chosen && !link.isPending) change(chosen.personId);
+        <PartForm
+          title={t('identity:userPerson.choose')}
+          submit={t('identity:userPerson.link')}
+          busy={link.isPending}
+          error={link.error}
+          form={form}
+          onSubmit={(current) => {
+            const chosen = check(Chosen, readInputs(current, {}));
+            if (chosen) change(chosen.personId);
           }}
         >
           <PersonSearch
@@ -77,10 +78,7 @@ export function UserPerson({ user, onBegin, onDone }: Props) {
             answer={LinkablePeople}
             isWrong={isWrong('personId')}
           />
-          <Button type="submit" look="main" busy={link.isPending}>
-            {t('identity:userPerson.link')}
-          </Button>
-        </form>
+        </PartForm>
       )}
     </>
   );

@@ -112,6 +112,7 @@
     "none": "Not linked to anyone in the register.",
     "explanation": "An HR Head has to be linked before they can record decisions, and can never record one about a person they were linked to. Check that it is the right person.",
     "own": "This is your own account. Another System Administrator says who you are.",
+    "choose": "Link to a person",
     "link": "Link",
     "linked": "The user is linked to this person.",
     "unlink": "Remove the link",

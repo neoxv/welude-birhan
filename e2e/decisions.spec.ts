@@ -183,6 +183,7 @@ test('a System Administrator says who a user is', async ({ page }) => {
   await page.getByRole('button', { name: 'Add the user' }).click();
   const link = page.getByRole('region', { name: 'Who this is' });
   await expect(link).toContainText('Not linked to anyone in the register.');
+  await link.getByText('Link to a person').click();
   await link.getByRole('button', { name: 'Link', exact: true }).click();
   await expect(link.getByLabel('Find by name')).toBeFocused();
   await link.getByLabel('Find by name').fill(person.fatherName);
