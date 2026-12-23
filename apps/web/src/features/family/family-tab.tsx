@@ -16,6 +16,8 @@ import { PartForm } from '../../ui/part-form.tsx';
 import { Phone } from '../../ui/phone.tsx';
 import { SelectField } from '../../ui/select-field.tsx';
 import { Table } from '../../ui/table.tsx';
+import { DuplicateQuestion, OnlyOwnSections } from '../duplicates/duplicate-question.tsx';
+import { newcomerOfRelative, undecidedIn } from '../duplicates/duplicates.ts';
 import { useAccess } from '../identity/session.ts';
 import { ConsentFields } from './consent-fields.tsx';
 import { familyQuery, useFamilyChange } from './family.ts';
@@ -185,38 +187,65 @@ function AddRelative({ personId, onDone }: ChangeProps) {
   const form = useRef<HTMLFormElement>(null);
   const [isPrimaryGuardian, setIsPrimaryGuardian] = useState(false);
   const { isWrong, check } = useWrongFields(form);
+  /** What was sent, while the officer decides whom the relative may be. */
+  const [undecided, setUndecided] = useState<NewFamilyTie>();
   const add = useFamilyChange(
     (tie: NewFamilyTie) => command('POST', `/people/${personId}/family`, tie),
     () => onDone(t('family:done.added')),
   );
 
+  const save = (tie: NewFamilyTie) =>
+    add.mutate(tie, { onError: (error) => setUndecided(undecidedIn(error) && tie) });
+  const back = () => {
+    setUndecided(undefined);
+    add.reset();
+    requestAnimationFrame(() => form.current?.querySelector('input')?.focus());
+  };
+
+  const relative = undecided?.relative;
   return (
-    <PartForm
-      title={t('family:add.title')}
-      submit={t('family:add.submit')}
-      busy={add.isPending}
-      error={add.error}
-      form={form}
-      onSubmit={(current) => {
-        onDone(undefined);
-        const tie = check(NewFamilyTie, { ...readInputs(current, {}), isPrimaryGuardian });
-        if (tie) add.mutate(tie);
-      }}
-    >
-      <RelativeFields prefix="" isWrong={isWrong} />
-      <div>
-        <label className={styles.check}>
-          <input
-            type="checkbox"
-            checked={isPrimaryGuardian}
-            aria-describedby="primary-guardian-hint"
-            onChange={(event) => setIsPrimaryGuardian(event.target.checked)}
-          />
-          {t('family:add.primary')}
-        </label>
-        <p id="primary-guardian-hint">{t('family:add.primaryHint')}</p>
-      </div>
-    </PartForm>
+    <>
+      {relative?.kind === 'new' && (
+        <DuplicateQuestion
+          title={t('duplicates:titleRelative')}
+          newcomer={newcomerOfRelative(relative)}
+          busy={add.isPending}
+          onNotDuplicate={(notDuplicateOf) =>
+            save({ ...undecided!, relative: { ...relative, notDuplicateOf } })
+          }
+          onSamePerson={(id) => save({ ...undecided!, relative: { kind: 'existing', id } })}
+          onBack={back}
+        />
+      )}
+      <PartForm
+        hidden={!!undecided}
+        title={t('family:add.title')}
+        submit={t('family:add.submit')}
+        busy={add.isPending}
+        error={add.error}
+        form={form}
+        onSubmit={(current) => {
+          onDone(undefined);
+          const tie = check(NewFamilyTie, { ...readInputs(current, {}), isPrimaryGuardian });
+          if (tie) save(tie);
+        }}
+      >
+        <OnlyOwnSections />
+        <RelativeFields prefix="" isWrong={isWrong} />
+        <div>
+          <label className={styles.check}>
+            <input
+              type="checkbox"
+              checked={isPrimaryGuardian}
+              aria-describedby="primary-guardian-hint"
+              onChange={(event) => setIsPrimaryGuardian(event.target.checked)}
+            />
+            {t('family:add.primary')}
+          </label>
+          <p id="primary-guardian-hint">{t('family:add.primaryHint')}</p>
+        </div>
+      </PartForm>
+    </>
   );
 }
 

@@ -1,4 +1,5 @@
 import type { TestClient } from './client.ts';
+import { answered } from './people.ts';
 import { queryAsOwner } from './postgres.ts';
 import type { TestSystem } from './system.ts';
 
@@ -40,7 +41,10 @@ export async function fileForm(officer: TestClient, personId: string, form: obje
 
 /** Registers a newcomer who files a Form at once. */
 export async function registerMember(officer: TestClient, person: object, form: object) {
-  const { status, body } = await officer.post('/api/members', { ...person, form });
+  const { status, body } = await officer.post('/api/members', {
+    ...(await answered(officer, person)),
+    form,
+  });
   if (status !== 201) throw new Error(`Not registered: ${status} ${JSON.stringify(body)}`);
   return body as { id: string; memberNumber: string };
 }

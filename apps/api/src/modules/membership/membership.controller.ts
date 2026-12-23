@@ -37,7 +37,7 @@ export class MembershipController {
   @Post('members')
   @Returns(RegisteredMember, HttpStatus.CREATED)
   @Refuses(HttpStatus.BAD_REQUEST, 'A requirement is missing, or the Form is not for this age')
-  @Refuses(HttpStatus.CONFLICT, 'There are no more Member Numbers for this Section and year')
+  @Refuses(HttpStatus.CONFLICT, 'Someone on record may be the same person, or no numbers are left')
   register(
     @Body({ schema: NewMember }) { form, ...newcomer }: NewMember,
     @CurrentAccess() access: Access,

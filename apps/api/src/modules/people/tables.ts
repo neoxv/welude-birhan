@@ -108,3 +108,11 @@ export const spiritualChange = people.table('spiritual_change', {
   ...change,
   encrypted: text('encrypted').notNull(),
 });
+
+/** Pairs of people who resemble each other and are not the same. `personId` is the lesser id. */
+export const notDuplicate = people.table('not_duplicate', {
+  id: uuid('id').primaryKey(),
+  personId: uuid('person_id').notNull(),
+  otherId: uuid('other_id').notNull(),
+  decidedAt: timestamp('decided_at', { withTimezone: true }).notNull(),
+});

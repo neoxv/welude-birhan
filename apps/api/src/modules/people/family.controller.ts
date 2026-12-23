@@ -67,7 +67,7 @@ export class FamilyController {
   @ReturnsNothing()
   @Refuses(HttpStatus.BAD_REQUEST, 'The relative cannot be this to the person')
   @Refuses(HttpStatus.NOT_FOUND, 'There is no such person')
-  @Refuses(HttpStatus.CONFLICT, 'The two are related already')
+  @Refuses(HttpStatus.CONFLICT, 'The two are related already, or a duplicate is undecided')
   async add(
     @CurrentAccess() access: Access,
     @Param({ schema: PersonPath }) { id }: z.infer<typeof PersonPath>,

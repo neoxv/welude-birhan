@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import SettingsModule from '../settings/index.ts';
+import { DuplicatesController } from './duplicates.controller.ts';
+import { Duplicates } from './duplicates.ts';
 import { EditingController } from './editing.controller.ts';
 import { Editing } from './editing.ts';
 import { FamilyController } from './family.controller.ts';
@@ -20,6 +22,7 @@ import { Standings } from './standings.ts';
     PeopleController,
     RegistrationController,
     FamilyController,
+    DuplicatesController,
     EditingController,
     SpiritualDetailsController,
   ],
@@ -29,10 +32,11 @@ import { Standings } from './standings.ts';
     Registration,
     SectionPeriods,
     Family,
+    Duplicates,
     PersonalViews,
     Editing,
     SpiritualDetails,
   ],
-  exports: [People, Standings, Registration],
+  exports: [People, Standings, Registration, Duplicates],
 })
 export class PeopleModule {}
