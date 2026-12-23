@@ -160,7 +160,7 @@ export class Accounts {
       await this.#countFailure(row);
       return { refused: 'wrong' };
     });
-    if ('result' in outcome) return outcome.result;
+    if (outcome.refused === undefined) return outcome.result;
     // Thrown only now, because an error inside the transaction would undo the count.
     if (outcome.refused === 'locked') {
       throw new ApiError(HttpStatus.CONFLICT, 'identity.account_locked', 'The account is locked');
