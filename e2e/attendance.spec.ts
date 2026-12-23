@@ -1,0 +1,223 @@
+import amharicPreferences from '../packages/shared/locales/am/preferences.json' with { type: 'json' };
+import amharic from '../packages/shared/locales/am/attendance.json' with { type: 'json' };
+import { expect, expectAccessible, openMenu, type Page, test, uniqueName } from './support/test.ts';
+import { signInAs } from './support/users.ts';
+
+/** Registers a Learner of 10 or 19 years with a request, as the pages for it have their own tests. */
+async function register(page: Page, givenName: string, birthDate: string): Promise<string> {
+  const letters = [...crypto.randomUUID().slice(0, 8)].map((digit) =>
+    String.fromCharCode(97 + Number.parseInt(digit, 16)),
+  );
+  const fatherName = `T${letters.join('')}`;
+  const response = await page.request.post('/api/people', {
+    data: {
+      givenName,
+      fatherName,
+      grandfatherName: 'Bekele',
+      personal: { gender: 'female', birthDate: { date: birthDate, precision: 'day' } },
+      contact: { phones: ['0911 23 45 67'] },
+    },
+  });
+  expect(response.status()).toBe(201);
+  return `${givenName} ${fatherName} Bekele`;
+}
+const TEN = '2016-10-01';
+const NINETEEN = '2007-09-12';
+
+test('from a new Program to a Session that fills up', async ({ page, browser, system }) => {
+  await system.setClock('2026-12-20T05:50:00Z');
+  const program = uniqueName('Bible study');
+  await signInAs(page, 'hr_officer');
+  const [hana, yonas] = [
+    await register(page, 'Hana', TEN),
+    await register(page, 'Yonas', NINETEEN),
+  ];
+
+  // An HR Officer creates the Program.
+  await (await openMenu(page)).getByRole('link', { name: 'Programs' }).click();
+  await page.getByRole('radio', { name: 'For chosen Sections' }).click();
+  await page.getByRole('button', { name: 'Create the Program' }).click();
+  await expect(page.getByLabel('Name', { exact: true })).toBeFocused();
+  await expect(page.getByText('Choose at least one Section')).toBeVisible();
+  await expectAccessible(page);
+  await page.getByLabel('Name', { exact: true }).fill(program);
+  await page.getByRole('checkbox', { name: 'Youth' }).check();
+  await page.getByRole('button', { name: 'Create the Program' }).click();
+  await expect(page.getByRole('status')).toHaveText(`${program} is created.`);
+  await expect(page.getByRole('row', { name: new RegExp(program) })).toContainText('Youth');
+  await expectAccessible(page);
+
+  // An Attendance Operator sets up a series, on another device.
+  const context = await browser.newContext({ baseURL: system.url });
+  const operator = await context.newPage();
+  await signInAs(operator, 'attendance_operator');
+  const menu = await openMenu(operator);
+  await expect(menu.getByRole('link')).toHaveText(['Home', 'Sessions']);
+  await menu.getByRole('link', { name: 'Sessions' }).click();
+  await operator.getByRole('link', { name: 'Set up Sessions' }).click();
+  await operator.getByRole('radio', { name: 'Every week' }).click();
+  await operator.getByRole('button', { name: 'Set up' }).click();
+  await expect(operator.getByLabel('Program')).toBeFocused();
+  await expect(operator.getByLabel('Time')).toHaveAccessibleDescription(/Enter the time/);
+  await expectAccessible(operator);
+  await operator.getByLabel('Program').selectOption(program);
+  await operator.getByLabel('Time').fill('09:00');
+  await operator.getByLabel('Place').fill('Main hall');
+  await operator.getByRole('button', { name: 'Set up' }).click();
+  const last = operator.getByRole('group', { name: 'Last day' });
+  await expect(last.getByLabel('Day', { exact: true })).toBeFocused();
+  // Three Sundays: 11, 18 and 25 Tahsas.
+  await last.getByLabel('Day', { exact: true }).fill('25');
+  await last.getByLabel('Month').selectOption('4 – Tahsas');
+  await last.getByLabel('Year').fill('2019');
+  await operator.getByRole('button', { name: 'Set up' }).click();
+  await expect(operator.getByRole('status').first()).toHaveText('3 Sessions are set up.');
+  await operator.getByLabel('Program').selectOption(program);
+  await expect(operator.getByRole('row', { name: new RegExp(program) })).toHaveText(
+    /11 Tahsas 2019 E\.C\., 09:00.*Main hall.*Scheduled.*0/,
+  );
+  await expectAccessible(operator);
+  await operator.getByRole('link', { name: 'Next week', exact: true }).click();
+  await expect(operator.getByRole('row', { name: new RegExp(program) })).toContainText(
+    '18 Tahsas 2019 E.C., 09:00',
+  );
+  await operator.getByRole('link', { name: 'Previous week' }).click();
+
+  // The names appear when the Session opens.
+  await operator.getByRole('link', { name: '11 Tahsas 2019 E.C., 09:00' }).click();
+  const main = operator.getByRole('main');
+  await expect(operator.getByRole('heading', { name: program })).toBeVisible();
+  await expect(main).toContainText('You see the names only while the Session is open.');
+  await expect(operator.getByLabel('Name', { exact: true })).toHaveCount(0);
+  await expectAccessible(operator);
+  await operator.getByRole('button', { name: 'Open the Session' }).click();
+  await expect(operator.getByRole('table', { name: 'Not here yet' })).toContainText(yonas);
+  await expect(operator.getByRole('table', { name: 'Not here yet' })).not.toContainText(hana);
+
+  // The HR Officer watches the same Session.
+  const { pathname } = new URL(operator.url());
+  await page.goto(pathname);
+  await expect(page.getByRole('main')).toContainText('Nobody has been checked in.');
+
+  const search = operator.getByLabel('Name', { exact: true });
+  await search.fill('x');
+  await operator.getByRole('button', { name: 'Search' }).click();
+  await expect(search).toHaveAccessibleDescription(/Enter at least 2 letters/);
+  await search.fill(yonas.split(' ')[1]!.toLowerCase());
+  await search.press('Enter');
+  await expect(main).toContainText('1 person found.');
+  await expectAccessible(operator);
+  await operator.getByRole('button', { name: yonas }).click();
+  await expect(
+    operator.getByRole('heading', { name: `Why is ${yonas} checked in without a card?` }),
+  ).toBeFocused();
+  await expectAccessible(operator);
+  await operator.getByRole('button', { name: 'Forgot the card' }).click();
+  await expect(main).toContainText(`${yonas}: Present, 08:50`);
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue('');
+  await expect(operator.getByRole('table', { name: 'Here', exact: true })).toContainText(yonas);
+  await expect(operator.getByRole('table', { name: 'Not here yet' }).getByText(yonas)).toHaveCount(
+    0,
+  );
+
+  // Without loading the page again.
+  const here = page.getByRole('table', { name: 'Here', exact: true });
+  await expect(here).toContainText(yonas, { timeout: 15_000 });
+  await expect(here).toContainText('By name: Forgot the card');
+  await expectAccessible(page);
+
+  // Someone else late, who is not on the Roster, and then a second time.
+  await system.setClock('2026-12-20T06:16:00Z');
+  for (const said of [
+    `${hana}: Late, 09:16`,
+    `${hana} was already recorded at 09:16 and is not counted again.`,
+  ]) {
+    await search.fill(hana.split(' ')[1]!);
+    await search.press('Enter');
+    await operator.getByRole('button', { name: hana }).click();
+    await operator.getByRole('button', { name: 'Has no card yet' }).click();
+    await expect(main).toContainText(said);
+    await system.setClock('2026-12-20T06:20:00Z');
+  }
+  await expect(
+    operator.getByRole('table', { name: 'Here', exact: true }).getByRole('row'),
+  ).toHaveCount(3);
+  await context.close();
+});
+
+test('a Section Head sees and sets up only Sessions of the own Section', async ({
+  page,
+  system,
+}) => {
+  await system.setClock('2026-12-20T05:50:00Z');
+  await signInAs(page, 'hr_officer');
+  const [own, other] = [uniqueName('Stories'), uniqueName('Liturgy')];
+  const { items } = await (await page.request.get('/api/sections')).json();
+  const children = items.find(({ name }: { name: string }) => name === 'Children').id;
+  for (const [name, sectionIds] of [
+    [own, [children]],
+    [other, null],
+  ]) {
+    const program = await page.request.post('/api/attendance/programs', {
+      data: { name, sectionIds },
+    });
+    await page.request.post('/api/attendance/sessions', {
+      data: {
+        programId: (await program.json()).id,
+        date: '2026-12-20',
+        time: '09:00',
+        location: 'Main hall',
+      },
+    });
+  }
+  await page.context().clearCookies();
+  await signInAs(page, 'section_head', 'Children');
+
+  await (await openMenu(page)).getByRole('link', { name: 'Sessions' }).click();
+
+  await expect(page.getByRole('row', { name: new RegExp(own) })).toBeVisible();
+  await expect(page.getByRole('row', { name: new RegExp(other) })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Set up Sessions' }).click();
+  await expect(page.getByLabel('Program').getByRole('option', { name: own })).toHaveCount(1);
+  await expect(page.getByLabel('Program').getByRole('option', { name: other })).toHaveCount(0);
+  await page.goto('/attendance/programs');
+  await expect(page.getByRole('heading', { name: 'No access' })).toBeVisible();
+});
+
+test('check-in speaks Amharic', async ({ page, system }) => {
+  await system.setClock('2026-12-20T05:50:00Z');
+  await signInAs(page, 'hr_officer');
+  const name = await register(page, 'Abel', NINETEEN);
+  const program = await page.request.post('/api/attendance/programs', {
+    data: { name: uniqueName('Liturgy'), sectionIds: null },
+  });
+  const sessions = await page.request.post('/api/attendance/sessions', {
+    data: {
+      programId: (await program.json()).id,
+      date: '2026-12-20',
+      time: '09:00',
+      location: 'Main hall',
+    },
+  });
+  const { id } = (await sessions.json()).items[0];
+  await page.goto(`/attendance/sessions/${id}`);
+  await expect(page.getByRole('button', { name: 'Open the Session' })).toBeVisible();
+  await openMenu(page);
+  await page.getByRole('radio', { name: amharicPreferences.languageName }).click();
+  await page.goto(`/attendance/sessions/${id}`);
+
+  await page.getByRole('button', { name: amharic.session.open }).click();
+  await page.getByLabel(amharic.fields.name, { exact: true }).fill(name.split(' ')[1]!);
+  await page.getByRole('button', { name: amharic.checkIn.search }).click();
+  await page.getByRole('button', { name }).click();
+  await page.getByRole('button', { name: amharic.reasons.lost }).click();
+
+  const here = page.getByRole('table', { name: amharic.session.here, exact: true });
+  await expect(here).toContainText(name);
+  await expect(here).toContainText(amharic.statuses.present);
+  await expectAccessible(page);
+  await page.goto('/attendance/sessions/new');
+  await expect(page.getByRole('heading', { name: amharic.sessions.add })).toBeVisible();
+  await expectAccessible(page);
+});

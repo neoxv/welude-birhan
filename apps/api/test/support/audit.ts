@@ -40,17 +40,26 @@ export async function whileChangesWait<T>(
     // Every change writes an audit entry before it is saved, and this makes that wait.
     await owner.query('BEGIN; LOCK TABLE audit.entry IN SHARE MODE');
     const changes = start();
-    for (let waiting = 0; waiting < count;) {
-      const { rows } = await owner.query<{ waiting: number }>(
-        `SELECT count(*)::int AS waiting FROM pg_locks JOIN pg_database d ON d.oid = database
-         WHERE NOT granted AND d.datname = current_database()`,
-      );
-      waiting = rows[0]!.waiting;
-    }
+    await untilWaiting(owner, count);
     await owner.query('COMMIT');
     return await Promise.all(changes);
   } finally {
     await owner.end();
+  }
+}
+
+/** Until this many connections to the database are held up by a lock, of whatever kind. */
+export async function untilWaiting(owner: pg.Client, count: number): Promise<void> {
+  const deadline = performance.now() + 10_000;
+  for (let waiting = 0; waiting < count;) {
+    if (performance.now() > deadline) throw new Error(`Only ${waiting} of ${count} are waiting`);
+    // Within a transaction, the view would otherwise go on showing what it did at first.
+    await owner.query('SELECT pg_stat_clear_snapshot()');
+    const { rows } = await owner.query<{ waiting: number }>(
+      `SELECT count(*)::int AS waiting FROM pg_stat_activity
+       WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+    );
+    waiting = rows[0]!.waiting;
   }
 }
 

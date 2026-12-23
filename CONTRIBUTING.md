@@ -140,6 +140,7 @@ The people module owns everyone in the register: names, details, and the Section
 const person = await this.people.require(id); // today, or 404 people.person_not_found
 const people = await this.people.byIds(ids, day); // a Map by id, as they were on that day
 const roster = await this.people.inSections(sectionIds, day); // ordered by name
+const found = await this.people.withName('haile', { day, sections: 'all', limit: 20 });
 
 await this.registration.registerLearner(newPerson, access); // { id }, joins your transaction
 ```
@@ -164,6 +165,25 @@ A person's details come in parts: `personal`, `contact` and `work`. A new kind o
 | The profile            | A `profileTabs` entry in the `feature.tsx` of _your_ feature, with the permission it `needs`. Its `content` gets the `person` and asks the API for the rest by itself. For more in an existing tab, add a component to that tab in `features/people/profile/`                                                             |
 
 In API tests, `support/people.ts` has `YONAS`, 19 years old, `HANA`, who is 10, `register(officer, HANA)` and `moveToSection`. In browser tests, `signInAs(page, 'section_head', 'Children')` from `e2e/support/users.ts` signs in as a new user with a role.
+
+## Attendance
+
+The attendance module owns Programs, Sessions and the records of who came. Its parts:
+
+| File           | What it decides                                                                                                                            |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `attendees.ts` | The Roster: `isExpected` is the whole rule. Also whose names a user sees, and the name search                                              |
+| `members.ts`   | What attendance asks about Memberships. It answers that there are none until the membership module exists                                  |
+| `check-in.ts`  | `checkIn` is the only way in which someone is recorded as having come. It judges who is Late, and answers a repeat with the first record   |
+| `sessions.ts`  | The states of a Session. `whileOpen` runs work that is allowed only while it is open, and that holds up its closing until the work is done |
+| `programs.ts`  | `coversProgram`: someone limited to Sections runs a Program only if every Section of it is theirs, and never an open one                   |
+
+- A Session is on the day in Addis Ababa on which it begins: `dayOf(session)`. The Section of that day decides who is on the Roster and whom a Section Head meets, also when the Session is read later.
+- Someone with `sessions.run` but without `basic_details.view` gets names only while the Session is open. The API then counts the others in `withheld`.
+- To close a Session, update its row in a transaction. That waits for the check-ins under way, and those that come later are refused.
+- For a time at the school, use `momentAt('2026-12-27', '09:30')`, and `daysAfter` and `startOfWeek` to count days. On a page, `useDates().showTime` shows only the time.
+
+In API tests, `support/attendance.ts` has `createProgram`, `createSession`, `openSession` and `checkIn`.
 
 ## Audit trail
 

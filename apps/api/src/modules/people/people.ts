@@ -1,7 +1,7 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { IsoDate, RecordedDate } from '@wbssms/shared/calendar';
 import type { People as PeoplePage, PersonProfile, PersonSummary } from '@wbssms/shared/people';
-import { and, asc, count, eq, inArray, lte, sql } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, isNotNull, lte, or, sql } from 'drizzle-orm';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
@@ -43,6 +43,32 @@ export class People {
     const found = await this.#onDay(day)
       .where(inArray(sectionPeriod.sectionId, [...sectionIds]))
       .orderBy(...byName);
+    return found.map(personOnDay);
+  }
+
+  /**
+   * The first Learners and Members whose name contains every one of these words, ordered by name.
+   * Leaves out people who are on record only for another person.
+   */
+  async withName(
+    words: string,
+    { day, sections, limit }: { day: IsoDate; sections: 'all' | readonly string[]; limit: number },
+  ): Promise<PersonOnDay[]> {
+    const name = sql`lower(concat_ws(' ', ${person.givenName}, ${person.fatherName}, ${person.grandfatherName}))`;
+    const found = await this.#onDay(day)
+      .where(
+        and(
+          ...words
+            .toLowerCase()
+            .split(/\s+/)
+            .map((word) => sql`strpos(${name}, ${word}) > 0`),
+          sections === 'all'
+            ? or(isNotNull(person.learnerFrom), isNotNull(sectionPeriod.sectionId))
+            : inArray(sectionPeriod.sectionId, [...sections]),
+        ),
+      )
+      .orderBy(...byName)
+      .limit(limit);
     return found.map(personOnDay);
   }
 
