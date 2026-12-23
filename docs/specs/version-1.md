@@ -221,8 +221,9 @@ The interface is in English by default, with Amharic as an option, and dates use
 | Any except Terminated | Terminated | Bylaw reason; decision reference unless death or withdrawal; letter reference for transfer-out |
 | Terminated | Probation | Readmission, with decision reference |
 
-- Only the HR Head records these, and never for the Person linked to their own account.
-- Special Regular requires more than 20 years of prior Regular Membership.
+- Only the HR Head records these, and never for a Person who is or was linked to their account. An account that is linked to nobody cannot record any.
+- A decision may be dated in the past, but not before the last change of the same kind that has begun, or up to 12 months ahead.
+- Special Regular requires more than 20 years of prior Regular Membership, in Ethiopian years. The time after a termination does not count.
 
 ### Duplicates and merging
 
@@ -242,6 +243,7 @@ Permissions combine role, scope, action and field group. The API enforces them a
 | Resolve and merge duplicates | – | Yes | – | – | – | – | – |
 | Import | – | Upload, commit | Upload | – | – | – | – |
 | Record decisions | – | – | – | Yes | – | – | – |
+| Reasons and references of decisions | – | – | View | View | – | – | – |
 | Cards | – | Yes | Yes | – | – | – | – |
 | Programs | – | – | Yes | – | – | – | – |
 | Sessions and check-in | – | – | Yes | – | Yes | Section | – |
