@@ -20,6 +20,7 @@ import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
 import { isIncomplete, knownColumns, missingDetails } from './completeness.ts';
+import { NameSearch } from './name-search.ts';
 import { birthDateOf, detailsOf } from './person-details.ts';
 import { covers } from './section-periods.ts';
 import { standing, Standings } from './standings.ts';
@@ -47,6 +48,7 @@ export class People {
     @Inject(Database) private readonly database: Database,
     @Inject(Clock) private readonly clock: Clock,
     @Inject(Standings) private readonly standings: Standings,
+    @Inject(NameSearch) private readonly names: NameSearch,
   ) {}
 
   /** These people by id, with their Section on that day. Leaves out ids that belong to nobody. */
@@ -71,27 +73,25 @@ export class People {
   }
 
   /**
-   * The first Learners and Members whose name contains every one of these words, ordered by name.
-   * Leaves out people who are on record only for another person.
+   * The first Learners and Members with this name, or a part of it, in any spelling; the best matches
+   * first. Leaves out people who are on record only for another person.
    */
   async withName(
-    words: string,
+    name: string,
     { day, sections, limit }: { day: IsoDate; sections: 'all' | readonly string[]; limit: number },
   ): Promise<PersonOnDay[]> {
-    const name = sql`lower(concat_ws(' ', ${person.givenName}, ${person.fatherName}, ${person.grandfatherName}))`;
+    const named = await this.names.find(name);
+    if (!named) return [];
     const found = await this.#onDay(day)
       .where(
         and(
-          ...words
-            .toLowerCase()
-            .split(/\s+/)
-            .map((word) => sql`strpos(${name}, ${word}) > 0`),
+          named.matches,
           sections === 'all'
             ? or(isNotNull(person.learnerFrom), isNotNull(sectionPeriod.sectionId))
             : inArray(sectionPeriod.sectionId, [...sections]),
         ),
       )
-      .orderBy(...byName)
+      .orderBy(named.distance, ...byName)
       .limit(limit);
     return found.map(personOnDay);
   }
