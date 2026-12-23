@@ -54,8 +54,9 @@ export class TwoStepController {
     @CurrentUser() user: User,
     @Req() request: Request,
   ) {
-    await this.accounts.confirmPassword(user.id, password);
-    const recoveryCodes = await this.twoStep.turnOn(user.id, code, sessionTokenOf(request));
+    const recoveryCodes = await this.accounts.withPassword(user.id, password, () =>
+      this.twoStep.turnOn(user.id, code, sessionTokenOf(request)),
+    );
     return { recoveryCodes };
   }
 
@@ -69,8 +70,10 @@ export class TwoStepController {
     @Body({ schema: PasswordConfirmation }) { password }: PasswordConfirmation,
     @CurrentUser() user: User,
   ) {
-    await this.accounts.confirmPassword(user.id, password);
-    return { recoveryCodes: await this.twoStep.renewRecoveryCodes(user.id) };
+    const recoveryCodes = await this.accounts.withPassword(user.id, password, () =>
+      this.twoStep.renewRecoveryCodes(user.id),
+    );
+    return { recoveryCodes };
   }
 
   /** Turns it off, which System Administrators cannot do. */
@@ -83,7 +86,6 @@ export class TwoStepController {
     @Body({ schema: PasswordConfirmation }) { password }: PasswordConfirmation,
     @CurrentUser() user: User,
   ) {
-    await this.accounts.confirmPassword(user.id, password);
-    await this.twoStep.turnOff(user);
+    await this.accounts.withPassword(user.id, password, () => this.twoStep.turnOff(user));
   }
 }

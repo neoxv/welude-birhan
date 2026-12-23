@@ -122,9 +122,9 @@ test('a sign-in with the old password that meets a reset opens nothing', async (
   const { id, credentials } = await createUser(almaz, 'bekele');
   const browser = system.client();
 
-  await whileChangesWait(system, 2, () => [
+  await whileChangesWait(system, 2, (waiting) => [
     browser.post('/api/session', credentials),
-    almaz.put(`/api/users/${id}/password`, { password: NEW }),
+    waiting(1).then(() => almaz.put(`/api/users/${id}/password`, { password: NEW })),
   ]);
 
   expect((await browser.get('/api/session')).status).toBe(401);
@@ -136,14 +136,32 @@ test('a sign-in with the old password that meets a change opens nothing', async 
   const bekele = await system.signIn(credentials);
   const thief = system.client();
 
-  const [changed] = await whileChangesWait(system, 2, () => [
-    bekele.put('/api/password', { currentPassword: credentials.password, newPassword: NEW }),
+  const [, changed] = await whileChangesWait(system, 2, (waiting) => [
     thief.post('/api/session', credentials),
+    waiting(1).then(() =>
+      bekele.put('/api/password', { currentPassword: credentials.password, newPassword: NEW }),
+    ),
   ]);
 
   expect(changed!.status).toBe(204);
   expect((await bekele.get('/api/session')).status).toBe(200);
   expect((await thief.get('/api/session')).status).toBe(401);
+});
+
+test('a change with the old password that meets a reset does not undo it', async ({ system }) => {
+  const almaz = await system.signInAsAdministrator();
+  const { id, credentials } = await createUser(almaz, 'bekele');
+  const thief = await system.signIn(credentials);
+  const change = { currentPassword: credentials.password, newPassword: 'passphrase-of-a-thief' };
+
+  const [reset, changed] = await whileChangesWait(system, 2, (waiting) => [
+    almaz.put(`/api/users/${id}/password`, { password: NEW }),
+    waiting(1).then(() => thief.put('/api/password', change)),
+  ]);
+
+  expect(reset!.status).toBe(204);
+  expect(changed!.status).toBe(400);
+  await system.signIn({ ...credentials, password: NEW });
 });
 
 test('changes and resets of passwords are logged without the password', async ({ system }) => {

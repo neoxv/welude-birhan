@@ -142,34 +142,30 @@ export class Accounts {
   }
 
   /**
-   * Makes sure that whoever sits at the computer is the user, before something that would let them
-   * keep the account. A wrong password counts as a failed attempt.
+   * Does something that would let whoever sits at the computer keep the account, after making sure
+   * with the password that it is the user. The account is locked until it is done, so no reset can
+   * come in between. A wrong password counts as a failed attempt.
    */
-  async confirmPassword(id: string, password: string): Promise<void> {
+  async withPassword<T>(id: string, password: string, work: () => Promise<T>): Promise<T> {
     const [found] = await this.database.connection
       .select({ id: account.id, passwordHash: account.passwordHash })
       .from(account)
       .where(eq(account.id, id));
     if (!found) throw userNotFound();
     const matches = await verify(found.passwordHash, password);
-    const problem = await this.database.transaction(async () => {
+    const outcome = await this.database.transaction(async () => {
       const row = await lockAccount(this.database, id);
-      if (row.lockedAt) return 'locked';
-      if (await this.#isRight(row, { found, password, matches })) return undefined;
+      if (row.lockedAt) return { refused: 'locked' };
+      if (await this.#isRight(row, { found, password, matches })) return { result: await work() };
       await this.#countFailure(row);
-      return 'wrong';
+      return { refused: 'wrong' };
     });
+    if ('result' in outcome) return outcome.result;
     // Thrown only now, because an error inside the transaction would undo the count.
-    if (problem === 'locked') {
+    if (outcome.refused === 'locked') {
       throw new ApiError(HttpStatus.CONFLICT, 'identity.account_locked', 'The account is locked');
     }
-    if (problem) {
-      throw new ApiError(
-        HttpStatus.BAD_REQUEST,
-        'identity.wrong_password',
-        'The password is wrong',
-      );
-    }
+    throw new ApiError(HttpStatus.BAD_REQUEST, 'identity.wrong_password', 'The password is wrong');
   }
 
   /** Changes the user's own password. Only the session of `token` stays open. */
@@ -178,10 +174,8 @@ export class Accounts {
     { currentPassword, newPassword }: PasswordChange,
     token: string | undefined,
   ): Promise<void> {
-    await this.confirmPassword(id, currentPassword);
     const passwordHash = await hash(newPassword);
-    await this.database.transaction(async () => {
-      await lockAccount(this.database, id);
+    await this.withPassword(id, currentPassword, async () => {
       await this.#update(id, { passwordHash });
       await this.sessions.endAllOf(id, { except: token });
       await this.audit.recordChange({

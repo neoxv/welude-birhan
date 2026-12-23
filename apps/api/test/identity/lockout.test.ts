@@ -162,28 +162,24 @@ test('a sign-in that meets a deactivation leaves no session for later', async ({
   const { id, credentials } = await createUser(almaz, 'bekele');
   const browser = system.client();
 
-  await whileChangesWait(system, 2, () => [
-    almaz.patch(`/api/users/${id}`, { active: false }),
+  await whileChangesWait(system, 2, (waiting) => [
     browser.post('/api/session', credentials),
+    waiting(1).then(() => almaz.patch(`/api/users/${id}`, { active: false })),
   ]);
   await almaz.patch(`/api/users/${id}`, { active: true });
 
   expect((await browser.get('/api/session')).status).toBe(401);
 });
 
-test('a sign-in that meets a role change comes after it, or is ended by it', async ({ system }) => {
+test('a sign-in that meets a role change is ended by it', async ({ system }) => {
   const almaz = await system.signInAsAdministrator();
   const { id, credentials } = await createUser(almaz, 'bekele');
   const browser = system.client();
 
-  await whileChangesWait(system, 2, () => [
+  await whileChangesWait(system, 2, (waiting) => [
     browser.post('/api/session', credentials),
-    almaz.post(`/api/users/${id}/grants`, { role: 'auditor' }),
+    waiting(1).then(() => almaz.post(`/api/users/${id}/grants`, { role: 'auditor' })),
   ]);
 
-  const log = (await auditEntries(system))
-    .filter(({ record_id }) => record_id === id)
-    .map(({ action }) => action);
-  const signedInFirst = log.indexOf('identity.signed_in') < log.indexOf('identity.role_granted');
-  expect((await browser.get('/api/session')).status).toBe(signedInFirst ? 401 : 200);
+  expect((await browser.get('/api/session')).status).toBe(401);
 });

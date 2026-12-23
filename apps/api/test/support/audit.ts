@@ -28,29 +28,33 @@ export async function auditEntries(system: TestSystem, action?: string): Promise
 /**
  * Lets `count` changes begin and stops them all just before they are saved, then lets them go on.
  * Changes that must not overlap are so sure to meet, which starting them together does not ensure.
+ * Where the order matters, let one follow: `[first(), waiting(1).then(second)]`.
  */
 export async function whileChangesWait<T>(
   system: TestSystem,
   count: number,
-  start: () => Promise<T>[],
+  start: (waiting: (count: number) => Promise<void>) => Promise<T>[],
 ): Promise<T[]> {
   const owner = new pg.Client({ connectionString: system.database.ownerUrl });
   await owner.connect();
   try {
     // Every change writes an audit entry before it is saved, and this makes that wait.
     await owner.query('BEGIN; LOCK TABLE audit.entry IN SHARE MODE');
-    const changes = start();
-    for (let waiting = 0; waiting < count;) {
-      const { rows } = await owner.query<{ waiting: number }>(
-        // Waiting for a row that another change holds names no database, but the connection that
-        // waits has other locks which do.
-        `SELECT count(DISTINCT pid)::int AS waiting FROM pg_locks
-         WHERE NOT granted AND pid IN (
-           SELECT pid FROM pg_locks JOIN pg_database d ON d.oid = database
-           WHERE d.datname = current_database())`,
-      );
-      waiting = rows[0]!.waiting;
-    }
+    const untilWaiting = async (expected: number) => {
+      for (let waiting = 0; waiting < expected;) {
+        const { rows } = await owner.query<{ waiting: number }>(
+          // Waiting for a row that another change holds names no database, but the connection that
+          // waits has other locks which do.
+          `SELECT count(DISTINCT pid)::int AS waiting FROM pg_locks
+           WHERE NOT granted AND pid IN (
+             SELECT pid FROM pg_locks JOIN pg_database d ON d.oid = database
+             WHERE d.datname = current_database())`,
+        );
+        waiting = rows[0]!.waiting;
+      }
+    };
+    const changes = start(untilWaiting);
+    await untilWaiting(count);
     await owner.query('COMMIT');
     return await Promise.all(changes);
   } finally {

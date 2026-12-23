@@ -55,8 +55,8 @@ export class TwoStep {
   }
 
   /**
-   * Turns on what `begin` prepared, also in place of an app that the user had before. Ask for the
-   * password first. Only the session of `token` stays open. Answers with new recovery codes.
+   * Turns on what `begin` prepared, also in place of an app that the user had before. Call it with
+   * `Accounts.withPassword`. Only the session of `token` stays open. Answers with new recovery codes.
    */
   async turnOn(id: string, code: string, token: string | undefined): Promise<string[]> {
     return this.database.transaction(async () => {
@@ -97,7 +97,7 @@ export class TwoStep {
     });
   }
 
-  /** For the user's own account. Ask for the password first. */
+  /** For the user's own account. Call it with `Accounts.withPassword`. */
   async turnOff(user: { id: string; roles: Role[] }): Promise<void> {
     if (this.protection.needsTwoStep(user.roles)) {
       throw new ApiError(
@@ -119,7 +119,7 @@ export class TwoStep {
     });
   }
 
-  /** Replaces all recovery codes, also those not used yet. Ask for the password first. */
+  /** Replaces all recovery codes, also those not used yet. Call it with `Accounts.withPassword`. */
   async renewRecoveryCodes(id: string): Promise<string[]> {
     return this.database.transaction(async () => {
       const { twoStepSecret } = await lockAccount(this.database, id);
