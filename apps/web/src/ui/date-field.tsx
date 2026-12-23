@@ -31,6 +31,9 @@ export interface DateFieldHandle {
   focus: () => void;
 }
 
+/** Milliseconds from pressing a button to letting it go, for nearly everyone. */
+const PRESS_TAKES = 300;
+
 interface Props {
   label: string;
   /** The stored date. To put in another one later, give the field a new `key`. */
@@ -93,7 +96,9 @@ export function DateField({
   const leave = (event: FocusEvent) => {
     if (event.currentTarget.contains(event.relatedTarget)) return;
     setIsInside(false);
-    setExplains(true);
+    // Pressing a button below leaves the field first. An explanation that appeared at once would
+    // move the button away before the press is complete, and nothing would happen.
+    setTimeout(() => setExplains(true), PRESS_TAKES);
   };
 
   const explain = (): string | undefined => {

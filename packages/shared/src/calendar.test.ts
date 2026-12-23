@@ -10,6 +10,8 @@ import {
   formatDate,
   problemWith,
   recordDate,
+  startOfDay,
+  timeInAddisAbaba,
   toEthiopian,
   toGregorian,
   yearsBefore,
@@ -98,6 +100,12 @@ test.each([
   ['2026-12-31T21:30:00Z', '2027-01-01'],
 ])('at %s the date in Addis Ababa is %s', (instant, date) => {
   expect(dateInAddisAbaba(new Date(instant))).toBe(date);
+});
+
+test('a day in Addis Ababa begins at 21:00 UTC on the day before, and its clock is 3 hours ahead', () => {
+  expect(startOfDay('2027-01-01').toISOString()).toBe('2026-12-31T21:00:00.000Z');
+  expect(timeInAddisAbaba(new Date('2026-12-31T21:00:00Z'))).toBe('00:00');
+  expect(timeInAddisAbaba(new Date('2026-12-20T05:21:59Z'))).toBe('08:21');
 });
 
 describe('age', () => {

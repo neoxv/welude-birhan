@@ -3,11 +3,11 @@ import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { hash } from '@node-rs/argon2';
 import { sectionScopeOf } from '@wbssms/shared/access';
 import type { NewGrant, NewUser, RoleGrant, UserAccount } from '@wbssms/shared/identity';
-import { and, eq, gte, isNull, lte, or, type SQL, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull, lte, or, type SQL, sql } from 'drizzle-orm';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
-import { AuditTrail, changesBetween, SENSITIVE } from '../audit/index.ts';
+import { AuditTrail, changesBetween, RecordNames, SENSITIVE } from '../audit/index.ts';
 import { lockAccount, userNotFound } from './account-row.ts';
 import { Sessions } from './sessions.ts';
 import { account, roleGrant } from './tables.ts';
@@ -20,7 +20,10 @@ export class Users {
     @Inject(Clock) private readonly clock: Clock,
     @Inject(Sessions) private readonly sessions: Sessions,
     @Inject(AuditTrail) private readonly audit: AuditTrail,
-  ) {}
+    @Inject(RecordNames) names: RecordNames,
+  ) {
+    names.register('identity.account', { namesOf: (ids) => this.#usernamesOf(ids) });
+  }
 
   list(): Promise<UserAccount[]> {
     return this.#select();
@@ -180,6 +183,14 @@ export class Users {
         details: { grantId: id },
       });
     });
+  }
+
+  async #usernamesOf(ids: string[]): Promise<Map<string, string>> {
+    const found = await this.database.connection
+      .select({ id: account.id, username: account.username })
+      .from(account)
+      .where(inArray(account.id, ids));
+    return new Map(found.map(({ id, username }) => [id, username]));
   }
 
   async #select(where?: SQL): Promise<UserAccount[]> {
