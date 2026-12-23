@@ -1,4 +1,9 @@
-import { afterAll, beforeAll, expect, test, vi } from 'vitest';
+import { Controller, Get, Module } from '@nestjs/common';
+import { inFieldGroup } from '@wbssms/shared/access';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
+import { z } from 'zod';
+import { AnyUser } from '../../src/platform/access.ts';
+import { Returns } from '../../src/platform/contract.ts';
 import { auditEntries } from '../support/audit.ts';
 import { ExampleModule, HANA, MARTA, YONAS } from '../support/example-module.ts';
 import { startTestSystem, type TestSystem } from '../support/system.ts';
@@ -111,4 +116,93 @@ test('mistakes of a module fail instead of opening or losing something', async (
   expect(withoutTransaction.status).toBe(500);
   expect(withoutAccess.status).toBe(500);
   expect(await auditEntries(system, 'example.person_changed')).toEqual([]);
+});
+
+describe('whatever the contract is made of', () => {
+  const Phone = z.string();
+  const Contact = z.object({ name: z.string(), phone: inFieldGroup('personal_details', Phone) });
+  const hana = { name: 'Hana', phone: '+251900000000', sectionId: null };
+  const seen = { name: 'Hana' };
+
+  /** A system with one route, which any user may call and which answers `{ answer }`. */
+  async function answering(schema: z.ZodType, answer: unknown) {
+    @Controller('answer')
+    class AnswerController {
+      @AnyUser()
+      @Get()
+      @Returns(z.object({ answer: schema }))
+      show() {
+        return { answer };
+      }
+    }
+    @Module({ controllers: [AnswerController] })
+    class AnswerModule {}
+    return startTestSystem({ modules: [AnswerModule] });
+  }
+
+  interface Tree {
+    name: string;
+    phone?: string | undefined;
+    children: Tree[];
+  }
+  const Tree: z.ZodType<Tree> = z.lazy(() => Contact.extend({ children: z.array(Tree) }));
+
+  test.each<[string, z.ZodType, unknown, unknown]>([
+    ['optional and nullable', Contact.nullable().optional(), hana, seen],
+    ['read-only', Contact.readonly(), hana, seen],
+    ['a default', Contact.default({ name: '' }), hana, seen],
+    ['a default for input', Contact.prefault({ name: '' }), hana, seen],
+    ['a value for errors', Contact.catch({ name: '' }), hana, seen],
+    ['a tuple', z.tuple([Contact], Contact), [hana, hana], [seen, seen]],
+    ['a record', z.record(z.string(), Contact), { a: hana }, { a: seen }],
+    ['an intersection', Contact.and(z.object({ name: z.string() })), hana, seen],
+    [
+      'a union',
+      z.discriminatedUnion('name', [Contact.extend({ name: z.literal('Hana') })]),
+      hana,
+      seen,
+    ],
+    ['partial', Contact.partial(), hana, seen],
+    ['a described field', z.object({ phone: Contact.shape.phone.describe('Mobile') }), hana, {}],
+    ['a read-only field', z.object({ phone: Contact.shape.phone.readonly() }), hana, {}],
+    [
+      'one that contains itself',
+      Tree,
+      { ...hana, children: [{ ...hana, children: [] }] },
+      { ...seen, children: [{ ...seen, children: [] }] },
+    ],
+    ['any JSON', z.json(), { a: [1, null, 'b'] }, { a: [1, null, 'b'] }],
+    // Marking a field of one contract says nothing about others that use the same schema.
+    [
+      'a schema that is marked elsewhere',
+      z.object({ phone: Phone }),
+      { phone: '1' },
+      { phone: '1' },
+    ],
+  ])('restricted fields are left out: %s', async (_, schema, answer, expected) => {
+    const answers = await answering(schema, answer);
+    const user = await signInWith(answers);
+
+    const { status, body } = await user.get('/api/answer');
+    await answers.stop();
+
+    expect(status).toBe(200);
+    expect(body).toEqual({ answer: expected });
+  });
+
+  test.each<[string, z.ZodType]>([
+    ['transform', Contact.transform((contact) => contact)],
+    ['pipe', Contact.pipe(Contact)],
+    ['nonoptional', Contact.required()],
+    ['set', z.set(Contact)],
+    ['map', z.map(z.string(), Contact)],
+    ['unknown', z.unknown()],
+    ['any', z.array(z.any())],
+    ['custom', z.custom()],
+    ['loose', z.looseObject({ name: z.string() })],
+    ['catchall', z.object({}).catchall(Contact)],
+    ['mark', z.array(inFieldGroup('personal_details', z.string()))],
+  ])('the API does not start when it cannot see restricted fields: %s', async (_, schema) => {
+    await expect(answering(schema, null)).rejects.toThrow('AnswerController.show');
+  });
 });

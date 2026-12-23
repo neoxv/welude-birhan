@@ -58,6 +58,8 @@ Copy `identity/session.controller.ts`. In short:
 ### Database
 
 - Query through `database.connection`. Wrap a change and everything that belongs to it in `database.transaction(async () => ...)`; other modules called inside join the same transaction.
+- A `transaction` inside another is a part of it. If the part fails, only its own changes are undone, so the caller may catch the error and go on, for example with the next row of an import. Without a `transaction` of its own around it, a failed step that is caught leaves its earlier changes in place.
+- Wait for everything inside a transaction before it ends, and run its parts one after the other. Work that outlives its transaction, or that goes on beside an unfinished part, throws. So do not use `Promise.all` where one of the calls may open a transaction.
 - Drizzle wraps database errors: the PostgreSQL code is in `error.cause.code` (`23505` duplicate, `23P01` overlap).
 - Never use the database's `now()`; pass `clock.now()`. The day at the school is `clock.today()`: until 03:00 in Addis Ababa, the UTC date is still yesterday.
 
@@ -97,9 +99,9 @@ export const PersonProfile = z.object({
 });
 ```
 
-The field becomes optional, and the API leaves it out for anyone without `<group>.view` in that person's Section. For this the handler must return `sectionId` in the same object as the field, also where the contract does not have it; otherwise the request fails. This works inside objects, arrays, records and unions. It protects answers made with `@Returns` only: a file, such as an export, must ask `access.may` itself.
+The field becomes optional, and the API leaves it out for anyone without `<group>.view` in that person's Section. For this the handler must return `sectionId` in the same object as the field, also where the contract does not have it; otherwise the request fails. This works inside objects, arrays, tuples, records, unions, intersections and `z.lazy`, also when they are optional, nullable, read-only or have a default. With anything else in `@Returns` in which a restricted field could be missed, such as `.transform()`, `.pipe()`, `.required()`, `z.unknown()` or `z.looseObject()`, the API does not start, and the error names the route. Use `z.json()` for free-form data, which must hold nothing restricted. The filter protects answers made with `@Returns` only: a file, such as an export, must ask `access.may` itself.
 
-**In the web application**, give the page in `feature.tsx` its `needs: ['users.manage']`. Other users get the no-access page, and no menu item. Within a page, `useAccess()` answers the same questions as above. It only decides what to show.
+**In the web application**, give the page in `feature.tsx` its `needs: ['users.manage']` if its API routes use `@Allow`, or `needsInSection: [...]` if they use `@AllowInSection`. Other users get the no-access page, and no menu item. Within a page, `useAccess()` answers the same questions as above. It only decides what to show.
 
 ## Audit trail
 
@@ -270,7 +272,7 @@ In a browser test, find the field with `page.getByRole('group', { name: 'Birth d
 
 ## Screens
 
-- `features/<feature>/feature.tsx` exports the routes and menu items of a feature; see `features/identity`. State who may open a page with `needs`. Menu groups and their order are in `app/feature.ts`.
+- `features/<feature>/feature.tsx` exports the routes and menu items of a feature; see `features/identity`. State who may open a page with `needs` or `needsInSection`. Menu groups and their order are in `app/feature.ts`.
 - Wrap each page in `<Page title actions>`. Talk to the API with `request(schema, 'GET', '/path')` or `command(...)` from `api.ts` inside TanStack Query, and show errors with `<Failure error>`. When a session ends, the application goes to the sign-in page by itself.
 - A component with rules of its own can be shown and tested before any page uses it, in `apps/web/gallery/`: at `/gallery/` under `npm run dev`, and in browser tests as in `e2e/date-field.spec.ts`. The gallery is not part of the application that is shipped.
 - Say what has just been done with `<Notice>`. List things with `<Table>`. Build new kinds of input on `<Field>`, which gives them their label, hint and error.

@@ -5,8 +5,12 @@ import { NotFoundPage } from './not-found-page.tsx';
 import { Permitted } from './permitted.tsx';
 import { SignedIn } from './signed-in.tsx';
 
-function guarded({ needs, ...route }: PageRoute): RouteObject {
-  return needs ? { element: <Permitted needs={needs} />, children: [route as RouteObject] } : route;
+function guarded({ needs, needsInSection, ...route }: PageRoute): RouteObject {
+  if (!needs && !needsInSection) return route;
+  return {
+    element: <Permitted {...{ needs, needsInSection }} />,
+    children: [route as RouteObject],
+  };
 }
 
 export const router = createBrowserRouter([

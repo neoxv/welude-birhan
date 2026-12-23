@@ -1,13 +1,12 @@
-import type { Permission } from '@wbssms/shared/access';
 import { useTranslation } from 'react-i18next';
 import { Link, Outlet } from 'react-router';
 import { useAccess } from '../features/identity/session.ts';
 import { Page } from '../ui/page.tsx';
-import { mayOpen } from './features.ts';
+import { mayOpen, type Needs } from './features.ts';
 
 /** Shows the page inside it to users who may open it. The API decides about the data by itself. */
-export function Permitted({ needs }: { needs: readonly Permission[] }) {
-  return mayOpen({ needs }, useAccess()) ? <Outlet /> : <NoAccessPage />;
+export function Permitted(page: Needs) {
+  return mayOpen(page, useAccess()) ? <Outlet /> : <NoAccessPage />;
 }
 
 function NoAccessPage() {

@@ -151,9 +151,11 @@ const fieldGroups = new WeakMap<ZodType, FieldGroup>();
  * leaves it out for users without `<group>.view` in the Section of the object that has the field.
  */
 export function inFieldGroup<T extends ZodType>(group: FieldGroup, schema: T) {
-  // Marked inside and out: a copy of the optional schema still leads to the mark within it.
-  const field = schema.optional();
-  fieldGroups.set(schema, group);
+  // Marks a copy, because other contracts may use the same schema for something else. Marked inside
+  // and out: a copy of the optional schema still leads to the mark within it.
+  const marked = schema.clone();
+  const field = marked.optional();
+  fieldGroups.set(marked, group);
   fieldGroups.set(field, group);
   return field;
 }
