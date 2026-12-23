@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { IsoDate } from '@wbssms/shared/calendar';
-import { and, gte, isNull, lte, or } from 'drizzle-orm';
-import type { AnyPgColumn } from 'drizzle-orm/pg-core';
+import { coversDay } from '../../platform/database/covers-day.ts';
 import { Database } from '../../platform/database/database.ts';
 import { sectionPeriod } from './tables.ts';
 
@@ -23,7 +22,5 @@ export class SectionPeriods {
 }
 
 /** For a join: the period that covers this day. A person has at most one. */
-export const covers = (
-  day: IsoDate,
-  period: Record<'startsOn' | 'endsOn', AnyPgColumn> = sectionPeriod,
-) => and(lte(period.startsOn, day), or(isNull(period.endsOn), gte(period.endsOn, day)));
+export const covers = (day: IsoDate, period: Parameters<typeof coversDay>[0] = sectionPeriod) =>
+  coversDay(period, day);

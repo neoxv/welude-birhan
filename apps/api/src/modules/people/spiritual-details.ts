@@ -12,6 +12,7 @@ import { Database } from '../../platform/database/database.ts';
 import { CannotDecrypt, Encryption } from '../../platform/encryption.ts';
 import { AuditTrail, changesBetween } from '../audit/index.ts';
 import { Lists } from '../settings/index.ts';
+import { People } from './people.ts';
 import {
   type FieldChange,
   fieldChanges,
@@ -19,7 +20,7 @@ import {
   requireReason,
   requireSameVersion,
 } from './record-change.ts';
-import { person, spiritualChange, spiritualDetails } from './tables.ts';
+import { spiritualChange, spiritualDetails } from './tables.ts';
 
 interface PastChange {
   reason: string | null;
@@ -45,6 +46,7 @@ export class SpiritualDetails {
     @Inject(Encryption) private readonly encryption: Encryption,
     @Inject(AuditTrail) private readonly audit: AuditTrail,
     @Inject(Lists) private readonly lists: Lists,
+    @Inject(People) private readonly people: People,
   ) {}
 
   /** Logs that the user sees them. Call it before answering with any of them, past ones too. */
@@ -76,11 +78,7 @@ export class SpiritualDetails {
   ): Promise<void> {
     await this.database.transaction(async () => {
       // The person is there to lock also while nothing is recorded yet.
-      await this.database.connection
-        .select({ id: person.id })
-        .from(person)
-        .where(eq(person.id, personId))
-        .for('no key update');
+      await this.people.lock(personId);
       const { version: present, details: before } = await this.of(personId);
       requireSameVersion(version, present);
       const after = { ...before, ...changes };

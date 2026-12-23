@@ -21,7 +21,13 @@ export class History {
 
   async page(before?: number): Promise<SettingHistory> {
     const { entries, next } = await this.changes.of(
-      ['settings.section', 'settings.unit', 'settings.list_item', 'settings.thresholds'],
+      [
+        'settings.section',
+        'settings.unit',
+        'settings.list_item',
+        'settings.thresholds',
+        'settings.member_number_format',
+      ],
       { before, limit: PAGE },
     );
     const items = entries.map((entry) =>

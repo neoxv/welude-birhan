@@ -172,12 +172,13 @@ const roster = await this.people.inSections(sectionIds, day); // ordered by name
 await this.registration.registerLearner(newPerson, access); // { id }, joins your transaction
 ```
 
-- Each answer is a `PersonOnDay`: the id, the three names, `birthDate`, `sectionId` and `isLearner`. Without a `day`, it is about today. Use the Section of the day in question, such as that of a Session, never today's for the past. Ask once for many people.
+- Each answer is a `PersonOnDay`: the id, the three names, `birthDate`, `sectionId`, `isLearner`, and the `memberNumber`, `category` and `status` of a Member, which are null for others. Without a `day`, it is about today. Use the Section of the day in question, such as that of a Session, never today's for the past. Ask once for many people.
 - None of these check who is asking. For one person whom a request names, call `people.requireFor(access, 'basic_details.view', id)` instead of `require`. Limit a list to `access.sections(...)`.
-- `sectionId` is null for someone too young for any Section, who gets none until a Section is recorded. `birthDate` is null only for someone who is on record for another person, such as a guardian: the database asks for a gender and a birth date only of Learners (`learner_from`).
-- **Basic details** are the names, the Section and whether someone is a Learner. Everything else is in the group `personal_details`, including gender, birth date and age. The list of people has basic details only, and for who may see personal details whether the profile is incomplete. A route that shows personal details of a child (`isMinor`) logs `people.child_details_viewed`, as `people.controller.ts` does.
+- `sectionId` is null for someone too young for any Section, who gets none until a Section is recorded. `birthDate` is null only for someone who is on record for another person, such as a guardian: the database asks for a gender and a birth date only of those who were registered (`learner_from`).
+- **Basic details** are the names, the Section, whether someone is a Learner, and the Member Number, Category and Status. Everything else is in the group `personal_details`, including gender, birth date and age. The list of people has basic details only, and for who may see personal details whether the profile is incomplete. A route that shows personal details of a child (`isMinor`) logs `people.child_details_viewed`, as `people.controller.ts` does.
 - The database refuses two Section periods of one person on the same day (`section_period_overlap`), and any deletion. To change a Section, end the period on the day before and add another. If it began on that same day, it then covers no day, but stays on record.
-- Someone is on record only for another person, such as a guardian, as long as `learner_from` is null. They have no Section, and nothing more is asked of them.
+- Someone is on record only for another person, such as a guardian, as long as `learner_from` is null. They have no Section, and nothing more is asked of them. The day stays when a Learner becomes a Member: someone is a Learner (`isLearner`) from it on for as long as they have no Member Number.
+- `people.lock(id)` makes other changes to the same person wait until your transaction ends. Call it before reading what the change depends on.
 - Put `PersonName` and `PhoneNumber` from `@wbssms/shared/people` in the contract of anything that takes a name or a phone. They put it into the one form in which it is stored, so stored phones can be compared directly. `fullName(person)` writes the name.
 
 ### Guardians and family
@@ -192,6 +193,12 @@ await this.registration.registerLearner(newPerson, access); // { id }, joins you
 - To match a phone against a person's own and their guardian's, look in `person.phones` of the person and of the relative in their primary tie: `phones && ARRAY[...]` uses the index `person_phones`, and `family_tie_relative` leads from the guardian back to the children.
 
 **An incomplete profile** is defined in `completeness.ts` and nowhere else. To ask for one more detail, add it to `MissingDetail` and to the table `wanted`, with a text at `family:missing`. `missingDetails(known, day)` lists what is missing from a record, which need not be stored yet, and `isIncomplete(day)` is the same rule as a condition for a query on `person`. A test compares the two. What is missing is a personal detail, so offer a filter by it only within `access.sections('personal_details.view')`.
+
+### Filtering by Category and Status
+
+The people module cannot ask the membership module, which depends on it. Instead, `Standings` in the people module is a place where the membership module registers a query: the number, Category and Status of every Member on a day. `people.ts` joins it as `standing` wherever it reads people, so there is no copy to keep up to date. To sort or filter in such a query, use the columns of `standing`, such as `eq(standing.status, 'active')` or `isNull(standing.memberNumber)`. They work for any day.
+
+`npm run test:api -- large-register` checks the speed with 5,000 people.
 
 ### Adding to a person
 
@@ -220,6 +227,33 @@ In API tests, `support/people.ts` has `YONAS`, 19 years old, `HANA`, who is 10 a
 - **A new detail** goes into `EditableDetails`; `editing.test.ts` fails until it can be changed. Its input goes into `features/editing/inputs.tsx`, and its field into a part in `person-part.tsx`.
 
 In API tests, `edit(officer, id, { kebele: '7' })` from `support/editing.ts` changes a person, and `openDetails` gives a save that starts from the record as it is now.
+
+## Membership
+
+The membership module owns who is a Member, under which number, and in what Category and Status. To show or filter these, use the people module, as above. To file a Form, add `MembershipModule`, the default export of `modules/membership/index.ts`, to your `imports` and inject `Memberships`:
+
+```ts
+await this.memberships.file(personId, form, access); // { memberNumber }, joins your transaction
+await this.memberships.file(personId, form, access, { joinedOn }); // for an import
+```
+
+`file` checks the permission and every rule. The other methods serve the routes of the module itself. `form-rules.ts` says who may file which Form and what follows from it; nothing else does.
+
+**Category and Status** are periods, `category_period` and `status_period`, both days included.
+
+- Change them only through `Periods`. It ends the period before, or cuts it short, and never deletes it. A period that something replaced on its first day covers no day, but stays on record.
+- The database refuses two on the same day (`category_period_overlap`, `status_period_overlap`).
+- **A Status with an end is stored together with the one that follows**, such as six months of Probation and then Active. So the Status is right on every day without a job. Give `setStatuses` the whole sequence; only the last may be without an end.
+- `probation_ends_on` is when a Probation of fixed length is over. After a transfer-in the Status itself has no end, because Probation lasts until the Permanent Form. Someone is overdue when they are still on Probation after that day.
+
+**Member Numbers** are the letter of the Section at the time, the last two digits of the Ethiopian year of joining, and a count, such as `C190001`.
+
+- A number never changes. Not the change of Section, of its letter or of the format alters one.
+- An administrator chooses a hyphen before the count or none, and 4 to 6 digits. The letter and the year always stay, and the count goes on whatever the format, so two numbers never differ in their form alone. The database compares them without the hyphen (`member_number_unique`). To look one up, do the same: capital letters, no hyphen.
+- `MemberNumbers.issue` locks the count of a letter and year until the transaction ends, so registrations with the same letter wait for each other. Call it late and do nothing slow after it. Whoever issues many in one transaction locks the people first and goes by letter and year, or two such transactions can block each other.
+- When a count is used up, `issue` refuses with `membership.numbers_used_up` until more digits are allowed.
+
+In API tests, `support/membership.ts` has a complete Form of each type, `registerMember(officer, HANA, CHILD_FORM)` and `fileForm`.
 
 ## Audit trail
 
@@ -274,7 +308,7 @@ constructor(@Inject(RecordNames) names: RecordNames) {
 
 The name also stands for an id among the changed values, such as the Section of a role.
 
-**Member Numbers** come in the same way, from the membership module (#11). It registers `people.person` with `namesOf`, which gives the Member Number of each Person, and `idOf`, which gives the Person with a Member Number. Nothing else needs to change: the log then shows the number wherever an entry is about a Person, and the Person filter accepts it beside the id. `test/support/example-members.ts` shows how, and `audit-log.test.ts` tests it. **Never register a person's name**: Auditors may not see names.
+**Member Numbers** come in the same way, from the membership module . It registers `people.person` with `namesOf`, which gives the Member Number of each Person, and `idOf`, which gives the Person with a Member Number. Nothing else needs to change: the log then shows the number wherever an entry is about a Person, and the Person filter accepts it beside the id. **Never register a person's name**: Auditors may not see names.
 
 `npm run test:api -- large-audit-log` checks the speed with 100,000 entries. Put `AUDIT_LOG_SIZE=1000000` before it to measure the target itself, one second with a million, and see each time with `--reporter=verbose`.
 
@@ -330,6 +364,7 @@ Import `test`, `expect` and helpers from `e2e/support/test.ts`. Every test runs 
 - **Today** is `clock.today()` in the API and `useDates().today` in the web application: the date in Addis Ababa by the server's clock. Between midnight and 03:00 there, UTC is still on yesterday. For the date of any other moment, use `dateInAddisAbaba(instant)`.
 - **A day in a query on moments** begins at `startOfDay(date)`, which is 21:00 UTC on the day before. The time of day is `timeInAddisAbaba(instant)`.
 - **Age** is `ageOn(birthDate, day)`, in completed years by Ethiopian birthday. PostgreSQL's `age()` counts Gregorian birthdays and is wrong around them. To filter by age in a query, compare birth dates: someone is at least 18 when `birth_date <= yearsBefore(today, 18)`, and at most 30 when `birth_date > yearsBefore(today, 31)`.
+- **Some days or months later** is `daysAfter(day, n)` and `monthsAfter(day, n)`: the same day of an Ethiopian month, twelve of which make a year. Pagume does not count as a month. A period of three months ends on the day before, `daysAfter(monthsAfter(start, 3), -1)`.
 - For anything else, such as the year in a Member Number, use `toEthiopian` and `toGregorian`.
 
 ### Dates that are not known exactly

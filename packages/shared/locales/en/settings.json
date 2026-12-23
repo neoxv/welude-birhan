@@ -209,6 +209,19 @@
     "lockingDays": "Days after which a Session locks",
     "range": "A whole number from {{first}} to {{last}}"
   },
+  "numberFormat": {
+    "title": "Member Number format",
+    "explanation": "How Member Numbers are written from now on. Numbers that were issued before keep their form.",
+    "fixed": "A number always begins with the letter of the Section and the last two digits of the Ethiopian year of joining, so that no two numbers are alike.",
+    "example": "The first number of {{section}} this year looks like this:",
+    "separator": "Between the year and the count",
+    "separators": {
+      "none": "Nothing",
+      "hyphen": "A hyphen"
+    },
+    "sequenceDigits": "Digits of the count",
+    "digits": "{{count}} digits: up to {{most}} numbers for each Section and year"
+  },
   "history": {
     "title": "Setting history",
     "explanation": "Who changed which setting and when, the latest first.",
@@ -234,7 +247,9 @@
     "failedAttempts": "Failed attempts",
     "idleMinutes": "Idle minutes",
     "lateGraceMinutes": "Late grace minutes",
-    "lockingDays": "Days until locking"
+    "lockingDays": "Days until locking",
+    "separator": "Between the year and the count",
+    "sequenceDigits": "Digits of the count"
   },
   "form": {
     "save": "Save",
@@ -249,17 +264,20 @@
     "item_changed": "List item changed",
     "unit_added": "Unit added",
     "unit_changed": "Unit changed",
-    "thresholds_changed": "Settings changed"
+    "thresholds_changed": "Settings changed",
+    "member_number_format_changed": "Member Number format changed"
   },
   "records": {
     "section": "Section",
     "list_item": "List item",
     "unit": "Unit",
-    "thresholds": "Settings"
+    "thresholds": "Settings",
+    "member_number_format": "Member Number format"
   },
   "values": {
     "type": "$t(settings:unitTypes.{{value}})",
-    "list": "$t(settings:lists.{{value}})"
+    "list": "$t(settings:lists.{{value}})",
+    "separator": "$t(settings:numberFormat.separators.{{value}})"
   },
   "errors": {
     "section_not_found": "This Section does not exist.",

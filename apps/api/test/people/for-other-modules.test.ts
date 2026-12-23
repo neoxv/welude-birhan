@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { TestClient } from '../support/client.ts';
 import { ExampleRosterModule } from '../support/example-roster.ts';
+import { fileForm, PERMANENT_FORM, registerMember, TRANSFER } from '../support/membership.ts';
 import { bornOn, HANA, moveToSection, register, YONAS } from '../support/people.ts';
 import { JUNIORS } from '../support/settings.ts';
 import { startTestSystem, type TestSystem } from '../support/system.ts';
@@ -48,15 +49,43 @@ test('people by id, as they were on a day', async () => {
 
   const names = { givenName: 'Hana', fatherName: 'Dawit', grandfatherName: 'Alemu' };
   const birthDate = HANA.personal.birthDate;
+  const none = { memberNumber: null, category: null, status: null };
   expect(await ask('2026-12-20')).toEqual([
-    { id: hana, ...names, birthDate, sectionId: CHILDREN, isLearner: true },
+    { id: hana, ...names, birthDate, sectionId: CHILDREN, isLearner: true, ...none },
   ]);
   expect(await ask('2026-12-27')).toEqual([
-    { id: hana, ...names, birthDate, sectionId: JUNIORS, isLearner: true },
+    { id: hana, ...names, birthDate, sectionId: JUNIORS, isLearner: true, ...none },
   ]);
   expect(await ask('2026-12-19')).toEqual([
-    { id: hana, ...names, birthDate, sectionId: null, isLearner: false },
+    { id: hana, ...names, birthDate, sectionId: null, isLearner: false, ...none },
   ]);
+});
+
+test('the standing of people is that of the day, by id and by Section', async () => {
+  const { id, memberNumber } = await registerMember(officer, YONAS, TRANSFER);
+  const learner = await register(officer, YONAS);
+  system.clock.set('2027-01-19T09:00:00Z');
+  await fileForm(officer, id, PERMANENT_FORM);
+  const ask = async (question: string, day: string) => {
+    const { items } = (await officer.get(`/api/example-roster/${question}&day=${day}`)).body;
+    return items
+      .filter((item: { id: string }) => item.id === id)
+      .map((item: { [field: string]: unknown }) => [
+        ...[item.memberNumber, item.category, item.status, item.isLearner],
+      ]);
+  };
+
+  for (const question of [`people?ids=${id},${learner}`, `sections?ids=${YOUTH}`]) {
+    expect(await ask(question, '2027-01-18')).toEqual([
+      [memberNumber, 'candidate', 'probation', false],
+    ]);
+    expect(await ask(question, '2027-03-19')).toEqual([
+      [memberNumber, 'regular', 'probation', false],
+    ]);
+    expect(await ask(question, '2027-03-20')).toEqual([[memberNumber, 'regular', 'active', false]]);
+  }
+  // On a day before they joined they were not a Member, and not registered either.
+  expect(await ask(`people?ids=${id}`, '2026-12-19')).toEqual([[null, null, null, false]]);
 });
 
 test('one person who must exist', async () => {

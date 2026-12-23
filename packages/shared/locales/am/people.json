@@ -28,7 +28,7 @@
     "male": "ወንድ"
   },
   "register": {
-    "title": "ተማሪ መዝግብ",
+    "title": "ሰው መዝግብ",
     "explanation": "የመጀመሪያዎቹ ጥቂት መረጃዎች በቂ ናቸው። ሌላው በኋላ ሊጨመር ይችላል።",
     "submit": "መዝግብ",
     "done": "ተማሪው ተመዝግቧል።"
@@ -87,7 +87,8 @@
   "audit": {
     "details_changed": "መረጃ ተቀይሯል",
     "learner_registered": "ተማሪ ተመዝግቧል",
-    "child_details_viewed": "የልጅ የግል መረጃ ታይቷል"
+    "child_details_viewed": "የልጅ የግል መረጃ ታይቷል",
+    "section_given": "የዕድሜ ክፍል ተሰጥቷል"
   },
   "records": {
     "person": "ሰው"

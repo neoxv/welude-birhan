@@ -12,6 +12,7 @@ import { Registration } from './registration.ts';
 import { SectionPeriods } from './section-periods.ts';
 import { SpiritualDetailsController } from './spiritual-details.controller.ts';
 import { SpiritualDetails } from './spiritual-details.ts';
+import { Standings } from './standings.ts';
 
 @Module({
   imports: [SettingsModule],
@@ -24,6 +25,7 @@ import { SpiritualDetails } from './spiritual-details.ts';
   ],
   providers: [
     People,
+    Standings,
     Registration,
     SectionPeriods,
     Family,
@@ -31,6 +33,6 @@ import { SpiritualDetails } from './spiritual-details.ts';
     Editing,
     SpiritualDetails,
   ],
-  exports: [People, Registration],
+  exports: [People, Standings, Registration],
 })
 export class PeopleModule {}

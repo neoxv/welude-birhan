@@ -1,0 +1,110 @@
+{
+  "title": "Membership",
+  "notYet": "Not a Member yet. A Form gives a Member Number, a Category and a Status.",
+  "categories": {
+    "child": "Child",
+    "candidate": "Candidate",
+    "regular": "Regular",
+    "special_regular": "Special Regular",
+    "honorary": "Honorary"
+  },
+  "statuses": {
+    "probation": "Probation",
+    "active": "Active",
+    "on_leave": "On Leave",
+    "suspended": "Suspended",
+    "terminated": "Terminated"
+  },
+  "since": "{{standing}}, since {{date}}",
+  "sinceUntil": "{{standing}}, from {{from}} to {{to}}",
+  "stillPermanentForm": "{{date}} (Probation lasts until a Permanent Form is filed)",
+  "forms": {
+    "child": "Child Form",
+    "temporary": "Temporary Form",
+    "permanent": "Permanent Form",
+    "honorary": "Honorary Form"
+  },
+  "rules": {
+    "child": "For someone from 4 to 17 years old, with a guardian. They become a Child and Active.",
+    "temporary": "For someone who finished the first semester of Year 1, or who comes from another Sunday school. They become a Candidate on Probation: for three months after a transfer, otherwise until the Permanent Form.",
+    "permanent": "For someone who is 18 or older and has completed Year 2. They become Regular and Active. Clergy and deacons who are new are on Probation for six months first.",
+    "honorary": "For someone who has contributed to the school, by a decision. They become Honorary and Active."
+  },
+  "bases": {
+    "first_semester": "Finished the first semester of Year 1",
+    "transfer": "Comes from another Sunday school"
+  },
+  "form": {
+    "join": "Form",
+    "asLearner": "None: register as a Learner",
+    "joinHint": "Someone who attends without a Form is a Learner. They can file one later and keep the same record.",
+    "which": "Which Form",
+    "basis": "Reason for the Temporary Form",
+    "basisMissing": "Choose the reason",
+    "semesterVerified": "I have seen proof of the first semester of Year 1",
+    "yearVerified": "I have seen proof that Year 2 is completed",
+    "believerDeclared": "The person has signed the believer declaration",
+    "bylawsAccepted": "The person has accepted the bylaws",
+    "confirmMissing": "This is required for the Form",
+    "clergy": "Is clergy or a deacon",
+    "churchEducationHint": "What proves it, such as the number of a certificate.",
+    "referenceHint": "As it is written on the paper.",
+    "oldPaperIdHint": "The number on an old paper, if there is one. The person can be found by it.",
+    "textMissing": "Enter it, in at most 100 letters",
+    "schoolMissing": "Enter it in English, in at most 100 letters",
+    "whichMissing": "Choose the Form"
+  },
+  "file": {
+    "title": "File a Form",
+    "submit": "File the Form",
+    "none": "No Form can be filed for this person now.",
+    "done": "The Form is filed. The Member Number is {{memberNumber}}."
+  },
+  "registered": "The Member is registered. The Member Number is {{memberNumber}}.",
+  "filed": "Filed Forms",
+  "whichForm": "Form",
+  "evidence": "What it says",
+  "verified": "Completion verified",
+  "notVerified": "Completion not verified",
+  "said": "{{field}}: {{value}}",
+  "fields": {
+    "type": "Form",
+    "filedOn": "Filed on",
+    "memberNumber": "Member Number",
+    "joinedOn": "Joined on",
+    "oldPaperId": "Old paper ID",
+    "category": "Category",
+    "status": "Status",
+    "probationEndsOn": "End of Probation",
+    "completionVerified": "Completion verified",
+    "formerSchool": "Former Sunday school",
+    "letterReference": "Reference of the transfer letter",
+    "believerDeclared": "Believer declaration",
+    "bylawsAccepted": "Bylaws accepted",
+    "churchEducation": "Proof of church education",
+    "decisionReference": "Reference of the decision"
+  },
+  "values": {
+    "type": "$t(membership:forms.{{value}})",
+    "category": "$t(membership:categories.{{value}})",
+    "status": "$t(membership:statuses.{{value}})"
+  },
+  "audit": {
+    "form_filed": "Form filed"
+  },
+  "records": {
+    "form": "Form"
+  },
+  "errors": {
+    "not_registered": "This person is on record only for someone else, without a gender and birth date. They have to be registered before they can file a Form.",
+    "terminated": "This person has left the school. The HR Head records a readmission first.",
+    "already_member": "This person is a Member already. Only a Permanent Form can follow.",
+    "form_not_needed": "This Member needs no other Form.",
+    "too_young": "Nobody can become a Member before the age of 4.",
+    "child_form_of_adult": "The Child Form is only for people under 18.",
+    "permanent_form_of_child": "The Permanent Form is only for people who are certainly 18 or older. If the birth date is approximate, wait until the last day it can be, or correct it.",
+    "joined_in_future": "The day of joining is in the future. Check it.",
+    "section_needed": "No Section has this age, and the Member Number begins with the letter of one. Ask a System Administrator to check the ages of the Sections.",
+    "numbers_used_up": "All Member Numbers of this Section and year have been issued. Ask a System Administrator to allow longer numbers. Nothing was saved."
+  }
+}
