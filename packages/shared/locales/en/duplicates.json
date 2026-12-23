@@ -1,0 +1,47 @@
+{
+  "title": "Is this the same person?",
+  "titleGuardian": "Is the guardian already on record?",
+  "titleRelative": "Is the family member already on record?",
+  "explanation": "Someone on record may be the same person. Nothing is saved until you decide.",
+  "compare": "Comparison with {{name}}",
+  "detail": "Detail",
+  "new": "New",
+  "onRecord": "On record",
+  "guardian": "Primary guardian",
+  "guardianPhones": "Phones of the guardian",
+  "standing": "On record as",
+  "relativeOnly": "Family member of someone",
+  "why": "Why they may be the same",
+  "samePerson": "Same person",
+  "samePersonHint": {
+    "learner": "“Same person” opens the record that is there, and nobody new is registered.",
+    "relative": "“Same person” uses the record that is there, and nobody new is added."
+  },
+  "notDuplicate": "Not a duplicate",
+  "samePersonName": "Same person as {{name}}",
+  "notDuplicateName": "Not a duplicate of {{name}}",
+  "decidedNot": "Not a duplicate of {{name}}.",
+  "back": "Back to the form",
+  "nobodyLeft": "Nobody on record is alike any more. Try again.",
+  "again": "Try again",
+  "reasons": {
+    "same_names": "The names sound the same",
+    "reordered_names": "The same names in another order",
+    "given_and_father_names": "The given name and the father's name sound the same",
+    "birth_date": "The same birth date",
+    "birth_year": "The same birth year, or nearly",
+    "phone": "A phone in common, of their own or of the guardian"
+  },
+  "audit": {
+    "same_person": "Recognised as already on record",
+    "not_duplicate": "Decided: not a duplicate",
+    "left_open": "Recorded with a possible duplicate undecided"
+  },
+  "records": {
+    "decision": "Decision about a duplicate"
+  },
+  "errors": {
+    "undecided": "Someone on record may be the same person. Decide first."
+  },
+  "onlySections": "You are asked only about people whom you may see. A Records Officer of the whole school compares the rest later."
+}
