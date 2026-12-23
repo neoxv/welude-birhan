@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { IsoDate } from './calendar.ts';
 import { Preferences } from './preferences.ts';
+import { TypedText } from './text.ts';
 
 export const Role = z.enum([
   'system_administrator',
@@ -27,7 +28,7 @@ export const NewPassword = z.string().min(12, 'must have at least 12 characters'
 
 /** Deliberately loose: a badly formed username must look the same as an unknown one. */
 export const SignInRequest = z.object({
-  username: z.string().trim().toLowerCase().min(1).max(200),
+  username: TypedText.toLowerCase().min(1).max(200),
   password: z.string().min(1).max(200),
 });
 export type SignInRequest = z.infer<typeof SignInRequest>;

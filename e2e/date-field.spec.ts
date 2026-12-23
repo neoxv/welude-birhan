@@ -90,7 +90,7 @@ test('a date that does not exist is explained once the user leaves the field', a
 
   await start.getByLabel('Year').fill('19');
   await expect(start.getByLabel('Year')).toHaveAccessibleDescription(
-    'Enter a year from 1800 to 2200.',
+    'Enter a year from 1900 to 2200.',
   );
 });
 

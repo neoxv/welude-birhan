@@ -9,8 +9,15 @@ import { z } from 'zod';
 export const Calendar = z.enum(['ethiopian', 'gregorian']);
 export type Calendar = z.infer<typeof Calendar>;
 
-/** A Gregorian date such as `2026-10-27`. */
-export const IsoDate = z.iso.date();
+/** The years a user may type. Anything else is a slip, such as `19` for 2019. */
+export const yearRange = { first: 1900, last: 2200 };
+
+/** A Gregorian date such as `2026-10-27`, in a year that a user may type in either calendar. */
+export const IsoDate = z.iso.date().refine(
+  // The Ethiopian year is seven or eight behind.
+  (date) => date >= `${yearRange.first}-01-01` && date <= `${yearRange.last + 8}-12-31`,
+  'must be in a possible year',
+);
 export type IsoDate = z.infer<typeof IsoDate>;
 
 /** How exactly a date is known. Everything but `day` is approximate. */
@@ -121,9 +128,6 @@ export function problemWith(entered: EnteredDate) {
   return isWithin(entered.day, 1, days) ? undefined : 'no_such_day';
 }
 
-/** The years a user may type. Anything else is a slip, such as `19` for 2019. */
-export const yearRange = { first: 1800, last: 2200 };
-
 /** Turns what was typed into what is stored. Throws a RangeError if `problemWith` finds a problem. */
 export function recordDate(entered: EnteredDate, today: IsoDate): RecordedDate {
   const problem = problemWith(entered);
@@ -145,7 +149,7 @@ function estimate(entered: EnteredDate, today: IsoDate): IsoDate {
       return fromCalendar(calendar, { ...entered, month: 7, day: 1 });
     case 'age':
       // Someone who is 20 turned 20 between a day and a year ago: on average half a year.
-      return dateOf(dayNumberOf(yearsBefore(today, entered.age)) - 182);
+      return dateOf(dayNumberOf(yearsBefore(today, entered.age)) - HALF_A_YEAR);
   }
 }
 
@@ -156,18 +160,30 @@ function estimate(entered: EnteredDate, today: IsoDate): IsoDate {
  */
 export function recordBirth(recorded: RecordedDate, today: IsoDate): RecordedDate | undefined {
   if (recorded.date <= today) return recorded;
-  if (firstDayOf(recorded) > today) return undefined;
+  if (spanOf(recorded).first > today) return undefined;
   return { date: today, precision: recorded.precision };
 }
 
-/** The first day of the month or year that an estimate stands for. */
-function firstDayOf({ date, precision }: RecordedDate): IsoDate {
-  if (precision !== 'month' && precision !== 'year') return date;
+/**
+ * Whether someone counts as a child, which is until they are certainly 18: with an approximate birth
+ * date, until the last birthday it leaves open. For everything that protects children.
+ */
+export const isMinor = (birthDate: RecordedDate, on: IsoDate): boolean =>
+  spanOf(birthDate).last > yearsBefore(on, 18);
+
+/** The first and the last day that a recorded date may stand for. */
+function spanOf({ date, precision }: RecordedDate): { first: IsoDate; last: IsoDate } {
+  if (precision === 'day') return { first: date, last: date };
+  if (precision === 'age') return { first: date, last: dateOf(dayNumberOf(date) + HALF_A_YEAR) };
   // The estimate tells which calendar it was typed in: the middles never fall on the same day.
   const isMiddleOfGregorian = date.endsWith(precision === 'year' ? '-07-01' : '-15');
   const calendar = isMiddleOfGregorian ? 'gregorian' : 'ethiopian';
   const { year, month } = toCalendar(calendar, date);
-  return fromCalendar(calendar, { year, month: precision === 'year' ? 1 : month, day: 1 });
+  const [from, to] = precision === 'year' ? [1, monthsIn(calendar)] : [month, month];
+  return {
+    first: fromCalendar(calendar, { year, month: from, day: 1 }),
+    last: fromCalendar(calendar, { year, month: to, day: daysInMonth(calendar, year, to) }),
+  };
 }
 
 /** The reverse of `recordDate`: what to show in a field when a stored date is changed. */
@@ -235,6 +251,7 @@ const isWithin = (value: number, first: number, last: number): boolean =>
   Number.isInteger(value) && value >= first && value <= last;
 
 const MILLISECONDS_IN_A_DAY = 86_400_000;
+const HALF_A_YEAR = 182;
 const DAYS_IN_FOUR_YEARS = 4 * 365 + 1;
 /** 1 Meskerem of the year 1, counted in days from 1 January 1970. */
 const FIRST_ETHIOPIAN_DAY = -716_367;

@@ -1,14 +1,7 @@
 import { z, type ZodType } from 'zod';
 import { inFieldGroup } from './access.ts';
 import { RecordedDate } from './calendar.ts';
-
-/** Free text in a record of a person. In English, as is everything outside the translation files. */
-const EnglishText = z
-  .string()
-  .trim()
-  .min(1)
-  .max(100)
-  .refine((text) => !/\p{Script=Ethiopic}/u.test(text), 'must be in English');
+import { EnglishText } from './text.ts';
 
 /** A detail that may be missing. Leaving it out of a request is the same as sending null. */
 const optional = <T extends ZodType>(schema: T) => schema.nullable().default(null);

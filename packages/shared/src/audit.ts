@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { IsoDate, yearRange } from './calendar.ts';
+import { IsoDate } from './calendar.ts';
 
 /** `<area>.<name>`, such as `identity.role_granted`. */
 const Name = z.string().regex(/^\w+\.\w+$/);
@@ -7,10 +7,6 @@ const Identifier = z
   .string()
   .trim()
   .regex(/^[\w.:-]{1,100}$/, 'must be an identifier');
-const SearchDate = IsoDate.refine((date) => {
-  const year = Number(date.slice(0, 4));
-  return year >= yearRange.first && year <= yearRange.last;
-}, `must be in a year from ${yearRange.first} to ${yearRange.last}`);
 
 /** What to look for in the audit log. An entry must match everything that is given. */
 export const AuditSearch = z.strictObject({
@@ -22,8 +18,8 @@ export const AuditSearch = z.strictObject({
   recordId: Identifier.optional(),
   action: Name.optional(),
   /** Whole days in Addis Ababa, both included. */
-  from: SearchDate.optional(),
-  to: SearchDate.optional(),
+  from: IsoDate.optional(),
+  to: IsoDate.optional(),
   /** Continues after this entry, with older ones: `older` of the previous page. */
   before: z.uuid().optional(),
 });

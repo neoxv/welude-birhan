@@ -134,7 +134,7 @@ describe('searching', () => {
       'identity.sign_in_failed',
     ]);
     expect(await actions({ to: '2026-12-20' })).toHaveLength(4);
-    expect(await actions({ from: '1800-01-01', to: '2200-12-31' })).toHaveLength(11);
+    expect(await actions({ from: '1900-01-01', to: '2200-12-31' })).toHaveLength(11);
   });
 
   test('by everything at once, where an entry must match all of it', async () => {
