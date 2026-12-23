@@ -1,0 +1,10 @@
+{
+  "language": "Language",
+  "languageName": "English",
+  "calendar": "Calendar",
+  "calendars": {
+    "ethiopian": "Ethiopian",
+    "gregorian": "Gregorian"
+  },
+  "failed": "Your choice was not saved. Try again."
+}

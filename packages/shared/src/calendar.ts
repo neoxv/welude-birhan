@@ -1,0 +1,220 @@
+/**
+ * The calendar service: the only place that knows how the Ethiopian calendar works. The API and the
+ * web application both use it. A date is Gregorian text, `2026-10-27`, wherever it is stored or sent;
+ * people see and type it in the calendar of their choice. Works with whole days only, so no time
+ * zone can move a date.
+ */
+import { z } from 'zod';
+
+export const Calendar = z.enum(['ethiopian', 'gregorian']);
+export type Calendar = z.infer<typeof Calendar>;
+
+/** A Gregorian date such as `2026-10-27`. */
+export const IsoDate = z.iso.date();
+export type IsoDate = z.infer<typeof IsoDate>;
+
+/** How exactly a date is known. Everything but `day` is approximate. */
+export const Precision = z.enum(['day', 'month', 'year', 'age']);
+export type Precision = z.infer<typeof Precision>;
+
+/** A date that may be known only roughly, as it is stored and sent. `date` is then an estimate. */
+export const RecordedDate = z.object({ date: IsoDate, precision: Precision });
+export type RecordedDate = z.infer<typeof RecordedDate>;
+
+/** What someone typed, in the calendar they typed it in. */
+export type EnteredDate = { calendar: Calendar } & (
+  | ({ precision: 'day' } & DayInCalendar)
+  | { precision: 'month'; year: number; month: number }
+  | { precision: 'year'; year: number }
+  | { precision: 'age'; age: number }
+);
+
+export interface DayInCalendar {
+  year: number;
+  /** From 1. The Ethiopian calendar has 13 months. */
+  month: number;
+  day: number;
+}
+
+export function toEthiopian(date: IsoDate): DayInCalendar {
+  const days = dayNumberOf(date) - FIRST_ETHIOPIAN_DAY;
+  const cycle = Math.floor(days / DAYS_IN_FOUR_YEARS);
+  const dayOfCycle = days - cycle * DAYS_IN_FOUR_YEARS;
+  // The third of the four years is the long one, so its last day would otherwise count as a fourth.
+  const yearOfCycle = Math.floor((dayOfCycle - Math.floor(dayOfCycle / 1095)) / 365);
+  const dayOfYear = dayOfCycle - yearOfCycle * 365 - (yearOfCycle === 3 ? 1 : 0);
+  return {
+    year: cycle * 4 + yearOfCycle + 1,
+    month: Math.floor(dayOfYear / 30) + 1,
+    day: (dayOfYear % 30) + 1,
+  };
+}
+
+/** Throws a RangeError if the calendar has no such day, for example 6 Pagume in an ordinary year. */
+export function toGregorian({ year, month, day }: DayInCalendar): IsoDate {
+  if (
+    ![year, month, day].every(Number.isInteger) ||
+    day < 1 ||
+    day > daysInMonth('ethiopian', year, month)
+  ) {
+    throw new RangeError(`No such Ethiopian date: ${year}-${month}-${day}`);
+  }
+  const daysOfEarlierYears = 365 * (year - 1) + Math.floor(year / 4);
+  return dateOf(FIRST_ETHIOPIAN_DAY + daysOfEarlierYears + 30 * (month - 1) + day - 1);
+}
+
+/** The date at the school. Ethiopia is three hours ahead of UTC all year. */
+export function dateInAddisAbaba(instant: Date): IsoDate {
+  return new Date(instant.getTime() + 3 * 3_600_000).toISOString().slice(0, 10);
+}
+
+/** Completed years, counted by Ethiopian birthdays. */
+export function ageOn(birthDate: IsoDate, on: IsoDate): number {
+  if (on < birthDate) throw new RangeError(`${on} is before the birth on ${birthDate}`);
+  const born = toEthiopian(birthDate);
+  const now = toEthiopian(on);
+  const isBeforeBirthday =
+    now.month < born.month || (now.month === born.month && now.day < born.day);
+  return now.year - born.year - (isBeforeBirthday ? 1 : 0);
+}
+
+/**
+ * The same Ethiopian day some years earlier. Someone has completed 18 years on a day exactly when
+ * their birth date is not after `yearsBefore(day, 18)`, which is how to filter by age in a query.
+ */
+export function yearsBefore(date: IsoDate, years: number): IsoDate {
+  const { year, month, day } = toEthiopian(date);
+  const earlier = year - years;
+  return toGregorian({
+    year: earlier,
+    month,
+    day: Math.min(day, daysInMonth('ethiopian', earlier, month)),
+  });
+}
+
+export const isApproximate = ({ precision }: RecordedDate): boolean => precision !== 'day';
+
+/**
+ * Why a typed date cannot be right, or undefined if it can. The reason in the user's language is at
+ * `calendar:errors.<problem>`, which `daysInMonth` and `yearRange` complete.
+ */
+export function problemWith(entered: EnteredDate) {
+  if (entered.precision === 'age') {
+    return isWithin(entered.age, 0, 120) ? undefined : 'age_out_of_range';
+  }
+  const { calendar, precision, year } = entered;
+  if (!isWithin(year, yearRange.first, yearRange.last)) return 'year_out_of_range';
+  if (precision === 'year') return undefined;
+  if (!isWithin(entered.month, 1, monthsIn(calendar))) return 'no_such_month';
+  if (precision === 'month') return undefined;
+  const days = daysInMonth(calendar, year, entered.month);
+  return isWithin(entered.day, 1, days) ? undefined : 'no_such_day';
+}
+
+/** The years a user may type. Anything else is a slip, such as `19` for 2019. */
+export const yearRange = { first: 1800, last: 2200 };
+
+/** Turns what was typed into what is stored. Throws a RangeError if `problemWith` finds a problem. */
+export function recordDate(entered: EnteredDate, today: IsoDate): RecordedDate {
+  const problem = problemWith(entered);
+  if (problem) throw new RangeError(`${problem}: ${JSON.stringify(entered)}`);
+  return { date: estimate(entered, today), precision: entered.precision };
+}
+
+/** The middle of the time that the typed date leaves open. */
+function estimate(entered: EnteredDate, today: IsoDate): IsoDate {
+  const { calendar } = entered;
+  switch (entered.precision) {
+    case 'day':
+      return fromCalendar(calendar, entered);
+    case 'month': {
+      const isPagume = calendar === 'ethiopian' && entered.month === 13;
+      return fromCalendar(calendar, { ...entered, day: isPagume ? 3 : 15 });
+    }
+    case 'year':
+      return fromCalendar(calendar, { ...entered, month: 7, day: 1 });
+    case 'age':
+      // Someone who is 20 turned 20 between a day and a year ago: on average half a year.
+      return dateOf(dayNumberOf(yearsBefore(today, entered.age)) - 182);
+  }
+}
+
+/** The reverse of `recordDate`: what to show in a field when a stored date is changed. */
+export function enteredAs(
+  { date, precision }: RecordedDate,
+  calendar: Calendar,
+  today: IsoDate,
+): EnteredDate {
+  const { year, month, day } = toCalendar(calendar, date);
+  switch (precision) {
+    case 'day':
+      return { calendar, precision, year, month, day };
+    case 'month':
+      return { calendar, precision, year, month };
+    case 'year':
+      return { calendar, precision, year };
+    case 'age':
+      return { calendar, precision, age: ageOn(date, today) };
+  }
+}
+
+/** Reads a text of `calendar.json`: the `t` of i18next, in the browser or in the API. */
+export type ReadText = (key: string, values: Record<string, string | number>) => string;
+
+/** The one way to show a date. A date that is not known to the day says that it is approximate. */
+export function formatDate(value: IsoDate | RecordedDate, calendar: Calendar, t: ReadText): string {
+  const recorded: RecordedDate =
+    typeof value === 'string' ? { date: value, precision: 'day' } : value;
+  const { date, precision } = recorded;
+  const { year, month, day } = toCalendar(calendar, date);
+  const shown = t(`calendar:${calendar}.${precision === 'age' ? 'year' : precision}`, {
+    year,
+    month: t(`calendar:${calendar}.months.${month}`, {}),
+    day,
+  });
+  return isApproximate(recorded) ? t('calendar:approximate', { date: shown }) : shown;
+}
+
+export const monthsIn = (calendar: Calendar): number => (calendar === 'ethiopian' ? 13 : 12);
+
+/**
+ * Ethiopian: twelve months of 30 days, then Pagume with 5, or 6 in the year before a Gregorian leap
+ * year. Zero for a month that does not exist.
+ */
+export function daysInMonth(calendar: Calendar, year: number, month: number): number {
+  if (!isWithin(month, 1, monthsIn(calendar))) return 0;
+  // Day 0 of the next month is the last day of this one.
+  if (calendar === 'gregorian') return new Date(Date.UTC(year, month, 0)).getUTCDate();
+  if (month < 13) return 30;
+  return year % 4 === 3 ? 6 : 5;
+}
+
+function toCalendar(calendar: Calendar, date: IsoDate): DayInCalendar {
+  if (calendar === 'ethiopian') return toEthiopian(date);
+  const [year = 0, month = 0, day = 0] = date.split('-').map(Number);
+  return { year, month, day };
+}
+
+function fromCalendar(calendar: Calendar, day: DayInCalendar): IsoDate {
+  if (calendar === 'ethiopian') return toGregorian(day);
+  return dateOf(Date.UTC(day.year, day.month - 1, day.day) / MILLISECONDS_IN_A_DAY);
+}
+
+const isWithin = (value: number, first: number, last: number): boolean =>
+  Number.isInteger(value) && value >= first && value <= last;
+
+const MILLISECONDS_IN_A_DAY = 86_400_000;
+const DAYS_IN_FOUR_YEARS = 4 * 365 + 1;
+/** 1 Meskerem of the year 1, counted in days from 1 January 1970. */
+const FIRST_ETHIOPIAN_DAY = -716_367;
+
+function dayNumberOf(date: IsoDate): number {
+  const days = Date.parse(`${date}T00:00:00Z`) / MILLISECONDS_IN_A_DAY;
+  // JavaScript reads 2027-02-29 as 1 March; only a date that exists comes back unchanged.
+  if (Number.isNaN(days) || dateOf(days) !== date) throw new RangeError(`No such date: ${date}`);
+  return days;
+}
+
+function dateOf(dayNumber: number): IsoDate {
+  return new Date(dayNumber * MILLISECONDS_IN_A_DAY).toISOString().slice(0, 10);
+}

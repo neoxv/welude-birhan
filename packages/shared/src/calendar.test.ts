@@ -1,0 +1,277 @@
+import i18next from 'i18next';
+import { describe, expect, test } from 'vitest';
+import amharic from '../locales/am/calendar.json' with { type: 'json' };
+import english from '../locales/en/calendar.json' with { type: 'json' };
+import {
+  ageOn,
+  dateInAddisAbaba,
+  type EnteredDate,
+  enteredAs,
+  formatDate,
+  problemWith,
+  recordDate,
+  toEthiopian,
+  toGregorian,
+  yearsBefore,
+} from './calendar.ts';
+
+/** Published pairs come first; the notes on each say what they are there to catch. */
+const knownDates = [
+  { ethiopian: [2019, 2, 17], gregorian: '2026-10-27', note: 'an ordinary day' },
+  { ethiopian: [2019, 4, 14], gregorian: '2026-12-23', note: 'an ordinary day' },
+  { ethiopian: [1992, 1, 1], gregorian: '1999-09-12', note: 'new year after a leap year' },
+  { ethiopian: [1996, 1, 1], gregorian: '2003-09-12', note: 'new year after a leap year' },
+  { ethiopian: [1998, 1, 1], gregorian: '2005-09-11', note: 'new year after an ordinary year' },
+  { ethiopian: [2016, 1, 1], gregorian: '2023-09-12', note: 'new year after a leap year' },
+  { ethiopian: [2017, 1, 1], gregorian: '2024-09-11', note: 'new year after an ordinary year' },
+  { ethiopian: [2018, 1, 1], gregorian: '2025-09-11', note: 'new year after an ordinary year' },
+  { ethiopian: [2019, 1, 1], gregorian: '2026-09-11', note: 'first day of a leap year' },
+  { ethiopian: [2020, 1, 1], gregorian: '2027-09-12', note: 'new year after a leap year' },
+  { ethiopian: [2016, 5, 11], gregorian: '2024-01-20', note: 'Timkat in a Gregorian leap year' },
+  { ethiopian: [2019, 5, 11], gregorian: '2027-01-19', note: 'Timkat in an ordinary year' },
+  { ethiopian: [2015, 13, 5], gregorian: '2023-09-10', note: 'fifth of Pagume in a leap year' },
+  { ethiopian: [2015, 13, 6], gregorian: '2023-09-11', note: 'sixth of Pagume in a leap year' },
+  { ethiopian: [2016, 13, 5], gregorian: '2024-09-10', note: 'last day of an ordinary year' },
+  { ethiopian: [2018, 13, 5], gregorian: '2026-09-10', note: 'last day of an ordinary year' },
+  { ethiopian: [2019, 13, 6], gregorian: '2027-09-11', note: 'last day of a leap year' },
+  { ethiopian: [2020, 6, 21], gregorian: '2028-02-29', note: 'the Gregorian leap day' },
+  { ethiopian: [2020, 6, 22], gregorian: '2028-03-01', note: 'the day after it' },
+  { ethiopian: [1893, 1, 1], gregorian: '1900-09-11', note: '1900 was no Gregorian leap year' },
+  { ethiopian: [2093, 1, 1], gregorian: '2100-09-12', note: 'nor will 2100 be' },
+].map(({ ethiopian: [year = 0, month = 0, day = 0], ...rest }) => ({
+  ...rest,
+  ethiopian: { year, month, day },
+}));
+
+describe('converting between the calendars', () => {
+  test.each(knownDates)('$gregorian: $note', ({ ethiopian, gregorian }) => {
+    expect(toEthiopian(gregorian)).toEqual(ethiopian);
+    expect(toGregorian(ethiopian)).toBe(gregorian);
+  });
+
+  test('agrees with the Unicode calendar on every day of four centuries', () => {
+    const unicode = new Intl.DateTimeFormat('en-u-ca-ethiopic', {
+      timeZone: 'UTC',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+    });
+    const different: string[] = [];
+    let days = 0;
+    for (let time = Date.UTC(1800, 0, 1); time <= Date.UTC(2200, 11, 31); time += 86_400_000) {
+      const date = new Date(time).toISOString().slice(0, 10);
+      const parts = unicode.formatToParts(time);
+      const part = (type: string) => Number(parts.find((found) => found.type === type)?.value);
+      const { year, month, day } = toEthiopian(date);
+      const isSame = year === part('year') && month === part('month') && day === part('day');
+      if (!isSame || toGregorian({ year, month, day }) !== date) different.push(date);
+      days += 1;
+    }
+    expect(days).toBe(146_462);
+    expect(different).toEqual([]);
+  });
+
+  test.each([
+    { year: 2016, month: 13, day: 6 },
+    { year: 2018, month: 13, day: 6 },
+    { year: 2019, month: 13, day: 7 },
+    { year: 2019, month: 14, day: 1 },
+    { year: 2019, month: 0, day: 1 },
+    { year: 2019, month: 1, day: 31 },
+    { year: 2019, month: 1, day: 0 },
+    { year: 2019, month: 1, day: 1.5 },
+  ])('refuses the Ethiopian date $year-$month-$day, which does not exist', (date) => {
+    expect(() => toGregorian(date)).toThrow(RangeError);
+  });
+
+  test.each(['2027-02-29', '2026-13-01', '2026-1-1', '27/10/2026', ''])(
+    'refuses the Gregorian date "%s"',
+    (date) => {
+      expect(() => toEthiopian(date)).toThrow(RangeError);
+    },
+  );
+});
+
+test.each([
+  ['2026-12-20T20:59:59Z', '2026-12-20'],
+  ['2026-12-20T21:00:00Z', '2026-12-21'],
+  ['2026-12-31T21:30:00Z', '2027-01-01'],
+])('at %s the date in Addis Ababa is %s', (instant, date) => {
+  expect(dateInAddisAbaba(new Date(instant))).toBe(date);
+});
+
+describe('age', () => {
+  test.each([
+    { born: '2008-12-24', on: '2026-12-23', age: 17, note: 'the day before the birthday' },
+    { born: '2008-12-24', on: '2026-12-24', age: 18, note: 'the birthday, 15 Tahsas' },
+    // Born on 1 Meskerem 2000. By the Gregorian birthday this would still be 17.
+    { born: '2007-09-12', on: '2025-09-11', age: 18, note: '1 Meskerem 2018' },
+    { born: '2011-09-11', on: '2029-09-10', age: 17, note: 'born 6 Pagume, on 5 Pagume' },
+    { born: '2011-09-11', on: '2029-09-11', age: 18, note: 'born 6 Pagume, on 1 Meskerem' },
+    { born: '2026-12-20', on: '2026-12-20', age: 0, note: 'the day of birth' },
+  ])('born $born, on $on: $age ($note)', ({ born, on, age }) => {
+    expect(ageOn(born, on)).toBe(age);
+  });
+
+  test('is refused for a day before the birth', () => {
+    expect(() => ageOn('2026-12-21', '2026-12-20')).toThrow(RangeError);
+  });
+});
+
+describe('the last day on which someone of a given age can have been born', () => {
+  test.each([
+    { on: '2026-12-24', years: 18, born: '2008-12-24', note: 'the same Ethiopian day' },
+    { on: '2025-09-11', years: 18, born: '2007-09-12', note: 'another Gregorian day' },
+    { on: '2027-09-11', years: 1, born: '2026-09-10', note: '6 Pagume becomes 5 Pagume' },
+  ])('$years years before $on is $born ($note)', ({ on, years, born }) => {
+    expect(yearsBefore(on, years)).toBe(born);
+  });
+
+  test('separates the ages on every day of four years', () => {
+    const wrong: string[] = [];
+    for (let time = Date.UTC(2026, 8, 1); time < Date.UTC(2030, 8, 30); time += 86_400_000) {
+      const on = new Date(time).toISOString().slice(0, 10);
+      const last = yearsBefore(on, 18);
+      const dayAfter = new Date(Date.parse(last) + 86_400_000).toISOString().slice(0, 10);
+      if (ageOn(last, on) !== 18 || ageOn(dayAfter, on) !== 17) wrong.push(on);
+    }
+    expect(wrong).toEqual([]);
+  });
+});
+
+describe('recording a date as exactly as it is known', () => {
+  const today = '2026-12-20';
+
+  test.each<{ typed: EnteredDate; date: string; note: string }>([
+    {
+      typed: { calendar: 'ethiopian', precision: 'day', year: 2000, month: 1, day: 1 },
+      date: '2007-09-12',
+      note: 'the day itself',
+    },
+    {
+      typed: { calendar: 'gregorian', precision: 'day', year: 2008, month: 2, day: 29 },
+      date: '2008-02-29',
+      note: 'the day itself',
+    },
+    {
+      typed: { calendar: 'ethiopian', precision: 'month', year: 2019, month: 2 },
+      date: '2026-10-25',
+      note: '15 Tikimt',
+    },
+    {
+      typed: { calendar: 'ethiopian', precision: 'month', year: 2018, month: 13 },
+      date: '2026-09-08',
+      note: '3 Pagume',
+    },
+    {
+      typed: { calendar: 'gregorian', precision: 'month', year: 2008, month: 2 },
+      date: '2008-02-15',
+      note: 'the middle of February',
+    },
+    {
+      typed: { calendar: 'ethiopian', precision: 'year', year: 2000 },
+      date: '2008-03-10',
+      note: '1 Megabit, the middle of the year',
+    },
+    {
+      typed: { calendar: 'gregorian', precision: 'year', year: 2008 },
+      date: '2008-07-01',
+      note: 'the middle of the year',
+    },
+    {
+      typed: { calendar: 'ethiopian', precision: 'age', age: 20 },
+      date: '2006-06-21',
+      note: 'half a year before the 20th birthday would be today',
+    },
+  ])('$typed.calendar $typed.precision: $note', ({ typed, date }) => {
+    expect(problemWith(typed)).toBeUndefined();
+    const recorded = recordDate(typed, today);
+
+    expect(recorded).toEqual({ date, precision: typed.precision });
+    expect(enteredAs(recorded, typed.calendar, today)).toEqual(typed);
+  });
+
+  test('someone entered with an estimated age has that age, whatever the day of the year', () => {
+    const wrong: string[] = [];
+    for (let time = Date.UTC(2026, 8, 11); time < Date.UTC(2028, 8, 11); time += 86_400_000) {
+      const day = new Date(time).toISOString().slice(0, 10);
+      const { date } = recordDate({ calendar: 'ethiopian', precision: 'age', age: 20 }, day);
+      if (ageOn(date, day) !== 20) wrong.push(day);
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  test.each<{ typed: EnteredDate; problem: string }>([
+    {
+      typed: { calendar: 'ethiopian', precision: 'day', year: 2018, month: 13, day: 6 },
+      problem: 'no_such_day',
+    },
+    {
+      typed: { calendar: 'gregorian', precision: 'day', year: 2027, month: 2, day: 29 },
+      problem: 'no_such_day',
+    },
+    {
+      typed: { calendar: 'gregorian', precision: 'month', year: 2026, month: 13 },
+      problem: 'no_such_month',
+    },
+    {
+      typed: { calendar: 'ethiopian', precision: 'day', year: 2019, month: 14, day: 1 },
+      problem: 'no_such_month',
+    },
+    { typed: { calendar: 'ethiopian', precision: 'year', year: 19 }, problem: 'year_out_of_range' },
+    {
+      typed: { calendar: 'ethiopian', precision: 'year', year: 20190 },
+      problem: 'year_out_of_range',
+    },
+    { typed: { calendar: 'ethiopian', precision: 'age', age: 121 }, problem: 'age_out_of_range' },
+    { typed: { calendar: 'ethiopian', precision: 'age', age: 7.5 }, problem: 'age_out_of_range' },
+  ])('$typed is refused: $problem', ({ typed, problem }) => {
+    expect(problemWith(typed)).toBe(problem);
+    expect(() => recordDate(typed, today)).toThrow(RangeError);
+  });
+});
+
+describe('showing a date', () => {
+  const texts = i18next.createInstance();
+  void texts.init({
+    resources: { en: { calendar: english }, am: { calendar: amharic } },
+    initAsync: false,
+  });
+
+  test.each([
+    { precision: 'day', ethiopian: '17 Tikimt 2019 E.C.', gregorian: '27 October 2026 G.C.' },
+    {
+      precision: 'month',
+      ethiopian: 'Tikimt 2019 E.C. (approximate)',
+      gregorian: 'October 2026 G.C. (approximate)',
+    },
+    {
+      precision: 'year',
+      ethiopian: '2019 E.C. (approximate)',
+      gregorian: '2026 G.C. (approximate)',
+    },
+    {
+      precision: 'age',
+      ethiopian: '2019 E.C. (approximate)',
+      gregorian: '2026 G.C. (approximate)',
+    },
+  ] as const)('known to the $precision: $ethiopian', ({ precision, ethiopian, gregorian }) => {
+    const recorded = { date: '2026-10-27', precision };
+    const t = texts.getFixedT('en');
+
+    expect(formatDate(recorded, 'ethiopian', t)).toBe(ethiopian);
+    expect(formatDate(recorded, 'gregorian', t)).toBe(gregorian);
+  });
+
+  test('a date without a precision is a full date', () => {
+    expect(formatDate('2027-09-11', 'ethiopian', texts.getFixedT('en'))).toBe('6 Pagume 2019 E.C.');
+  });
+
+  test('in Amharic both the month and the era are Amharic', () => {
+    const shown = formatDate('2026-10-27', 'ethiopian', texts.getFixedT('am'));
+
+    expect(shown).toContain(amharic.ethiopian.months[2]);
+    expect(shown).toMatch(/17.*2019/);
+    expect(shown).not.toMatch(/\p{Script=Latin}/u);
+  });
+});

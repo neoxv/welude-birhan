@@ -24,6 +24,7 @@
     "vite": "^8.4.5"
   },
   "scripts": {
-    "build": "vite build"
+    "build": "vite build",
+    "build:gallery": "vite build gallery --config vite.config.ts"
   }
 }

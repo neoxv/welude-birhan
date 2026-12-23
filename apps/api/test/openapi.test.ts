@@ -19,7 +19,7 @@ test('the description says what each request needs and what comes back', async (
   expect(Object.keys(request.properties)).toEqual(['username', 'password']);
 
   const response = signIn.responses['201'].content['application/json'].schema;
-  expect(Object.keys(response.properties)).toEqual(['user', 'signedInAt']);
+  expect(Object.keys(response.properties)).toEqual(['user', 'signedInAt', 'today']);
   expect(signIn.responses['401'].content['application/json'].schema.properties).toHaveProperty(
     'code',
   );

@@ -1,4 +1,6 @@
+import type { Calendar } from '@wbssms/shared/calendar';
 import type { Role } from '@wbssms/shared/identity';
+import type { Language } from '@wbssms/shared/preferences';
 import { customType, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 const identity = pgSchema('identity');
@@ -10,6 +12,8 @@ export const account = identity.table('account', {
   username: text('username').notNull(),
   passwordHash: text('password_hash').notNull(),
   createdAt: instant('created_at').notNull(),
+  language: text('language').$type<Language>().notNull().default('en'),
+  calendar: text('calendar').$type<Calendar>().notNull().default('ethiopian'),
 });
 
 export const roleGrant = identity.table('role_grant', {

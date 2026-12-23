@@ -13,8 +13,14 @@ test('a System Administrator signs in with a username and password', async ({ sy
   const session = await browser.get('/api/session');
   expect(session.status).toBe(200);
   expect(session.body).toEqual({
-    user: { id: expect.any(String), username: 'almaz', roles: ['system_administrator'] },
+    user: {
+      id: expect.any(String),
+      username: 'almaz',
+      roles: ['system_administrator'],
+      preferences: { language: 'en', calendar: 'ethiopian' },
+    },
     signedInAt: '2026-12-20T06:30:00.000Z',
+    today: '2026-12-20',
   });
 });
 

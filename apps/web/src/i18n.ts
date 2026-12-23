@@ -1,3 +1,4 @@
+import { Language } from '@wbssms/shared/preferences';
 import i18next from 'i18next';
 import { initReactI18next } from 'react-i18next';
 
@@ -16,13 +17,17 @@ for (const [path, texts] of Object.entries(files)) {
   (resources[language] ??= {})[namespace] = texts;
 }
 
+/** Until someone signs in, only this browser can tell which language to use. */
+const LAST_LANGUAGE = 'language';
+
 i18next.on('languageChanged', (language) => {
   document.documentElement.lang = language;
+  localStorage.setItem(LAST_LANGUAGE, language);
 });
 
 void i18next.use(initReactI18next).init({
   resources,
-  lng: 'en',
+  lng: Language.safeParse(localStorage.getItem(LAST_LANGUAGE)).data ?? 'en',
   fallbackLng: 'en',
   ns: Object.keys(resources.en ?? {}),
   defaultNS: 'app',

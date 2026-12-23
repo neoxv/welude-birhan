@@ -1,3 +1,4 @@
+import { PreferenceSwitches } from '../features/identity/preference-switches.tsx';
 import { useSession } from '../features/identity/session.ts';
 import { SignOutButton } from '../features/identity/sign-out-button.tsx';
 
@@ -9,6 +10,7 @@ export function Account({ look }: { look: 'plain' | 'onGreen' }) {
   const { user } = useSession();
   return (
     <>
+      <PreferenceSwitches look={look} />
       <span>{user.username}</span>
       <SignOutButton look={look} />
     </>

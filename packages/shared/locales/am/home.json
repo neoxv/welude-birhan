@@ -1,5 +1,6 @@
 {
   "title": "መነሻ",
   "welcome": "እንኳን ደህና መጡ፣ {{username}}",
+  "today": "ዛሬ {{date}} ነው።",
   "signedInAs": "የገቡት እንደ {{roles}} ነው።"
 }

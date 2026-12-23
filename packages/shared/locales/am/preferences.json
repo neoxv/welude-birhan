@@ -1,0 +1,10 @@
+{
+  "language": "ቋንቋ",
+  "languageName": "አማርኛ",
+  "calendar": "የዘመን አቆጣጠር",
+  "calendars": {
+    "ethiopian": "ኢትዮጵያ",
+    "gregorian": "ግሪጎርያን"
+  },
+  "failed": "ምርጫዎ አልተቀመጠም። እንደገና ይሞክሩ።"
+}

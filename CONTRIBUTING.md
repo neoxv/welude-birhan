@@ -105,17 +105,76 @@ Each test gets a `system` of its own: the real API, a clone of a migrated databa
 
 Import `test`, `expect` and helpers from `e2e/support/test.ts`. Every test runs on a computer and a phone screen. A worker's tests share one system, so create what you need under names of your own. `system.setClock('...')` moves the clock. Call `expectAccessible(page)` on every new screen. A page error or a missing translation fails the test. Keep these to complete journeys: rules belong in API tests.
 
+## Dates
+
+`@wbssms/shared/calendar` is the only place that knows the Ethiopian calendar. The API and the web application both use it. Its tests are in `packages/shared/src/calendar.test.ts`.
+
+- **A date is Gregorian text, `2026-10-27`**, in the database (`date`, and `date('birth_date')` in `tables.ts`), in contracts (`IsoDate`) and in the code. Compare such texts directly: `born <= today`. Do not turn them into a `Date`, which can move them by a day.
+- **Today** is `clock.today()` in the API and `useDates().today` in the web application: the date in Addis Ababa by the server's clock. Between midnight and 03:00 there, UTC is still on yesterday. For the date of any other moment, use `dateInAddisAbaba(instant)`.
+- **Age** is `ageOn(birthDate, day)`, in completed years by Ethiopian birthday. PostgreSQL's `age()` counts Gregorian birthdays and is wrong around them. To filter by age in a query, compare birth dates: someone is at least 18 when `birth_date <= yearsBefore(today, 18)`, and at most 30 when `birth_date > yearsBefore(today, 31)`.
+- For anything else, such as the year in a Member Number, use `toEthiopian` and `toGregorian`.
+
+### Dates that are not known exactly
+
+A date that may be approximate is a `RecordedDate`: `{ date, precision }`, with the precision `day`, `month`, `year` or `age`. Use it in requests and responses, and store both parts:
+
+```sql
+birth_date date NOT NULL,
+birth_date_precision text NOT NULL CHECK (birth_date_precision IN ('day', 'month', 'year', 'age')),
+```
+
+Everything but `day` is approximate; ask `isApproximate(recorded)`. `date` is then an estimate:
+
+| Known              | Ethiopian                | Gregorian |
+| ------------------ | ------------------------ | --------- |
+| Month and year     | Day 15, or 3 Pagume      | Day 15    |
+| Year only          | 1 Megabit                | 1 July    |
+| Estimated age of N | N years and 182 days ago | The same  |
+
+To read a date from somewhere other than the date field, such as a spreadsheet, make an `EnteredDate`. `problemWith(entered)` says why it cannot be right (its text is at `calendar:errors.<problem>`), and `recordDate(entered, today)` turns it into a `RecordedDate`.
+
+### On a page
+
+```tsx
+const { showDate, today } = useDates(); // apps/web/src/dates.ts
+<td>{showDate(person.birthDate)}</td>; // 17 Tikimt 2019 E.C.  or  2000 E.C. (approximate)
+```
+
+`showDate` is the only way to show a date. It takes a date or a `RecordedDate`, and follows the user's calendar and language at once. Do not use `toLocaleDateString` or `Intl`, whose Ethiopian month names are not the school's. In the API, for example in a report, call `formatDate(value, calendar, t)`.
+
+To ask for a date, use `<DateField>` from `ui/`. Add `approximate` where a month, a year or an estimated age will also do, as for a birth date.
+
+```tsx
+const field = useRef<DateFieldHandle>(null);
+const [birthDate, setBirthDate] = useState<DateFieldValue>(person?.birthDate);
+
+<DateField
+  ref={field}
+  label={t('people:birthDate')}
+  approximate
+  defaultValue={person?.birthDate}
+  onChange={setBirthDate}
+  error={isMissing && !birthDate ? t('people:birthDateMissing') : undefined}
+/>;
+```
+
+The value is a `RecordedDate`, `undefined` while the field is empty, or `'invalid'` while it holds something that is not a date. Send neither of the last two: call `field.current?.focus()`, which also makes the field explain itself. A field for full dates gives the precision `day`; send its `date`. A stored date stays exactly as it was until the user types, whichever calendar it is shown in. `apps/web/gallery/main.tsx` has a complete form.
+
+In a browser test, find the field with `page.getByRole('group', { name: 'Birth date' })`, and in it `getByLabel('Day')`, `'Month'` (options such as `2 – Tikimt`), `'Year'`, `'Age in years'` and `'How much is known'`.
+
 ## Texts and translations
 
 - Every text is in `packages/shared/locales/en/<area>.json` with the same key in `am/<area>.json`. One file per area; a new file is found by itself.
 - Read it with `t('people:profile.title')`. Plurals: keys ending in `_one` and `_other`, and `t(key, { count })`.
 - Amharic script may appear nowhere else, including tests and comments. Your Amharic is a draft for the fluent reviewer.
+- The user's language and calendar are saved with their account and arrive in the session. `t` and `showDate` follow them by themselves.
 - `test:web` checks that both languages have the same keys and placeholders, and that every key and error code named in the code exists. ESLint refuses text typed into a component.
 
 ## Screens
 
 - `features/<feature>/feature.tsx` exports the routes and menu items of a feature; see `features/home`. Menu groups and their order are in `app/feature.ts`.
 - Wrap each page in `<Page title actions>`. Talk to the API with `request(schema, 'GET', '/path')` or `command(...)` from `api.ts` inside TanStack Query, and show errors with `<Failure error>`. When a session ends, the application goes to the sign-in page by itself.
+- A component with rules of its own can be shown and tested before any page uses it, in `apps/web/gallery/`: at `/gallery/` under `npm run dev`, and in browser tests as in `e2e/date-field.spec.ts`. The gallery is not part of the application that is shipped.
 - Look in `ui/` before making a component, and put a new one there when a second feature needs it. Each has a CSS module beside it.
 - Take colours, spacing and type sizes from `styles/tokens.css`, never as literal values. Green carries the interface, gold only edges a green area, and red means an error and nothing else: mark warnings another way.
 - Anything to tap is at least `var(--touch)` high. The one layout breakpoint is `48rem`.
