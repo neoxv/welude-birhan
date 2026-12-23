@@ -51,11 +51,12 @@ export class TestClient {
       if (value) this.#cookies.set(name, value);
       else this.#cookies.delete(name);
     }
-    const isJson = response.headers.get('content-type')?.includes('application/json');
-    return {
-      status: response.status,
-      headers: response.headers,
-      body: isJson ? await response.json() : await response.text(),
-    };
+    return { status: response.status, headers: response.headers, body: await bodyOf(response) };
   }
+}
+
+function bodyOf(response: Response): Promise<unknown> {
+  const type = response.headers.get('content-type') ?? '';
+  if (type.includes('application/json')) return response.json();
+  return type.startsWith('application/pdf') ? response.bytes() : response.text();
 }

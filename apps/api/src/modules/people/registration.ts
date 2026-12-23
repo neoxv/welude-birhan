@@ -11,6 +11,7 @@ import { Database } from '../../platform/database/database.ts';
 import { AuditTrail, changesBetween } from '../audit/index.ts';
 import { Lists, Sections } from '../settings/index.ts';
 import { Family } from './family.ts';
+import { Newcomers } from './newcomers.ts';
 import type { PersonOnDay } from './people.ts';
 import { changesOf, columnsOf, requireOfferedItems } from './person-details.ts';
 import { SectionPeriods } from './section-periods.ts';
@@ -27,6 +28,7 @@ export class Registration {
     @Inject(Lists) private readonly lists: Lists,
     @Inject(SectionPeriods) private readonly sectionPeriods: SectionPeriods,
     @Inject(Family) private readonly family: Family,
+    @Inject(Newcomers) private readonly newcomers: Newcomers,
   ) {}
 
   /**
@@ -61,6 +63,7 @@ export class Registration {
         },
       });
       await this.family.begin(id, newcomer.family, access);
+      await this.newcomers.registered(id);
       return { id };
     });
   }

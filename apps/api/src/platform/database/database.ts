@@ -7,6 +7,7 @@ type Connection = Pick<
   NodePgDatabase,
   | 'select'
   | 'selectDistinct'
+  | 'selectDistinctOn'
   | 'insert'
   | 'update'
   | 'delete'
