@@ -84,11 +84,6 @@
     "churchEducation": "የቤተ ክርስቲያን ትምህርት ማስረጃ",
     "decisionReference": "የውሳኔ ቁጥር"
   },
-  "values": {
-    "type": "$t(membership:forms.{{value}})",
-    "category": "$t(membership:categories.{{value}})",
-    "status": "$t(membership:statuses.{{value}})"
-  },
   "audit": {
     "form_filed": "ቅጽ ተመዝግቧል"
   },

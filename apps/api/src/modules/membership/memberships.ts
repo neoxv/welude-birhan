@@ -206,7 +206,10 @@ export class Memberships {
     return id;
   }
 
-  /** One entry for the Form and what followed from it. What is on the papers stays out of the log. */
+  /**
+   * One entry for the Form and what followed from it. Auditors, who read the log, may not see the
+   * standing of a person: they learn the Member Number and which fields changed.
+   */
   async #log(
     personId: string,
     formId: string,
@@ -220,11 +223,10 @@ export class Memberships {
       recordId: formId,
       personId,
       changes: {
-        ...changesBetween(null, { type: form.type }, { sensitive: [] }),
-        ...changesBetween(before && logged(before), logged(after), { sensitive: ['oldPaperId'] }),
-        ...changesBetween(null, evidenceIn(form), {
-          sensitive: ['formerSchool', 'letterReference', 'churchEducation', 'decisionReference'],
-        }),
+        ...(!before &&
+          changesBetween(null, { memberNumber: after.memberNumber }, { sensitive: [] })),
+        ...changesBetween(before && logged(before), logged(after), { sensitive: 'all' }),
+        ...changesBetween(null, { type: form.type, ...evidenceIn(form) }, { sensitive: 'all' }),
       },
     });
   }
@@ -270,10 +272,9 @@ type Logged = Pick<
   Current,
   'memberNumber' | 'joinedOn' | 'oldPaperId' | 'category' | 'status' | 'probationEndsOn'
 >;
-const logged = (known: Logged): Logged => {
-  const { memberNumber, joinedOn, oldPaperId, category, status, probationEndsOn } = known;
-  return { memberNumber, joinedOn, oldPaperId, category, status, probationEndsOn };
-};
+const logged = ({ joinedOn, oldPaperId, category, status, probationEndsOn }: Logged) => ({
+  ...{ joinedOn, oldPaperId, category, status, probationEndsOn },
+});
 
 /** What a Form says, in the columns of its row. */
 function evidenceIn(form: FormToFile) {

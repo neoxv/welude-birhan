@@ -84,11 +84,6 @@
     "churchEducation": "Proof of church education",
     "decisionReference": "Reference of the decision"
   },
-  "values": {
-    "type": "$t(membership:forms.{{value}})",
-    "category": "$t(membership:categories.{{value}})",
-    "status": "$t(membership:statuses.{{value}})"
-  },
   "audit": {
     "form_filed": "Form filed"
   },

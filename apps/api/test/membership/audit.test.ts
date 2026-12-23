@@ -11,9 +11,7 @@ import { HANA, YONAS } from '../support/people.ts';
 import { test } from '../support/test.ts';
 import { signInWith } from '../support/users.ts';
 
-test('each Form is logged with what followed from it, but not what is on the papers', async ({
-  system,
-}) => {
+test('each Form is logged with what it changed, but not to what', async ({ system }) => {
   const officer = await signInWith(system, { role: 'records_officer' });
   const { id } = await registerMember(officer, YONAS, { ...TRANSFER, oldPaperId: '88/A' });
   await fileForm(officer, id, CLERGY_FORM);
@@ -26,24 +24,25 @@ test('each Form is logged with what followed from it, but not what is on the pap
     person_id: id,
     details: {},
   });
+  // Auditors may not see the standing of a person, so the log says only what has changed.
   expect(first!.changes).toEqual({
-    type: { old: null, new: 'temporary' },
     memberNumber: { old: null, new: 'Y190001' },
-    joinedOn: { old: null, new: '2026-12-20' },
-    category: { old: null, new: 'candidate' },
-    status: { old: null, new: 'probation' },
-    probationEndsOn: { old: null, new: '2027-03-19' },
+    type: hidden,
+    joinedOn: hidden,
+    category: hidden,
+    status: hidden,
+    probationEndsOn: hidden,
     oldPaperId: hidden,
     formerSchool: hidden,
     letterReference: hidden,
   });
   expect(second!.changes).toEqual({
-    type: { old: null, new: 'permanent' },
-    category: { old: 'candidate', new: 'regular' },
-    probationEndsOn: { old: '2027-03-19', new: '2027-06-17' },
-    completionVerified: { old: null, new: true },
-    believerDeclared: { old: null, new: true },
-    bylawsAccepted: { old: null, new: true },
+    type: hidden,
+    category: hidden,
+    probationEndsOn: hidden,
+    completionVerified: hidden,
+    believerDeclared: hidden,
+    bylawsAccepted: hidden,
     churchEducation: hidden,
   });
 });
