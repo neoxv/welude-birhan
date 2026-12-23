@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import CardsModule from '../cards/index.ts';
 import IdentityModule from '../identity/index.ts';
 import PeopleModule from '../people/index.ts';
 import SettingsModule from '../settings/index.ts';
@@ -12,7 +13,7 @@ import { TimelineController } from './timeline.controller.ts';
 import { Timelines } from './timelines.ts';
 
 @Module({
-  imports: [IdentityModule, PeopleModule, SettingsModule],
+  imports: [CardsModule, IdentityModule, PeopleModule, SettingsModule],
   controllers: [MembershipController, DecisionsController, TimelineController],
   providers: [Memberships, MemberNumbers, Periods, Decisions, Timelines],
   exports: [Memberships],

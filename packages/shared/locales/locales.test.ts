@@ -89,7 +89,7 @@ test('every text and error code that the code names exists', () => {
   const read = (file: string) => readFileSync(join(repository, file), 'utf8');
 
   const named = [
-    ...web.flatMap((file) =>
+    ...[...web, ...api].flatMap((file) =>
       [...read(file).matchAll(new RegExp(`'((?:${namespaces.join('|')}):\\w[\\w.]*)'`, 'g'))].map(
         ([, key]) => ({ file, key }),
       ),

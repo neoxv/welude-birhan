@@ -12,6 +12,7 @@ import { AuditTrail, changesBetween } from '../audit/index.ts';
 import { Lists, Sections } from '../settings/index.ts';
 import { Duplicates } from './duplicates.ts';
 import { Family } from './family.ts';
+import { Newcomers } from './newcomers.ts';
 import type { PersonOnDay } from './people.ts';
 import type { KnownPeople } from './known-people.ts';
 import { changesOf, columnsOf, requireOfferedItems } from './person-details.ts';
@@ -29,6 +30,7 @@ export class Registration {
     @Inject(Lists) private readonly lists: Lists,
     @Inject(SectionPeriods) private readonly sectionPeriods: SectionPeriods,
     @Inject(Family) private readonly family: Family,
+    @Inject(Newcomers) private readonly newcomers: Newcomers,
     @Inject(Duplicates) private readonly duplicates: Duplicates,
   ) {}
 
@@ -73,6 +75,7 @@ export class Registration {
       });
       const guardianId = await this.family.begin(id, newcomer.family, access);
       await this.#requireDecisions(others, { ...newcomer, id, birthDate }, guardianId, access);
+      await this.newcomers.registered(id);
       return { id };
     });
   }

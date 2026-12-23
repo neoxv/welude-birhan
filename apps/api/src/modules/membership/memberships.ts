@@ -11,6 +11,7 @@ import { coversDay } from '../../platform/database/covers-day.ts';
 import { Database } from '../../platform/database/database.ts';
 import { type Period, placeFor } from '../../platform/database/periods.ts';
 import { AuditTrail, changesBetween, RecordNames } from '../audit/index.ts';
+import { CardCodes } from '../cards/index.ts';
 import { People, type PersonOnDay, Registration, Standings } from '../people/index.ts';
 import { Sections } from '../settings/index.ts';
 import { refusedDate } from './decision-rules.ts';
@@ -45,6 +46,7 @@ export class Memberships {
     @Inject(Sections) private readonly sections: Sections,
     @Inject(MemberNumbers) private readonly numbers: MemberNumbers,
     @Inject(Periods) private readonly periods: Periods,
+    @Inject(CardCodes) private readonly cardCodes: CardCodes,
     @Inject(Standings) standings: Standings,
     @Inject(RecordNames) names: RecordNames,
   ) {
@@ -169,6 +171,8 @@ export class Memberships {
       );
     }
     const { letter } = await this.sections.require(sectionId);
+    // A Learner keeps the code they have. Before the number, for which others may have to wait.
+    await this.cardCodes.giveTo([person.id]);
     const memberNumber = await this.numbers.issue(letter, joinedOn);
     const id = randomUUID();
     const { oldPaperId } = form;
@@ -188,8 +192,6 @@ export class Memberships {
       status: statuses[0].status,
       probationEndsOn: statuses[0].probationEndsOn ?? null,
     });
-    // #17: give the person a card code here if they have none. A Learner may have one already, and a
-    // failure undoes the Membership and its number too.
     return { memberNumber };
   }
 

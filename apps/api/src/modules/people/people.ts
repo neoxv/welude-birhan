@@ -126,13 +126,26 @@ export class People {
    * the answer does not tell who exists.
    */
   async requireFor(access: Access, permission: Permission, id: string): Promise<PersonOnDay> {
-    const found = (await this.byIds([id])).get(id);
-    requireAccess(access, permission, {
-      sectionId: found?.sectionId ?? null,
-      ...(found && { personId: id }),
+    const [found] = await this.requireAllFor(access, permission, [id]);
+    return found!;
+  }
+
+  /** The same for several people, in the order of their ids. One refusal refuses the request. */
+  async requireAllFor(
+    access: Access,
+    permission: Permission,
+    ids: readonly string[],
+  ): Promise<PersonOnDay[]> {
+    const people = await this.byIds(ids);
+    return ids.map((id) => {
+      const found = people.get(id);
+      requireAccess(access, permission, {
+        sectionId: found?.sectionId ?? null,
+        ...(found && { personId: id }),
+      });
+      if (!found) throw notFound();
+      return found;
     });
-    if (!found) throw notFound();
-    return found;
   }
 
   /** One page of the register, of the whole school or of some Sections. */

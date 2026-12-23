@@ -28,6 +28,7 @@ All checks can run at the same time, in any number of worktrees: each test run s
 apps/api/src/modules/<module>/   one folder per module of the spec
 apps/api/src/platform/           clock, database, errors, contracts: usable by every module
 apps/api/migrations/<module>/    SQL files
+apps/api/assets/                 fonts for PDF files
 apps/api/test/<module>/          API tests; helpers in test/support
 apps/web/src/features/<feature>/ pages, routes and menu items
 apps/web/src/ui/                 components every feature uses
@@ -287,6 +288,31 @@ An HR Head records what was decided on paper with `POST /api/people/:id/decision
 
 In API tests, `support/decisions.ts` has `signInAsHrHead`, each kind of decision, such as `leave('2026-12-20', '2027-01-08')`, `record(head, id, ...decisions)`, which fails if one is refused, `answerTo` for a refusal and `periodsOf`. `setCategory` and `setStatus` in `support/membership.ts` write to the database, and are only for what no decision could bring about.
 
+## Member Cards
+
+The cards module owns the codes on Member Cards. It uses the people module; the membership module uses it. To look up what was scanned, add `CardsModule`, the default export of `modules/cards/index.ts`, to your `imports` and inject `CardCodes`:
+
+```ts
+const found = await this.cardCodes.find(scanned); // { personId, cancelledAt }, or undefined
+await this.cardCodes.giveTo(personIds); // joins your transaction; leaves alone whoever has a code
+```
+
+- `find` says why a card is refused: undefined is a code that was never issued, and `cancelledAt` is set on a cancelled one, whose owner is still known. Ask the people module for the rest, such as whether the person has left. It does not check who is asking.
+- **Everyone gets a code when they are registered**, because the module takes part in it through `Newcomers` of the people module: whatever makes someone a Learner calls `newcomers.registered(personId)` last in its transaction. A Form or a printed card gives a code to whoever has none that works. `giveTo` takes thousands of people at once.
+- A person has at most one code that works (`code_one_active`), and keeps it when they become a Member. A cancelled one is kept without its encrypted token, so it can be neither printed nor revived. To issue a new code, cancel the old one and print.
+- **What the QR code holds** is 26 random characters, stored as a SHA-256 hash and encrypted. Never log it, put it in an answer or show it on a screen: only the printed card has it. Scanned text is as secret, so take it in the body of a request and never in its path.
+- To move a code to another person, as a merge does, change its `person_id`. It stays readable, because it is encrypted for the place `cards.code:<id of the code>`. If both people have one that works, cancel one first.
+- A card is only for Learners, and Members who have not left. One file holds at most `MAX_CARDS_IN_FILE`; `npm run test:api -- large-section` measures that many.
+
+In API tests, `support/cards.ts` has `print`, `printed` and `codesOf`, and `support/read-cards.ts` reads the text and the QR codes of a PDF file with programs that had no part in making it.
+
+## Files that the API makes
+
+- **PDF**: `makePdf` in `platform/pdf.ts` gives an A4 file with the font for both languages. Place text by hand, with `mm(...)` for the position; `doc.table()` is slow. After each page, `await rest()`, so that others are served meanwhile. The font is not the one of the web application, whose files have no English letters beside the Amharic ones.
+- **Texts**: `textsIn(user.preferences.language)` in `platform/texts.ts` reads the translation files, also for `formatDate` and `nameOf`.
+- **The answer**: put `@ReturnsFile('application/pdf')` on the route and return `fileToSave(...)`, both from `platform/contract.ts`. Another kind of file is a value of `FileType`. Its name must not name a person. **Nothing filters a file**: check the access in the handler, for every person in it, and log what was given out.
+- **In the web application**, `saveFile('POST', '/cards/print', body)` from `api.ts` saves the file among the user's downloads.
+
 ## Attendance
 
 The attendance module owns Programs, Sessions and the records of who came. Its parts:
@@ -337,7 +363,7 @@ if (access.may('spiritual_details.view', person)) {
 }
 ```
 
-- `personId` is the Person whom the entry is about. Set it whenever there is one, also when the record is a card or a Session. If there are several, write an entry for each.
+- `personId` is the Person whom the entry is about. Set it whenever there is one, also when the record is a card or a Session. If there are several, write an entry for each, all at once with `recordChanges` or `recordEvents`: one by one, a thousand entries take seconds.
 - `sensitive` names the fields whose values must not be stored; the log then shows only that they changed. Everything about someone's standing is personal too: Category, Status, Section, the dates of each, and why they changed. Use `'all'` for a record whose every field is personal, or `SENSITIVE` for a single value. `details` and `recordId` are stored as they are, so never put a name, a phone number or free text in them.
 - Every `action` has a text at `<area>:audit.<what_happened>` and every `recordType` at `<area>:records.<kind>`. `test:web` finds missing ones, if you write them as plain strings.
 - Every field in `changes` and `details` has a text at `<area>:fields.<field>`, where the area is that of the `action`. A test system that stops with one missing in its log fails the test.
