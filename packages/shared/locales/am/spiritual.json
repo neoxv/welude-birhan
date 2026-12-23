@@ -1,6 +1,7 @@
 {
   "title": "መንፈሳዊ",
   "onlyHr": "እነዚህን መረጃዎች የሚያዩት የሰው ኃይል ሠራተኞች እና ኃላፊዎች ብቻ ናቸው፤ እያንዳንዱ እይታም ይመዘገባል።",
+  "showHistory": "የለውጦቹን ታሪክ አሳይ",
   "fields": {
     "confessorFather": "ንስሐ አባት",
     "repentanceStatusId": "የንስሐ ሁኔታ"

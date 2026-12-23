@@ -217,7 +217,7 @@ test('a Section Head sees only their Section, and a System Administrator no pers
   await page.goto(addresses[0]!);
   await expect(page.getByRole('heading', { name: new RegExp(child.fatherName) })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Parts of the profile' })).toHaveText(
-    'Overview',
+    'OverviewChange history',
   );
   await expect(page.getByRole('main')).not.toContainText('Birth date');
   await page.goto(`${addresses[0]}/contact`);

@@ -40,7 +40,7 @@ export class Editing {
   /** The details as they are now, for a form that changes them. */
   async open(personId: string): Promise<DetailsToEdit> {
     const row = await this.#row(personId);
-    return { ...editable(row), version: row.version };
+    return { version: row.version, details: editable(row) };
   }
 
   /** Saves everything or nothing. The changes, their history and the audit entry belong together. */

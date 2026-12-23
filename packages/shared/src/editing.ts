@@ -60,12 +60,13 @@ export const Reason = TypedText.min(1)
 /** The reason is needed if something that was recorded is changed or cleared. */
 const change = { version, reason: Reason.nullable().default(null) };
 
-export const DetailsToEdit = EditableDetails.extend({ version });
+export const DetailsToEdit = z.object({ version, details: EditableDetails });
 export type DetailsToEdit = z.infer<typeof DetailsToEdit>;
 export const DetailsChange = z.object({ ...change, changes: EditableDetails.partial() });
 export type DetailsChange = z.infer<typeof DetailsChange>;
 
-export const RecordedSpiritualDetails = SpiritualDetails.extend({ version });
+/** The version is 0 while nothing has been recorded. */
+export const RecordedSpiritualDetails = z.object({ version, details: SpiritualDetails });
 export type RecordedSpiritualDetails = z.infer<typeof RecordedSpiritualDetails>;
 export const SpiritualDetailsChange = z.object({ ...change, changes: SpiritualDetails.partial() });
 export type SpiritualDetailsChange = z.infer<typeof SpiritualDetailsChange>;

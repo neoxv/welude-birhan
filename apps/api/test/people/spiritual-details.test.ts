@@ -24,7 +24,7 @@ const result = async (request: ReturnType<TestClient['get']>) => {
 const refused = [403, 'app.no_access'];
 const pathOf = (id: string) => `/api/people/${id}/spiritual-details`;
 const spiritual = async (browser: TestClient, id: string) => {
-  const { version, ...details } = (await browser.get(pathOf(id))).body;
+  const { version, details } = (await browser.get(pathOf(id))).body;
   expect(version).toEqual(expect.any(Number));
   return details;
 };

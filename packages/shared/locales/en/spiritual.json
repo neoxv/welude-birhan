@@ -1,6 +1,7 @@
 {
   "title": "Spiritual",
   "onlyHr": "Only HR Officers and HR Heads see these details, and every view is logged.",
+  "showHistory": "Show the change history",
   "fields": {
     "confessorFather": "Confessor father",
     "repentanceStatusId": "Repentance status"

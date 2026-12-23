@@ -62,8 +62,11 @@ export class SpiritualDetails {
       .select()
       .from(spiritualDetails)
       .where(eq(spiritualDetails.personId, personId));
-    if (!row) return { ...NOTHING, version: 0 };
-    return { ...this.#open<Details>(row.encrypted, presentPlace(personId)), version: row.version };
+    if (!row) return { version: 0, details: NOTHING };
+    return {
+      version: row.version,
+      details: this.#open<Details>(row.encrypted, presentPlace(personId)),
+    };
   }
 
   /** Saves everything or nothing: the changes, their history and the audit entry. */
@@ -78,7 +81,7 @@ export class SpiritualDetails {
         .from(person)
         .where(eq(person.id, personId))
         .for('no key update');
-      const { version: present, ...before } = await this.of(personId);
+      const { version: present, details: before } = await this.of(personId);
       requireSameVersion(version, present);
       const after = { ...before, ...changes };
       const changed = fieldChanges(before, after);

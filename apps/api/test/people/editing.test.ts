@@ -51,12 +51,12 @@ test('every detail can be corrected, and the past values stay with who changed t
     skillIds: [await item(officer, 'skills', 'Voice')],
   };
   // Whatever can be read can be changed, so a new detail cannot be forgotten here.
-  expect(Object.keys(before).sort()).toEqual([...Object.keys(changes), 'version'].sort());
+  expect(Object.keys(before.details).sort()).toEqual(Object.keys(changes).sort());
   system.clock.set('2026-12-21T07:30:00Z');
 
   expect(await result(edit(officer, id, changes, 'The paper form was read wrongly'))).toBe(204);
 
-  const { version, ...after } = (await officer.get(`/api/people/${id}/details`)).body;
+  const { version, details: after } = (await officer.get(`/api/people/${id}/details`)).body;
   expect(after).toEqual(changes);
   expect(version).toBeGreaterThan(before.version);
   const shown = await profile(officer, id);
@@ -80,7 +80,7 @@ test('every detail can be corrected, and the past values stay with who changed t
   );
   expect(Object.fromEntries(recorded)).toEqual(
     Object.fromEntries(
-      Object.entries(changes).map(([field, now]) => [field, { old: before[field], now }]),
+      Object.entries(changes).map(([field, now]) => [field, { old: before.details[field], now }]),
     ),
   );
 });
@@ -130,7 +130,7 @@ test('a reason is needed to change or clear something, not to fill in what is mi
 test('saving what is there already changes nothing and leaves no trace', async ({ system }) => {
   const officer = await signInWith(system, { role: 'records_officer' });
   const id = await register(officer, YONAS);
-  const { version, ...details } = (await officer.get(`/api/people/${id}/details`)).body;
+  const { version, details } = (await officer.get(`/api/people/${id}/details`)).body;
 
   expect(await result(edit(officer, id, { ...details, phones: ['0911 234 567'] }, null))).toBe(204);
 
