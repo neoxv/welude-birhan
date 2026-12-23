@@ -17,7 +17,7 @@
   },
   "since": "{{standing}}, since {{date}}",
   "sinceUntil": "{{standing}}, from {{from}} to {{to}}",
-  "stillPermanentForm": "{{date}}. Probation lasts until a Permanent Form is filed.",
+  "stillPermanentForm": "{{date}} (Probation lasts until a Permanent Form is filed)",
   "forms": {
     "child": "Child Form",
     "temporary": "Temporary Form",

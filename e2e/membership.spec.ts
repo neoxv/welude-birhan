@@ -86,7 +86,7 @@ test('a Learner files a Temporary and then a Permanent Form, and keeps the numbe
   await expect(status).toHaveText(/^The Form is filed\. The Member Number is Y19\d{4}\.$/);
   const memberNumber = /Y19\d{4}/.exec((await status.textContent())!)![0];
   await expect(main).toContainText('Probation, since 11 Tahsas 2019 E.C.');
-  await expect(main).toContainText('10 Megabit 2019 E.C.. Probation lasts until');
+  await expect(main).toContainText('10 Megabit 2019 E.C. (Probation lasts until');
   await expect(page.getByRole('table', { name: 'Filed Forms' })).toContainText(
     /Temporary Form.*Former Sunday school: Example Sunday School/,
   );

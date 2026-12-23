@@ -17,7 +17,7 @@
   },
   "since": "{{standing}}፣ ከ{{date}} ጀምሮ",
   "sinceUntil": "{{standing}}፣ ከ{{from}} እስከ {{to}}",
-  "stillPermanentForm": "{{date}}። ቋሚ ቅጽ እስኪሞላ ድረስ ሙከራው ይቀጥላል።",
+  "stillPermanentForm": "{{date}} (ቋሚ ቅጽ እስኪሞላ ድረስ ሙከራው ይቀጥላል)",
   "forms": {
     "child": "የሕጻናት ቅጽ",
     "temporary": "ጊዜያዊ ቅጽ",
