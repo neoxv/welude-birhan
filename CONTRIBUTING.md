@@ -60,7 +60,7 @@ Copy `identity/session.controller.ts`. In short:
 - Query through `database.connection`. Wrap a change and everything that belongs to it in `database.transaction(async () => ...)`; other modules called inside join the same transaction.
 - A `transaction` inside another is a part of it. If the part fails, only its own changes are undone, so the caller may catch the error and go on, for example with the next row of an import. Without a `transaction` of its own around it, a failed step that is caught leaves its earlier changes in place.
 - Wait for everything inside a transaction before it ends, and run its parts one after the other. Work that outlives its transaction, or that goes on beside an unfinished part, throws. So do not use `Promise.all` where one of the calls may open a transaction.
-- Drizzle wraps database errors: the PostgreSQL code is in `error.cause.code` (`23505` duplicate, `23P01` overlap).
+- Drizzle wraps database errors: the PostgreSQL code is in `error.cause.code` (`23505` duplicate, `23P01` overlap). To turn one into a refusal, name the constraint in the migration and ask `violates(error, 'section_letter_unique')` from `platform/database/violation.ts`.
 - Never use the database's `now()`; pass `clock.now()`. The day at the school is `clock.today()`: until 03:00 in Addis Ababa, the UTC date is still yesterday.
 
 ## Access
@@ -102,6 +102,35 @@ export const PersonProfile = z.object({
 The field becomes optional, and the API leaves it out for anyone without `<group>.view` in that person's Section. For this the handler must return `sectionId` in the same object as the field, also where the contract does not have it; otherwise the request fails. This works inside objects, arrays, tuples, records, unions, intersections and `z.lazy`, also when they are optional, nullable, read-only or have a default. With anything else in `@Returns` in which a restricted field could be missed, such as `.transform()`, `.pipe()`, `.required()`, `z.unknown()` or `z.looseObject()`, the API does not start, and the error names the route. Use `z.json()` for free-form data, which must hold nothing restricted. The filter protects answers made with `@Returns` only: a file, such as an export, must ask `access.may` itself.
 
 **In the web application**, give the page in `feature.tsx` its `needs: ['users.manage']` if its API routes use `@Allow`, or `needsInSection: [...]` if they use `@AllowInSection`. Other users get the no-access page, and no menu item. Within a page, `useAccess()` answers the same questions as above. It only decides what to show.
+
+## Sections, lists and thresholds
+
+The settings module owns them. Add `SettingsModule`, the default export of `modules/settings/index.ts`, to the `imports` of your Nest module, and inject what you need:
+
+```ts
+// Sections: the ages depend on the day. Ask once for many people.
+const sections = await this.sections.on(day); // [{ id, code, name, letter, minAge, maxAge }]
+const section = sectionForAge(sections, ageOn(birthDate, day)); // from @wbssms/shared/settings
+await this.sections.require(sectionId); // the Section today, or 400 settings.section_not_found
+
+// Lists: store the id of the item.
+const reason = await this.lists.require('termination_reasons', id); // 400 settings.item_not_offered
+await this.lists.require('occupations', id, person.occupationId); // may keep an item that is retired
+const { occupations } = await this.lists.all(); // with the retired items, to name those in records
+
+// Thresholds: read them when a rule needs one, because a change applies at once.
+const { failedAttempts, idleMinutes, lateGraceMinutes, lockingDays } =
+  await this.thresholds.current();
+```
+
+- `sectionForAge` answers undefined for a child too young for any Section. Everyone older fits exactly one.
+- The letter is the present one, for a Member Number issued now. A Section's name, letter and ages can change; its id and `code` cannot.
+- Do not test for names. A rule about an item uses its `code`: the reasons `death`, `withdrawal` and `transfer_out` are always there. If a rule needs another, set `fixed` for that item in a migration, so that nobody can retire it.
+- A new list is a value of `ListName`, its items in a migration of the settings module, and texts at `settings:lists` and `settings:items.<list>`. A new threshold is a column and a field of `Thresholds`.
+
+**In the web application**, every signed-in user may read `sectionsQuery` and `listsQuery` from `school.ts`. Offer only items that are not `retired`, and the one that the record already has. Show names through `useSettingNames()`: `name('sections', section)` or `name('items.occupations', item)`. They are stored in English. The Amharic comes from the translation files as long as the name is still the original one; a name that an administrator changed or added is shown as it was typed.
+
+In API tests, `CHILDREN` and `YOUTH` in `support/users.ts` and `SECTIONS` in `support/settings.ts` are the ids of the Sections that every system starts with. In browser tests, the tests of a worker share the settings, so put back what you change.
 
 ## Audit trail
 
@@ -153,6 +182,8 @@ constructor(@Inject(RecordNames) names: RecordNames) {
   names.register('settings.section', { namesOf: (ids) => this.#namesOf(ids) }); // a Map by id
 }
 ```
+
+The name also stands for an id among the changed values, such as the Section of a role.
 
 **Member Numbers** come in the same way, from the membership module (#11). It registers `people.person` with `namesOf`, which gives the Member Number of each Person, and `idOf`, which gives the Person with a Member Number. Nothing else needs to change: the log then shows the number wherever an entry is about a Person, and the Person filter accepts it beside the id. `test/support/example-members.ts` shows how, and `audit-log.test.ts` tests it. **Never register a person's name**: Auditors may not see names.
 

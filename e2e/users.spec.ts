@@ -78,9 +78,15 @@ test('a Section is asked for only where the role can have one', async ({ page })
   await page.getByRole('button', { name: 'Grant the role' }).click();
   await expect(page.getByRole('alert')).toHaveText('A Section Head needs a Section.');
 
-  await page.getByLabel('Section').fill('6f0c1f0e-3f0a-4a53-9d0b-0d6c3f1f0004');
+  await page.getByLabel('Section').selectOption('Youth');
   await page.getByRole('button', { name: 'Grant the role' }).click();
-  await expect(page.getByRole('row', { name: /Section Head.*One Section/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /Section Head.*Youth/ })).toBeVisible();
+  await page.getByLabel('Role', { exact: true }).selectOption('HR Officer');
+  const section = page.getByLabel('Section', { exact: true });
+  await expect(section).toHaveValue('');
+  await expect(section.locator('option')).toHaveText([
+    ...['Whole school', 'Children', 'Juniors', 'Intermediates', 'Youth', 'Adults'],
+  ]);
 });
 
 test('a refused change is explained and changes nothing', async ({ page }) => {

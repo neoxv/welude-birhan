@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import SettingsModule from '../settings/index.ts';
 import { AccessGuard } from './access.guard.ts';
 import { Accounts } from './accounts.ts';
 import { NoAccessFilter } from './no-access.filter.ts';
@@ -10,6 +11,7 @@ import { UsersController } from './users.controller.ts';
 import { Users } from './users.ts';
 
 @Module({
+  imports: [SettingsModule],
   controllers: [SessionController, PreferencesController, UsersController],
   providers: [
     Accounts,

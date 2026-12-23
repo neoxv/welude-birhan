@@ -65,13 +65,18 @@ export function useAuditTexts() {
     return t(`${area}:${group}.${key}`, { defaultValue: name });
   };
 
-  /** A stored value, by the area of its action and the name of its field. */
-  const value = (area: string, field: string, stored: unknown): string => {
+  /** A stored value, by the area of its action and the name of its field. `names` are by id. */
+  const value = (
+    area: string,
+    field: string,
+    stored: unknown,
+    names: Record<string, string> = {},
+  ): string => {
     if (stored === null || stored === undefined || stored === '') return t('audit:entry.nothing');
     if (typeof stored === 'boolean') return t(stored ? 'audit:entry.yes' : 'audit:entry.no');
     if (Array.isArray(stored)) {
       if (stored.length === 0) return t('audit:entry.nothing');
-      return stored.map((item) => value(area, field, item)).join(', ');
+      return stored.map((item) => value(area, field, item, names)).join(', ');
     }
     if (typeof stored === 'object') {
       const approximate = RecordedDate.safeParse(stored);
@@ -81,6 +86,7 @@ export function useAuditTexts() {
     if (i18n.exists(`${area}:values.${field}`)) {
       return t(`${area}:values.${field}`, { value: written });
     }
+    if (Object.hasOwn(names, written)) return names[written]!;
     if (IsoDate.safeParse(written).success) return showDate(written);
     if (IsoDateTime.safeParse(written).success) return showMoment(written);
     return written;
