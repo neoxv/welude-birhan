@@ -1,0 +1,9 @@
+.failure {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-left: 4px solid var(--red-700);
+  background: var(--red-50);
+  color: var(--red-700);
+}

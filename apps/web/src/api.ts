@@ -1,0 +1,59 @@
+import { ApiErrorBody } from '@wbssms/shared/errors';
+import type { ZodType } from 'zod';
+
+/** The API refused a request or could not be reached. Show it with <Failure>. */
+export class ApiFailure extends Error {
+  /** `<area>.<reason>`, whose text is at `<area>:errors.<reason>` in the translation files. */
+  readonly code: string;
+  /** Undefined when no answer came. */
+  readonly status: number | undefined;
+  readonly fields: NonNullable<ApiErrorBody['fields']>;
+
+  constructor(code: string, status?: number, fields: ApiErrorBody['fields'] = []) {
+    super(code);
+    this.code = code;
+    this.status = status;
+    this.fields = fields;
+  }
+}
+
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+/** Makes a request and checks the answer against its contract in packages/shared. */
+export async function request<T>(
+  schema: ZodType<T>,
+  method: Method,
+  path: string,
+  body?: unknown,
+): Promise<T> {
+  return schema.parse(await (await send(method, path, body)).json());
+}
+
+/** For a request whose answer has no body. */
+export async function command(method: Method, path: string, body?: unknown): Promise<void> {
+  await send(method, path, body);
+}
+
+async function send(method: Method, path: string, body?: unknown): Promise<Response> {
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, {
+      method,
+      ...(body !== undefined && {
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    });
+  } catch {
+    throw new ApiFailure('app.unreachable');
+  }
+  if (response.ok) return response;
+  // These come from the proxy when the API itself is not running.
+  if ([502, 503, 504].includes(response.status)) {
+    throw new ApiFailure('app.unreachable', response.status);
+  }
+  const refusal = ApiErrorBody.safeParse(await response.json().catch(() => undefined));
+  throw refusal.success
+    ? new ApiFailure(refusal.data.code, response.status, refusal.data.fields)
+    : new ApiFailure('app.unexpected', response.status);
+}

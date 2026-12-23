@@ -1,0 +1,7 @@
+/* The picture is a disc on a white square; this leaves only the disc. */
+.logo {
+  display: block;
+  flex: none;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}

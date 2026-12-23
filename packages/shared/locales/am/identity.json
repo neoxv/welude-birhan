@@ -1,0 +1,22 @@
+{
+  "signIn": {
+    "title": "ይግቡ",
+    "username": "የተጠቃሚ ስም",
+    "password": "የይለፍ ቃል",
+    "usernameMissing": "የተጠቃሚ ስምዎን ያስገቡ",
+    "passwordMissing": "የይለፍ ቃልዎን ያስገቡ",
+    "submit": "ግባ",
+    "help": "መግባት ካልቻሉ የሥርዓት አስተዳዳሪን እርዳታ ይጠይቁ።"
+  },
+  "signOut": {
+    "action": "ውጣ",
+    "failed": "አልወጡም። እንደገና ይሞክሩ"
+  },
+  "roles": {
+    "system_administrator": "የሥርዓት አስተዳዳሪ"
+  },
+  "errors": {
+    "invalid_credentials": "የተጠቃሚ ስሙ ወይም የይለፍ ቃሉ ትክክል አይደለም። እንደገና ይሞክሩ።",
+    "not_signed_in": "አልገቡም።"
+  }
+}

@@ -1,0 +1,16 @@
+import { useSession } from '../features/identity/session.ts';
+import { SignOutButton } from '../features/identity/sign-out-button.tsx';
+
+/**
+ * Who is signed in, and what they can do with their account. It stands in the bar on a computer and
+ * in the menu on a phone, where the bar has no room for it.
+ */
+export function Account({ look }: { look: 'plain' | 'onGreen' }) {
+  const { user } = useSession();
+  return (
+    <>
+      <span>{user.username}</span>
+      <SignOutButton look={look} />
+    </>
+  );
+}

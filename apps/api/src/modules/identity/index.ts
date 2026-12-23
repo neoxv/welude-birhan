@@ -1,0 +1,4 @@
+/** The public interface of identity and access: everything other modules may use. */
+export { type User, CurrentUser, Public } from './access.ts';
+export { Accounts } from './accounts.ts';
+export { IdentityModule as default } from './identity.module.ts';

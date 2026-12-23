@@ -1,0 +1,7 @@
+package-lock.json
+dist/
+docs/
+GLOSSARY.md
+test-results/
+playwright-report/
+.claude/

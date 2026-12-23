@@ -1,0 +1,5 @@
+{
+  "title": "መነሻ",
+  "welcome": "እንኳን ደህና መጡ፣ {{username}}",
+  "signedInAs": "የገቡት እንደ {{roles}} ነው።"
+}
