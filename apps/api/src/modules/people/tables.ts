@@ -43,6 +43,10 @@ export const sectionPeriod = people.table('section_period', {
   startsOn: date('starts_on').notNull(),
   /** The last day. The day before `startsOn` if it was replaced at once and covers no day. */
   endsOn: date('ends_on'),
+  /** What a decision said that led to it. */
+  reason: text('reason'),
+  decisionReference: text('decision_reference'),
+  decidedAt: timestamp('decided_at', { withTimezone: true }),
 });
 
 export const familyTie = people.table('family_tie', {

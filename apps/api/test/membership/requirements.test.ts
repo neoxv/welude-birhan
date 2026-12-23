@@ -9,10 +9,10 @@ import {
   membershipOf,
   PERMANENT_FORM,
   registerMember,
-  setStatus,
   standingOf,
   TRANSFER,
 } from '../support/membership.ts';
+import { record, signInAsHrHead, termination } from '../support/decisions.ts';
 import { registerWithGuardian } from '../support/family.ts';
 import { bornOn, HANA, register, YONAS } from '../support/people.ts';
 import { queryAsOwner } from '../support/postgres.ts';
@@ -197,7 +197,8 @@ test('a Member files only a Permanent Form, and only once', async ({ system }) =
 test('someone who left the school files no Form', async ({ system }) => {
   const officer = await signInWith(system, { role: 'records_officer' });
   const { id } = await registerMember(officer, YONAS, FIRST_SEMESTER);
-  await setStatus(system, id, 'terminated', '2026-12-20');
+  const head = await signInAsHrHead(system);
+  await record(head, id, await termination(head, '2026-12-20'));
 
   expect((await membershipOf(officer, id)).canFile).toEqual([]);
   for (const form of [FIRST_SEMESTER, PERMANENT_FORM]) {

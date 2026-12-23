@@ -1,6 +1,4 @@
 import type { TestClient } from './client.ts';
-import { queryAsOwner } from './postgres.ts';
-import type { TestSystem } from './system.ts';
 
 /** Forms that have everything they need. */
 export const CHILD_FORM = { type: 'child' };
@@ -56,25 +54,3 @@ export async function standingOf(browser: TestClient, personId: string) {
 /** The Membership as its tab in the profile shows it. */
 export const membershipOf = async (browser: TestClient, personId: string) =>
   (await browser.get(`/api/people/${personId}/membership`)).body;
-
-/**
- * Gives a Member another Status from a day on. There is no route for this until HR Heads can record
- * decisions (#15), which should then replace this.
- */
-export async function setStatus(
-  system: TestSystem,
-  personId: string,
-  status: string,
-  from: string,
-) {
-  await queryAsOwner(
-    system.database,
-    `UPDATE membership.status_period SET ends_on = greatest(date '${from}', starts_on) - 1
-       FROM membership.membership m
-       WHERE m.id = membership_id AND m.person_id = '${personId}'
-         AND (ends_on IS NULL OR ends_on >= '${from}');
-     INSERT INTO membership.status_period (id, membership_id, status, starts_on)
-       SELECT gen_random_uuid(), id, '${status}', '${from}'
-       FROM membership.membership WHERE person_id = '${personId}'`,
-  );
-}

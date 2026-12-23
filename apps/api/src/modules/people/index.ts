@@ -3,3 +3,4 @@ export { PeopleModule as default } from './people.module.ts';
 export { People, type PersonOnDay } from './people.ts';
 export { Standings } from './standings.ts';
 export { Registration } from './registration.ts';
+export { SectionMoves } from './section-moves.ts';

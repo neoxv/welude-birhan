@@ -11,7 +11,7 @@ export const MEMBERSHIP_AGE = 4;
 const optional = <T extends ZodType>(schema: T) => schema.nullable().default(null);
 
 /** What a paper is known by, such as a minute number. Copied as it is, so in any script. */
-const Reference = TypedText.min(1).max(100);
+export const Reference = TypedText.min(1).max(100);
 
 /** That the officer has seen proof, or that the person has declared something. Only yes will do. */
 const Confirmed = z.literal(true);

@@ -115,7 +115,7 @@ test('the application has no right to delete anything about a Membership', async
       `SELECT format('%I.%I', schemaname, tablename) AS name FROM pg_tables
        WHERE schemaname = 'membership'`,
     );
-    expect(rows).toHaveLength(5);
+    expect(rows).toHaveLength(6);
     for (const { name } of rows) {
       await expect(application.query(`DELETE FROM ${name}`)).rejects.toMatchObject({
         code: '42501',

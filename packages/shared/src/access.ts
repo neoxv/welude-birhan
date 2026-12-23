@@ -14,6 +14,8 @@ export const Permission = z.enum([
   'personal_details.edit',
   'spiritual_details.view',
   'spiritual_details.edit',
+  /** Why a Member's standing changed: reasons, minute numbers and letters. */
+  'decision_details.view',
   /** Register people and file Forms. */
   'people.register',
   'duplicates.resolve',
@@ -69,6 +71,7 @@ export const permissionsOf: Record<Role, readonly Permission[]> = {
     'personal_details.edit',
     'spiritual_details.view',
     'spiritual_details.edit',
+    'decision_details.view',
     'people.register',
     'import.upload',
     'cards.manage',
@@ -81,6 +84,7 @@ export const permissionsOf: Record<Role, readonly Permission[]> = {
     'basic_details.view',
     'personal_details.view',
     'spiritual_details.view',
+    'decision_details.view',
     'decisions.record',
     'reports.view',
     'reports.view_totals',
@@ -142,7 +146,7 @@ export class Access {
   }
 }
 
-export type FieldGroup = 'personal_details' | 'spiritual_details';
+export type FieldGroup = 'personal_details' | 'spiritual_details' | 'decision_details';
 
 const fieldGroups = new WeakMap<ZodType, FieldGroup>();
 

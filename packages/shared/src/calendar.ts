@@ -127,6 +127,10 @@ export function monthsAfter(date: IsoDate, months: number): IsoDate {
 /** The date some days later. */
 export const daysAfter = (date: IsoDate, days: number): IsoDate => dateOf(dayNumberOf(date) + days);
 
+/** How many days later the second is. */
+export const daysBetween = (first: IsoDate, second: IsoDate): number =>
+  dayNumberOf(second) - dayNumberOf(first);
+
 export const isApproximate = ({ precision }: RecordedDate): boolean => precision !== 'day';
 
 /**
