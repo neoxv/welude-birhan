@@ -29,7 +29,7 @@ export class SessionController {
   @Returns(CurrentSession, HttpStatus.CREATED)
   @Refuses(
     HttpStatus.UNAUTHORIZED,
-    'The username or the password is wrong, or the account is locked, and it does not say which. Or the password is right, and a code is missing or wrong',
+    'The username or the password is wrong, or the account is locked, and it does not say which. Or the password is right, and a code is missing, wrong or cannot be checked',
   )
   async signIn(
     @Body({ schema: SignInRequest }) credentials: SignInRequest,
@@ -89,13 +89,20 @@ export class SessionController {
   }
 }
 
-/** Whoever has the right password may know that a code is missing. Nobody learns anything else. */
+/** Whoever has the right password may know what is wrong with the code. Nobody learns anything else. */
 function refusalOf(reason: string): ApiError {
   if (reason === 'no_code') {
     return new ApiError(HttpStatus.UNAUTHORIZED, 'identity.code_required', 'A code is needed too');
   }
   if (reason === 'wrong_code') {
     return new ApiError(HttpStatus.UNAUTHORIZED, 'identity.invalid_code', 'The code is not valid');
+  }
+  if (reason === 'codes_unreadable') {
+    return new ApiError(
+      HttpStatus.UNAUTHORIZED,
+      'identity.codes_unreadable',
+      'The server cannot check codes from the app. A recovery code works',
+    );
   }
   return new ApiError(
     HttpStatus.UNAUTHORIZED,

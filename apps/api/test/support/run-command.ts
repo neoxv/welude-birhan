@@ -11,11 +11,12 @@ export function runCommand(
   command: 'setup' | 'restore-access',
   database: TestDatabase,
   { username, password }: { username: string; password: string },
+  encryptionKey = ENCRYPTION_KEY,
 ): Promise<{ exitCode: number | null; output: string }> {
   const file = fileURLToPath(new URL(`../../src/commands/${command}.ts`, import.meta.url));
   return new Promise((resolve, reject) => {
     const running = spawn(process.execPath, ['--import', 'tsx', file, username], {
-      env: { ...process.env, DATABASE_URL: database.applicationUrl, ENCRYPTION_KEY },
+      env: { ...process.env, DATABASE_URL: database.applicationUrl, ENCRYPTION_KEY: encryptionKey },
     });
     let output = '';
     running.stdout.on('data', (data: Buffer) => (output += data.toString()));

@@ -113,7 +113,7 @@ The field becomes optional, and the API leaves it out for anyone without `<group
 
 - **A System Administrator without two-step sign-in** gets 403 `identity.two_step_needed` from every route but those marked `@AnyUser({ beforeTwoStep: true })`, which are only the ones on the way to setting it up. The web application shows that page by itself.
 - **Someone who lost the phone** signs in with a recovery code. Without those either, a System Administrator turns two-step sign-in off on the user's page. If no System Administrator can sign in, whoever runs the server uses `commands/restore-access.ts <username>`, which sets a new password, unlocks the account and turns two-step sign-in off until it is set up again. All of it is in the audit log.
-- **Failed attempts** are judged one after another, under a lock on the account (`lockAccount`). Take the same lock for anything that a sign-in must not overtake, and start a session only while holding it. A refused sign-in never says that an account is locked.
+- **Failed attempts** are judged one after another, under a lock on the account (`lockAccount`). Take the same lock for anything that a sign-in must not overtake, and start a session only while holding it. A refused sign-in never says that an account is locked. Nobody can unlock their own account, or whoever finds a computer signed in could guess the password on and on.
 - **Before something that would let a stranger at an unattended computer keep the account**, ask for the password and do it inside `accounts.withPassword`.
 - **Idle sessions**: `api.ts` sends with each request how long ago the user last touched the page (`x-idle-seconds`). So a page may ask for news as often as it likes without keeping the session alive. A request that changes something counts as activity, so do not send one from a timer. Do not call `fetch` yourself.
 
@@ -129,7 +129,7 @@ const details = JSON.parse(this.encryption.decrypt(stored, place));
 
 - `place` ties a value to its field and record. Decrypting with another one fails, so a value cannot be moved to another record in the database. When records are merged, decrypt and encrypt again.
 - The same value looks different each time, so it cannot be searched or compared. To look something up, store a hash beside it, as for sessions and recovery codes. SHA-256 is enough only for long random values.
-- The key is `ENCRYPTION_KEY`, 32 bytes in base64 (`openssl rand -base64 32`), and the API does not start without it. Compose has a public trial key as its default, and the API warns while that is used. Whoever loses or changes it can never read the values again, so it must be kept apart from the backups of the database.
+- The key is `ENCRYPTION_KEY`, 32 bytes in base64 (`openssl rand -base64 32`), and the API does not start without it. Compose has a public trial key as its default, and the API and the commands on accounts warn while that is used. With another key than before, codes from authenticator apps are refused with `identity.codes_unreadable` and the server log says why; recovery codes and `restore-access` still work. Whoever loses or changes it can never read the values again, so it must be kept apart from the backups of the database.
 
 ## Sections, lists and thresholds
 

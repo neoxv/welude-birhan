@@ -2,7 +2,7 @@ import { expect } from 'vitest';
 import { auditEntries } from '../support/audit.ts';
 import { codeAt } from '../support/authenticator.ts';
 import { runCommand } from '../support/run-command.ts';
-import { ADMINISTRATOR } from '../support/system.ts';
+import { ADMINISTRATOR, TRIAL_KEY } from '../support/system.ts';
 import { test } from '../support/test.ts';
 import { createUser } from '../support/users.ts';
 
@@ -24,6 +24,7 @@ test('whoever runs the server lets the only System Administrator back in', async
   const { exitCode, output } = await runCommand('restore-access', system.database, RESTORED);
 
   expect(output).toContain('almaz');
+  expect(output).not.toContain('trial key');
   expect(exitCode).toBe(0);
   expect((await before.get('/api/session')).status).toBe(401);
   const almaz = await system.signIn(RESTORED);
@@ -35,6 +36,27 @@ test('whoever runs the server lets the only System Administrator back in', async
     { action: 'identity.two_step_reset', actor_id: null },
     { action: 'identity.signed_in' },
   ]);
+});
+
+test('it works and warns when the key is the trial key, and not the one before', async ({
+  system,
+}) => {
+  system.clock.set(new Date().toISOString());
+  const before = await system.signIn(ADMINISTRATOR);
+  const { secret } = (await before.post('/api/two-step/setup')).body;
+  const code = codeAt(secret, system.clock.now());
+  await before.put('/api/two-step', { password: ADMINISTRATOR.password, code });
+
+  const { exitCode, output } = await runCommand(
+    'restore-access',
+    system.database,
+    RESTORED,
+    TRIAL_KEY,
+  );
+
+  expect(exitCode).toBe(0);
+  expect(output).toContain('ENCRYPTION_KEY is the public trial key');
+  await system.signIn(RESTORED);
 });
 
 test('the command helps nobody who could ask a System Administrator', async ({ system }) => {
