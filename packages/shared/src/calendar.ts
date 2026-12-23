@@ -149,6 +149,27 @@ function estimate(entered: EnteredDate, today: IsoDate): IsoDate {
   }
 }
 
+/**
+ * A birth date as it may be stored today, or undefined if it lies wholly in the future. For someone
+ * born this year or this month, the estimate can fall after today; then it becomes today, and stays
+ * approximate. `ageOn` refuses a birth in the future, so do this before asking for an age.
+ */
+export function recordBirth(recorded: RecordedDate, today: IsoDate): RecordedDate | undefined {
+  if (recorded.date <= today) return recorded;
+  if (firstDayOf(recorded) > today) return undefined;
+  return { date: today, precision: recorded.precision };
+}
+
+/** The first day of the month or year that an estimate stands for. */
+function firstDayOf({ date, precision }: RecordedDate): IsoDate {
+  if (precision !== 'month' && precision !== 'year') return date;
+  // The estimate tells which calendar it was typed in: the middles never fall on the same day.
+  const isMiddleOfGregorian = date.endsWith(precision === 'year' ? '-07-01' : '-15');
+  const calendar = isMiddleOfGregorian ? 'gregorian' : 'ethiopian';
+  const { year, month } = toCalendar(calendar, date);
+  return fromCalendar(calendar, { year, month: precision === 'year' ? 1 : month, day: 1 });
+}
+
 /** The reverse of `recordDate`: what to show in a field when a stored date is changed. */
 export function enteredAs(
   { date, precision }: RecordedDate,

@@ -132,6 +132,39 @@ const { failedAttempts, idleMinutes, lateGraceMinutes, lockingDays } =
 
 In API tests, `CHILDREN` and `YOUTH` in `support/users.ts` and `SECTIONS` in `support/settings.ts` are the ids of the Sections that every system starts with. In browser tests, the tests of a worker share the settings, so put back what you change.
 
+## People
+
+The people module owns everyone in the register: names, details, and the Section each person belongs to from one day to another. Add `PeopleModule`, the default export of `modules/people/index.ts`, to the `imports` of your Nest module, store the id of the person, and inject what you need:
+
+```ts
+const person = await this.people.require(id); // today, or 404 people.person_not_found
+const people = await this.people.byIds(ids, day); // a Map by id, as they were on that day
+const roster = await this.people.inSections(sectionIds, day); // ordered by name
+
+await this.registration.registerLearner(newPerson, access); // { id }, joins your transaction
+```
+
+- Each answer is a `PersonOnDay`: the id, the three names, `birthDate`, `sectionId` and `isLearner`. Without a `day`, it is about today. Use the Section of the day in question, such as that of a Session, never today's for the past. Ask once for many people.
+- None of these check who is asking. Call `requireAccess(access, 'basic_details.view', { sectionId, personId })` with today's Section, or limit a list to `access.sections(...)`.
+- `sectionId` is null for someone too young for any Section, who gets none until a Section is recorded. `birthDate` is null only for someone who is on record for another person, such as a guardian: the database asks for a gender and a birth date only of Learners (`learner_from`).
+- **Basic details** are the names, the Section and whether someone is a Learner. Everything else is in the group `personal_details`, including gender, birth date and age. The list of people has basic details only. A route that shows personal details of someone under 18 logs `people.child_details_viewed`, as `people.controller.ts` does.
+- The database refuses two Section periods of one person on the same day (`section_period_overlap`), and any deletion. To change a Section, end the period on the day before and add another. If it began on that same day, it then covers no day, but stays on record.
+- Put `PersonName` and `PhoneNumber` from `@wbssms/shared/people` in the contract of anything that takes a name or a phone. They put it into the one form in which it is stored, so stored phones can be compared directly. `fullName(person)` writes the name.
+
+### Adding to a person
+
+A person's details come in parts: `personal`, `contact` and `work`. A new kind of detail is a part of its own, with files, a table or columns, and a translation area of its own, such as `family.json`. Then branches meet in one line, not in one file.
+
+| To add to              | Do this                                                                                                                                                                                                                                                                                                                   |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The registration form  | A component in `features/people/register/`, named in `register-page.tsx`. It gets `isWrong(field)` and names its inputs after the fields of the contract, such as `contact.phones.0`, or `work.skillIds[]` for several choices. `draft.ts` reads them, so nothing has to be passed up. Put what can wait in a `<details>` |
+| What is sent           | A part of `NewPerson` in `packages/shared/src/people.ts`                                                                                                                                                                                                                                                                  |
+| Saving                 | `Registration.registerLearner`: checks that can refuse come before the transaction, and everything saved is in it. A check that depends on other people belongs inside, behind a lock                                                                                                                                     |
+| How details are stored | `person-details.ts`, which turns the parts into columns and back                                                                                                                                                                                                                                                          |
+| The profile            | A `profileTabs` entry in the `feature.tsx` of _your_ feature, with the permission it `needs`. Its `content` gets the `person` and asks the API for the rest by itself. For more in an existing tab, add a component to that tab in `features/people/profile/`                                                             |
+
+In API tests, `support/people.ts` has `YONAS`, 19 years old, `HANA`, who is 10, `register(officer, HANA)` and `moveToSection`. In browser tests, `signInAs(page, 'section_head', 'Children')` from `e2e/support/users.ts` signs in as a new user with a role.
+
 ## Audit trail
 
 Inject `AuditTrail` from `modules/audit/index.ts`; no import into your Nest module is needed. The user and the time are added by themselves.
@@ -260,6 +293,8 @@ Everything but `day` is approximate; ask `isApproximate(recorded)`. `date` is th
 | Year only          | 1 Megabit                | 1 July    |
 | Estimated age of N | N years and 182 days ago | The same  |
 
+A **birth date** also goes through `recordBirth(recorded, today)` before it is stored or an age is calculated. It gives undefined for a birth in the future, which `ageOn` would not accept. For someone born this year, the estimate may be later than today: then it gives today, still approximate.
+
 To read a date from somewhere other than the date field, such as a spreadsheet, make an `EnteredDate`. `problemWith(entered)` says why it cannot be right (its text is at `calendar:errors.<problem>`), and `recordDate(entered, today)` turns it into a `RecordedDate`.
 
 ### On a page
@@ -306,7 +341,7 @@ In a browser test, find the field with `page.getByRole('group', { name: 'Birth d
 - `features/<feature>/feature.tsx` exports the routes and menu items of a feature; see `features/identity`. State who may open a page with `needs` or `needsInSection`. Menu groups and their order are in `app/feature.ts`.
 - Wrap each page in `<Page title actions>`. Talk to the API with `request(schema, 'GET', '/path')` or `command(...)` from `api.ts` inside TanStack Query, and show errors with `<Failure error>`. When a session ends, the application goes to the sign-in page by itself.
 - A component with rules of its own can be shown and tested before any page uses it, in `apps/web/gallery/`: at `/gallery/` under `npm run dev`, and in browser tests as in `e2e/date-field.spec.ts`. The gallery is not part of the application that is shipped.
-- Say what has just been done with `<Notice>`. List things with `<Table>`. Build new kinds of input on `<Field>`, which gives them their label, hint and error.
+- Say what has just been done with `<Notice>`. List things with `<Table>`. Show names with their values in `<Facts>`. Build new kinds of input on `<Field>`, which gives them their label and hint, and an error that screen readers announce. If something appears when a field is left, wrap it in `afterPress` from `ui/press.ts`: it would otherwise move the button that the user is pressing.
 - Look in `ui/` before making a component, and put a new one there when a second feature needs it. Each has a CSS module beside it.
 - Take colours, spacing and type sizes from `styles/tokens.css`, never as literal values. Green carries the interface, gold only edges a green area, and red means an error and nothing else: mark warnings another way.
 - Anything to tap is at least `var(--touch)` high. The one layout breakpoint is `48rem`.

@@ -9,6 +9,7 @@ import {
   enteredAs,
   formatDate,
   problemWith,
+  recordBirth,
   recordDate,
   startOfDay,
   timeInAddisAbaba,
@@ -236,6 +237,69 @@ describe('recording a date as exactly as it is known', () => {
   ])('$typed is refused: $problem', ({ typed, problem }) => {
     expect(problemWith(typed)).toBe(problem);
     expect(() => recordDate(typed, today)).toThrow(RangeError);
+  });
+});
+
+describe('recording a birth date, which cannot be in the future', () => {
+  const today = '2026-12-20'; // 11 Tahsas 2019
+  const typed = (entered: EnteredDate) => recordBirth(recordDate(entered, today), today);
+  const [ethiopian, gregorian] = ['ethiopian', 'gregorian'] as const;
+
+  test.each<[string, EnteredDate, string]>([
+    ['today', { calendar: ethiopian, precision: 'day', year: 2019, month: 4, day: 11 }, today],
+    ['a past year', { calendar: ethiopian, precision: 'year', year: 2000 }, '2008-03-10'],
+    ['last month', { calendar: ethiopian, precision: 'month', year: 2019, month: 3 }, '2026-11-24'],
+    ['an age of 0', { calendar: ethiopian, precision: 'age', age: 0 }, '2026-06-21'],
+  ])('%s stays as it is', (_, entered, date) => {
+    expect(typed(entered)).toEqual({ date, precision: entered.precision });
+  });
+
+  test.each<[string, string, EnteredDate]>([
+    ['this Ethiopian year', today, { calendar: ethiopian, precision: 'year', year: 2019 }],
+    [
+      'this Ethiopian month',
+      today,
+      { calendar: ethiopian, precision: 'month', year: 2019, month: 4 },
+    ],
+    [
+      'a Gregorian year on its first day',
+      '2027-01-01',
+      { calendar: gregorian, precision: 'year', year: 2027 },
+    ],
+    [
+      'a Gregorian month on its first day',
+      '2027-02-01',
+      { calendar: gregorian, precision: 'month', year: 2027, month: 2 },
+    ],
+    [
+      'Pagume on its first day',
+      '2027-09-06',
+      { calendar: ethiopian, precision: 'month', year: 2019, month: 13 },
+    ],
+  ])('%s has begun, so an estimate after today becomes today', (_, day, entered) => {
+    const recorded = recordDate(entered, day);
+    expect(recorded.date > day).toBe(true);
+    expect(recordBirth(recorded, day)).toEqual({ date: day, precision: entered.precision });
+  });
+
+  test.each<[string, string, EnteredDate]>([
+    ['tomorrow', today, { calendar: ethiopian, precision: 'day', year: 2019, month: 4, day: 12 }],
+    ['next month', today, { calendar: ethiopian, precision: 'month', year: 2019, month: 5 }],
+    ['next Ethiopian year', today, { calendar: ethiopian, precision: 'year', year: 2020 }],
+    // It lies in the Ethiopian year that has begun, but was not typed as that.
+    ['next Gregorian year', '2026-12-31', { calendar: gregorian, precision: 'year', year: 2027 }],
+    [
+      'next Gregorian month',
+      '2027-01-31',
+      { calendar: gregorian, precision: 'month', year: 2027, month: 2 },
+    ],
+    [
+      'a month on the day before it',
+      '2026-12-09',
+      { calendar: ethiopian, precision: 'month', year: 2019, month: 4 },
+    ],
+  ])('%s has not begun, so nobody can be born in it', (_, day, entered) => {
+    expect(recordBirth(recordDate(entered, day), day)).toBeUndefined();
   });
 });
 

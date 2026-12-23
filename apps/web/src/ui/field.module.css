@@ -27,6 +27,14 @@
   font-size: var(--text-small);
 }
 
+/*
+ * Without an error it takes no room, but stays present: screen readers announce only what changes in
+ * an element that they already know.
+ */
+.error:empty {
+  position: absolute;
+}
+
 .hint {
   color: var(--ink-soft);
   font-size: var(--text-small);
