@@ -42,6 +42,10 @@ test('a newcomer is registered with only the essential details, as a Learner', a
       employmentId: null,
       skillIds: [],
     },
+    missing: [
+      ...['baptismalName', 'placeOfBirth', 'address', 'emergencyContact'],
+      ...['educationLevel', 'occupation', 'employment'],
+    ],
   });
 });
 
@@ -94,7 +98,7 @@ test('each essential detail is required', async ({ system }) => {
     grandfatherName: { ...YONAS, grandfatherName: undefined },
     'personal.gender': { ...YONAS, personal: { ...YONAS.personal, gender: undefined } },
     'personal.birthDate': { ...YONAS, personal: { ...YONAS.personal, birthDate: undefined } },
-    'contact.phones': { ...YONAS, contact: { phones: [] } },
+    contact: { ...YONAS, contact: undefined },
   };
 
   for (const [path, person] of Object.entries(without)) {
@@ -150,7 +154,7 @@ test('the Section follows from the age on the day, and starts then', async ({ sy
   system.clock.set('2026-12-20T21:30:00Z'); // Already 21 December at the school.
   const officer = await signInWith(system, { role: 'records_officer' });
   const sectionOf = async (date: string, precision?: string) => {
-    const id = await register(officer, bornOn(YONAS, date, precision));
+    const id = await register(officer, bornOn(HANA, date, precision));
     return (await officer.get(`/api/people/${id}`)).body.sectionId;
   };
 

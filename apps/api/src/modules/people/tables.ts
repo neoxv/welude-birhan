@@ -1,6 +1,6 @@
 import type { Precision } from '@wbssms/shared/calendar';
-import type { Gender } from '@wbssms/shared/people';
-import { date, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import type { ConsentMethod, Gender } from '@wbssms/shared/people';
+import { boolean, date, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 const people = pgSchema('people');
 
@@ -43,4 +43,25 @@ export const sectionPeriod = people.table('section_period', {
   startsOn: date('starts_on').notNull(),
   /** The last day. The day before `startsOn` if it was replaced at once and covers no day. */
   endsOn: date('ends_on'),
+});
+
+export const familyTie = people.table('family_tie', {
+  id: uuid('id').primaryKey(),
+  personId: uuid('person_id').notNull(),
+  /** The parent, guardian, spouse or sibling of the person. */
+  relativeId: uuid('relative_id').notNull(),
+  relationshipId: uuid('relationship_id').notNull(),
+  isPrimaryGuardian: boolean('is_primary_guardian').notNull(),
+  addedAt: timestamp('added_at', { withTimezone: true }).notNull(),
+  /** Null while the tie holds. */
+  endedAt: timestamp('ended_at', { withTimezone: true }),
+});
+
+export const consent = people.table('consent', {
+  id: uuid('id').primaryKey(),
+  personId: uuid('person_id').notNull(),
+  givenBy: uuid('given_by').notNull(),
+  givenOn: date('given_on').notNull(),
+  method: text('method').$type<ConsentMethod>().notNull(),
+  recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
 });

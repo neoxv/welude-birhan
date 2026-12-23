@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import SettingsModule from '../settings/index.ts';
+import { FamilyController } from './family.controller.ts';
+import { Family } from './family.ts';
 import { PeopleController } from './people.controller.ts';
 import { People } from './people.ts';
 import { RegistrationController } from './registration.controller.ts';
@@ -8,8 +10,8 @@ import { SectionPeriods } from './section-periods.ts';
 
 @Module({
   imports: [SettingsModule],
-  controllers: [PeopleController, RegistrationController],
-  providers: [People, Registration, SectionPeriods],
+  controllers: [PeopleController, RegistrationController, FamilyController],
+  providers: [People, Registration, SectionPeriods, Family],
   exports: [People, Registration],
 })
 export class PeopleModule {}

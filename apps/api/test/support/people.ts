@@ -11,13 +11,22 @@ export const YONAS = {
   contact: { phones: ['0911 23 45 67'] },
 };
 
-/** Ten years old on 2026-12-20. */
+/** An adult for the family of someone. Not registered by themselves. */
+export const SARA = {
+  givenName: 'Sara',
+  fatherName: 'Girma',
+  grandfatherName: 'Wolde',
+  phones: ['0933 00 00 01'],
+};
+
+/** Ten years old on 2026-12-20, so with a guardian. */
 export const HANA = {
   givenName: 'Hana',
   fatherName: 'Dawit',
   grandfatherName: 'Alemu',
   personal: { gender: 'female', birthDate: { date: '2016-10-01', precision: 'day' } },
   contact: { phones: ['0922 00 00 01'] },
+  family: { guardian: { relative: { kind: 'new', ...SARA } } },
 };
 
 /** Registers a Learner through the API and gives their id. */

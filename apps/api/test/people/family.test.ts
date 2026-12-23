@@ -1,0 +1,367 @@
+import type { Role } from '@wbssms/shared/identity';
+import { expect } from 'vitest';
+import { auditEntries } from '../support/audit.ts';
+import type { TestClient } from '../support/client.ts';
+import { familyOf, registerWithGuardian, relationship, tie } from '../support/family.ts';
+import { bornOn, HANA, register, SARA, YONAS } from '../support/people.ts';
+import { queryAsOwner } from '../support/postgres.ts';
+import type { TestSystem } from '../support/system.ts';
+import { test } from '../support/test.ts';
+import { CHILDREN, signInWith, YOUTH } from '../support/users.ts';
+
+type Shown = { givenName: string; isPrimaryGuardian: boolean; personId: string; id: string };
+const names = (ties: Shown[]) => ties.map(({ givenName }) => givenName);
+const views = async (system: TestSystem) =>
+  (await auditEntries(system, 'family.guardian_viewed')).map(({ person_id }) => person_id);
+
+test('parents, guardians, spouses and siblings are linked', async ({ system }) => {
+  const officer = await signInWith(system, { role: 'hr_officer' });
+  const { child: hana, guardian: sara } = await registerWithGuardian(officer, HANA);
+  const abel = (await registerWithGuardian(officer, { ...HANA, givenName: 'Abel' })).child;
+  const yonas = await register(officer, YONAS);
+
+  expect((await tie(officer, hana, 'Sibling', abel)).status).toBe(204);
+  expect((await tie(officer, hana, 'Parent', yonas)).status).toBe(204);
+  expect((await tie(officer, sara, 'Spouse', yonas)).status).toBe(204);
+  const added = await officer.post(`/api/people/${yonas}/family`, {
+    relationshipId: await relationship(officer, 'Sibling'),
+    relative: { kind: 'new', ...SARA, givenName: 'Liya', phones: [] },
+  });
+  expect(added.status).toBe(204);
+
+  const ofHana = await familyOf(officer, hana);
+  // The primary guardian comes first.
+  expect(names(ofHana.relatives)).toEqual(['Sara', 'Abel', 'Yonas']);
+  expect(ofHana.relatives.map(({ phones }: typeof SARA) => phones)).toEqual([
+    ['+251933000001'],
+    null,
+    ['+251911234567'],
+  ]);
+  expect(ofHana.dependants).toEqual([]);
+  // Siblings and spouses are that both ways; a parent is not.
+  expect(names((await familyOf(officer, abel)).relatives)).toEqual(['Sara', 'Hana']);
+  const ofYonas = await familyOf(officer, yonas);
+  expect(names(ofYonas.relatives)).toEqual(['Liya', 'Sara']);
+  expect(names(ofYonas.dependants)).toEqual(['Hana']);
+  expect(names((await familyOf(officer, sara)).dependants)).toEqual(['Hana']);
+});
+
+test('the primary guardian can be replaced, but a child is never without one', async ({
+  system,
+}) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const { child, tie: first } = await registerWithGuardian(officer, HANA);
+  const yonas = await register(officer, YONAS);
+  const refusal = async (request: ReturnType<TestClient['get']>) => {
+    const { status, body } = await request;
+    return [status, body.code];
+  };
+  const primary = async () =>
+    (await familyOf(officer, child)).relatives
+      .filter(({ isPrimaryGuardian }: Shown) => isPrimaryGuardian)
+      .map(({ givenName }: Shown) => givenName);
+  const path = `/api/people/${child}/family`;
+
+  expect(await refusal(officer.delete(`${path}/${first}`))).toEqual([
+    400,
+    'family.guardian_required',
+  ]);
+  expect((await tie(officer, child, 'Parent', yonas, true)).status).toBe(204);
+  expect(await primary()).toEqual(['Yonas']);
+
+  // Sara stays a guardian, and can be the primary one again.
+  const [, sara] = (await familyOf(officer, child)).relatives;
+  expect(sara).toMatchObject({ givenName: 'Sara', isResponsible: true });
+  expect((await officer.put(`${path}/${sara.id}/primary-guardian`)).status).toBe(204);
+  expect(await primary()).toEqual(['Sara']);
+
+  const [, father] = (await familyOf(officer, child)).relatives;
+  expect((await officer.delete(`${path}/${father.id}`)).status).toBe(204);
+  expect(names((await familyOf(officer, child)).relatives)).toEqual(['Sara']);
+  expect(await refusal(officer.delete(`${path}/${father.id}`))).toEqual([
+    404,
+    'family.tie_not_found',
+  ]);
+  const kept = await queryAsOwner(
+    system.database,
+    'SELECT count(*)::int AS ended FROM people.family_tie WHERE ended_at IS NOT NULL',
+  );
+  expect(kept).toEqual([{ ended: 4 }]);
+});
+
+test('a guardian whose phone is the only one stays until there is another', async ({ system }) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const { child } = await registerWithGuardian(officer, { ...HANA, contact: { phones: [] } });
+  const silent = { kind: 'new', ...SARA, givenName: 'Marta', phones: [] };
+
+  const { status, body } = await officer.post(`/api/people/${child}/family`, {
+    relationshipId: await relationship(officer, 'Parent'),
+    relative: silent,
+    isPrimaryGuardian: true,
+  });
+
+  expect([status, body.code]).toEqual([400, 'family.phone_missing']);
+  expect(names((await familyOf(officer, child)).relatives)).toEqual(['Sara']);
+  // Nor is Marta on record, whom the refused change would have added.
+  expect((await officer.get('/api/people')).body.total).toBe(2);
+});
+
+test('an older sibling can become the guardian once they are 18', async ({ system }) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const { child: hana } = await registerWithGuardian(officer, HANA);
+  // 18 on 12 Tahsas 2019, which is 21 December 2026.
+  const { child: abel, tie: ofAbel } = await registerWithGuardian(officer, {
+    ...bornOn(HANA, '2008-12-21'),
+    givenName: 'Abel',
+  });
+  // Recorded from the side of Abel, so the tie has to be turned round.
+  await tie(officer, abel, 'Sibling', hana);
+  const sibling = (await familyOf(officer, hana)).relatives.find(
+    ({ givenName }: Shown) => givenName === 'Abel',
+  );
+  const appoint = async () => {
+    const path = `/api/people/${hana}/family/${sibling.id}/primary-guardian`;
+    const { status, body } = await officer.put(path);
+    return [status, body.code];
+  };
+
+  system.clock.set('2026-12-20T20:59:00Z');
+  expect(await appoint()).toEqual([400, 'family.guardian_too_young']);
+  expect((await officer.delete(`/api/people/${abel}/family/${ofAbel}`)).status).toBe(400);
+  system.clock.set('2026-12-20T21:00:00Z');
+  expect(await appoint()).toEqual([204, undefined]);
+  // He needs no guardian himself any more.
+  expect((await officer.delete(`/api/people/${abel}/family/${ofAbel}`)).status).toBe(204);
+
+  const [first] = (await familyOf(officer, hana)).relatives;
+  expect(first).toMatchObject({ givenName: 'Abel', isPrimaryGuardian: true });
+  const { relatives, dependants } = await familyOf(officer, abel);
+  expect([names(relatives), names(dependants)]).toEqual([[], ['Hana']]);
+  // The child's guardian is changed with the child.
+  expect((await officer.delete(`/api/people/${abel}/family/${dependants[0].id}`)).status).toBe(404);
+});
+
+test('consent is recorded with who gave it, when and how', async ({ system }) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const given = { method: 'written', givenOn: '2026-12-18' };
+  const hana = await register(officer, { ...HANA, family: { ...HANA.family, consent: given } });
+  const yonas = await register(officer, YONAS);
+  await tie(officer, hana, 'Parent', yonas);
+  const abel = await registerWithGuardian(officer, { ...HANA, givenName: 'Abel' });
+  await tie(officer, hana, 'Sibling', abel.child);
+  const [, sibling, father] = (await familyOf(officer, hana)).relatives;
+  const record = async (body: object) => {
+    const answer = await officer.post(`/api/people/${hana}/consents`, body);
+    return [answer.status, answer.body.code];
+  };
+
+  const byPhone = { tieId: father.id, method: 'phone', givenOn: '2026-12-20' };
+  expect(await record(byPhone)).toEqual([204, undefined]);
+  expect(await record({ ...byPhone, tieId: sibling.id })).toEqual([400, 'family.not_responsible']);
+  expect(await record({ ...byPhone, tieId: abel.tie })).toEqual([404, 'family.tie_not_found']);
+  expect(await record({ ...byPhone, givenOn: '2026-12-21' })).toEqual([
+    400,
+    'family.consent_in_future',
+  ]);
+  expect(await record({ ...byPhone, method: 'rumour' })).toEqual([400, 'app.invalid_request']);
+
+  const { consents } = await familyOf(officer, hana);
+  expect(consents).toMatchObject([
+    { givenBy: { givenName: 'Yonas' }, method: 'phone', givenOn: '2026-12-20' },
+    { givenBy: { givenName: 'Sara' }, ...given },
+  ]);
+  const alone = { ...YONAS, family: { consent: given } };
+  const { status, body } = await officer.post('/api/people', alone);
+  expect([status, body.code]).toEqual([400, 'family.not_responsible']);
+});
+
+test('relatives are found by name, within the reach of the user', async ({ system }) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const { child, guardian } = await registerWithGuardian(officer, HANA);
+  await register(officer, { ...YONAS, givenName: 'Sari' });
+  await registerWithGuardian(officer, bornOn(HANA, '2010-01-01'), { ...SARA, givenName: 'Sarina' });
+  const find = async (browser: TestClient, name: string) => {
+    const { status, body } = await browser.get(`/api/relatives?name=${encodeURIComponent(name)}`);
+    return status === 200 ? names(body.items) : [status, body.code];
+  };
+
+  expect(await find(officer, 'sar')).toEqual(['Sara', 'Sari', 'Sarina']);
+  expect(await find(officer, 'Sara  GIRMA')).toEqual(['Sara']);
+  expect(await find(officer, 'Sara Dawit')).toEqual([]);
+  expect(await find(officer, '%%')).toEqual([]);
+  expect(await find(officer, 's')).toEqual([400, 'app.invalid_request']);
+  const { items } = (await officer.get('/api/relatives?name=Sara')).body;
+  expect(items).toMatchObject([{ id: guardian, sectionId: null, phones: ['+251933000001'] }]);
+  // A child can be a sibling, but the search does not give away how to reach them.
+  const children = (await officer.get('/api/relatives?name=Hana%20Dawit')).body.items;
+  expect(children.map(({ phones }: typeof SARA) => phones)).toEqual([[], []]);
+
+  const ofChildren = await signInWith(system, { role: 'hr_officer', sectionId: CHILDREN });
+  expect(await find(ofChildren, 'sar')).toEqual(['Sara']);
+  expect(await find(ofChildren, 'hana')).toEqual(['Hana']);
+  expect((await ofChildren.get('/api/relatives?name=hana')).body.items[0].id).toBe(child);
+  for (const grant of [
+    { role: 'system_administrator' as const },
+    { role: 'hr_head' as const },
+    { role: 'section_head' as const, sectionId: CHILDREN },
+    { role: 'attendance_operator' as const },
+    { role: 'auditor' as const },
+  ]) {
+    expect(await find(await signInWith(system, grant), 'sar')).toEqual([403, 'app.no_access']);
+  }
+});
+
+test('each role reaches families as the access table says', async ({ system }) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const { child, tie: tieId } = await registerWithGuardian(officer, HANA);
+  const parent = await relationship(officer, 'Parent');
+  const cases: { role: Role; sectionId?: string; views: boolean; edits: boolean }[] = [
+    { role: 'system_administrator', views: false, edits: false },
+    { role: 'records_officer', views: true, edits: true },
+    { role: 'records_officer', sectionId: YOUTH, views: false, edits: false },
+    { role: 'hr_officer', views: true, edits: true },
+    { role: 'hr_head', views: true, edits: false },
+    { role: 'section_head', sectionId: CHILDREN, views: true, edits: false },
+    { role: 'section_head', sectionId: YOUTH, views: false, edits: false },
+    { role: 'attendance_operator', views: false, edits: false },
+    { role: 'auditor', views: false, edits: false },
+  ];
+
+  for (const { role, sectionId, views: mayView, edits } of cases) {
+    const browser = await signInWith(system, { role, ...(sectionId && { sectionId }) });
+    const path = `/api/people/${child}`;
+    const before = (await views(system)).length;
+    const viewed = await browser.get(`${path}/family`);
+    const label = `${role} ${sectionId ?? ''}`;
+    expect(viewed.status, label).toBe(mayView ? 200 : 403);
+    expect((await views(system)).slice(before), label).toEqual(mayView ? [child] : []);
+
+    const changes = [
+      await browser.post(`${path}/family`, {
+        relationshipId: parent,
+        relative: { kind: 'new', ...SARA },
+      }),
+      await browser.put(`${path}/family/${tieId}/primary-guardian`),
+      await browser.post(`${path}/consents`, {
+        tieId,
+        method: 'spoken',
+        givenOn: '2026-12-20',
+      }),
+      await browser.delete(`${path}/family/${tieId}`),
+    ].map(({ status }) => status);
+    // The last is refused to everyone, because a child needs a guardian.
+    expect(changes, label).toEqual(edits ? [204, 204, 204, 400] : [403, 403, 403, 403]);
+  }
+  const stranger = system.client();
+  expect((await stranger.get(`/api/people/${child}/family`)).status).toBe(401);
+  expect((await officer.get(`/api/people/${crypto.randomUUID()}/family`)).status).toBe(404);
+});
+
+test('a Section Head sees of a guardian elsewhere only the name, relationship and phones', async ({
+  system,
+}) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const { child, guardian } = await registerWithGuardian(officer, HANA);
+  const yonas = await register(officer, {
+    ...YONAS,
+    contact: { phones: ['0911 23 45 67'], address: { subCity: 'Bole' } },
+  });
+  await tie(officer, child, 'Parent', yonas);
+  const abel = (await registerWithGuardian(officer, { ...HANA, givenName: 'Abel' })).child;
+  await tie(officer, child, 'Sibling', abel);
+  const head = await signInWith(system, { role: 'section_head', sectionId: CHILDREN });
+
+  const { relatives } = await familyOf(head, child);
+
+  const [sara, sibling, father] = relatives;
+  const guardianOf = { relationshipId: expect.any(String), id: expect.any(String) };
+  // Sara is in no Section and Yonas in another: neither has a profile that the user may open.
+  expect(sara).toEqual({
+    ...guardianOf,
+    ...{ givenName: 'Sara', fatherName: 'Girma', grandfatherName: 'Wolde' },
+    ...{ personId: null, isPrimaryGuardian: true, isResponsible: true },
+    phones: ['+251933000001'],
+  });
+  expect(father).toEqual({
+    ...guardianOf,
+    ...{ givenName: 'Yonas', fatherName: 'Tesfaye', grandfatherName: 'Bekele' },
+    ...{ personId: null, isPrimaryGuardian: false, isResponsible: true },
+    phones: ['+251911234567'],
+  });
+  expect(sibling).toMatchObject({ personId: abel, phones: null });
+  for (const id of [guardian, yonas]) {
+    expect((await head.get(`/api/people/${id}`)).status).toBe(403);
+    expect((await head.get(`/api/people/${id}/family`)).status).toBe(403);
+  }
+});
+
+test('whoever sees a guardian is logged for each child of theirs', async ({ system }) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  // Hana, and Abel who turns 18 on 21 December.
+  const { child: hana, guardian } = await registerWithGuardian(officer, HANA);
+  const abel = await register(officer, {
+    ...bornOn(HANA, '2008-12-21'),
+    family: { guardian: { relative: { kind: 'existing', id: guardian } } },
+  });
+  const viewer = await signInWith(system, { role: 'hr_head' });
+  const administrator = await system.signInAsAdministrator();
+  const seenAt = async (browser: TestClient, path: string) => {
+    const before = (await views(system)).length;
+    expect((await browser.get(`/api/people/${path}`)).status).toBe(200);
+    return (await views(system)).slice(before).sort();
+  };
+
+  expect(await seenAt(viewer, guardian)).toEqual([hana, abel].sort());
+  expect(await seenAt(viewer, `${guardian}/family`)).toEqual([hana, abel].sort());
+  expect(await seenAt(viewer, `${abel}/family`)).toEqual([abel]);
+  // A profile alone shows nothing about the guardian, nor does a System Administrator see Sara's.
+  expect(await seenAt(viewer, hana)).toEqual([]);
+  expect(await seenAt(administrator, guardian)).toEqual([]);
+
+  system.clock.set('2026-12-21T09:00:00Z');
+  const again = await signInWith(system, { role: 'hr_head' });
+  expect(await seenAt(again, `${guardian}/family`)).toEqual([hana]);
+  expect(await seenAt(again, `${abel}/family`)).toEqual([]);
+});
+
+test('changes to a family are logged for both people, without personal values', async ({
+  system,
+}) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const given = { method: 'spoken', givenOn: '2026-12-20' };
+  const hana = await register(officer, { ...HANA, family: { ...HANA.family, consent: given } });
+  const [sara] = (await familyOf(officer, hana)).relatives;
+  const yonas = await register(officer, YONAS);
+  await tie(officer, hana, 'Parent', yonas);
+  const father = (await familyOf(officer, hana)).relatives[1];
+  await officer.delete(`/api/people/${hana}/family/${father.id}`);
+
+  const hidden = { sensitive: true };
+  const added = await auditEntries(system, 'family.tie_added');
+  expect(added.map(({ record_id, person_id }) => [record_id, person_id])).toEqual([
+    [sara.id, hana],
+    [sara.id, sara.personId],
+    [father.id, hana],
+    [father.id, yonas],
+  ]);
+  expect(added[0]).toMatchObject({
+    record_type: 'family.tie',
+    changes: { relationshipId: hidden, isPrimaryGuardian: { old: null, new: true } },
+    details: {},
+  });
+  expect(await auditEntries(system, 'family.tie_ended')).toHaveLength(2);
+  expect(await auditEntries(system, 'family.relative_added')).toMatchObject([
+    {
+      record_id: sara.personId,
+      person_id: sara.personId,
+      changes: { givenName: hidden, fatherName: hidden, grandfatherName: hidden, phones: hidden },
+    },
+  ]);
+  expect(await auditEntries(system, 'family.consent_recorded')).toMatchObject([
+    { person_id: hana, changes: { givenBy: hidden, method: hidden, givenOn: hidden } },
+  ]);
+  const stored = JSON.stringify(await auditEntries(system));
+  for (const secret of ['Sara', 'Girma', '933000001', 'spoken']) {
+    expect(stored).not.toContain(secret);
+  }
+});

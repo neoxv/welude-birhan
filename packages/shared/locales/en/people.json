@@ -7,6 +7,7 @@
     "count_one": "{{count}} person",
     "count_other": "{{count}} people",
     "standing": "Standing",
+    "profile": "Profile",
     "pages": "Pages",
     "page": "Page {{page}} of {{pages}}",
     "previous": "Previous page",
@@ -16,6 +17,7 @@
   "noMemberNumber": "No Member Number",
   "section": {
     "none": "No Section yet",
+    "notNeeded": "No Section",
     "tooYoung": "Age {{age}}: too young for a Section, and can be registered without one.",
     "suggested": "{{section}} fits the age, {{age}}. Choose another only if there is a reason.",
     "hint": "The Section that fits the age is suggested once the birth date is known.",

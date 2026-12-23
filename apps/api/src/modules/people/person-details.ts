@@ -1,4 +1,11 @@
-import type { NewPerson, PersonProfile, WorkDetails } from '@wbssms/shared/people';
+import {
+  ContactDetails,
+  type NewPerson,
+  type PersonProfile,
+  type Relative,
+  WorkDetails,
+} from '@wbssms/shared/people';
+import { changesBetween } from '../audit/index.ts';
 import type { Lists } from '../settings/index.ts';
 import type { person } from './tables.ts';
 
@@ -28,6 +35,25 @@ export function columnsOf(
     ...work,
     skillIds: [...new Set(work.skillIds)],
   };
+}
+
+/** Of a relative, only the names and phones are asked for. Whatever else there is, is left empty. */
+export function columnsOfRelative(relative: Extract<Relative, { kind: 'new' }>): DetailColumns {
+  const personal = { gender: null, birthDate: null, baptismalName: null, placeOfBirth: null };
+  return columnsOf({
+    ...relative,
+    personal,
+    contact: ContactDetails.parse({ phones: relative.phones }),
+    work: WorkDetails.parse({}),
+  });
+}
+
+/** What the log keeps: which details were given, without their values, for all are personal. */
+export function changesOf(details: DetailColumns) {
+  const given = Object.fromEntries(
+    Object.entries(details).filter(([, value]) => !Array.isArray(value) || value.length > 0),
+  );
+  return changesBetween(null, given, { sensitive: 'all' });
 }
 
 export function detailsOf(row: Row): Details {
