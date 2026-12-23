@@ -1,0 +1,42 @@
+/*
+ * The colours come from the ring of the school's logo: a wide green band, a thin gold one, and red.
+ * Green carries the interface. Gold marks the edge of a green area and nothing else. Red means an
+ * error and nothing else.
+ */
+:root {
+  --green-900: #1a4212;
+  --green-700: #24591a;
+  --green-600: #347a27;
+  --green-100: #dcead6;
+  --green-50: #f0f6ed;
+  --gold: #e8c20c;
+  --red-700: #a92a14;
+  --red-50: #fdf1ee;
+
+  --ink: #1c251a;
+  --ink-soft: #536050;
+  --line: #d3dccf;
+  --line-strong: #7f8d7a;
+  --surface: #ffffff;
+  --ground: #f7f9f6;
+
+  --font-text: 'Noto Sans Variable', 'Noto Sans Ethiopic Variable', system-ui, sans-serif;
+  --font-title: 'Noto Serif Variable', 'Noto Serif Ethiopic Variable', Georgia, serif;
+  --text-small: 0.875rem;
+  --text-body: 1rem;
+  --text-large: 1.25rem;
+  --text-title: 1.75rem;
+
+  /* Steps of 4 px. */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-12: 3rem;
+
+  --radius: 6px;
+  /* The smallest height that a thumb hits reliably. */
+  --touch: 2.75rem;
+}

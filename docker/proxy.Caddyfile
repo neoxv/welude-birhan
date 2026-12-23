@@ -1,0 +1,29 @@
+# The only service reachable from outside. It provides HTTPS, which phone cameras require.
+# For localhost and IP addresses Caddy signs its own certificate; for a public name it gets one from
+# Let's Encrypt.
+{
+	http_port {$HTTP_PORT}
+	https_port {$HTTPS_PORT}
+	# Browsers do not say which site they want when the address is an IP address.
+	default_sni {$SITE_ADDRESS}
+}
+
+# Written out because the redirect Caddy adds by itself leaves out a port other than 443.
+http://{$SITE_ADDRESS} {
+	redir https://{host}:{$HTTPS_PORT}{uri} permanent
+}
+
+{$SITE_ADDRESS} {
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
+		-Server
+	}
+	handle /api/* {
+		reverse_proxy api:3000
+	}
+	handle {
+		reverse_proxy web:80
+	}
+}

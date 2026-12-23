@@ -35,6 +35,8 @@ export async function createApp(config: Config, clock?: Clock): Promise<NestExpr
     {
       logger: ['error', 'warn'],
       abortOnError: false,
+      // Two branches can each add the same path without a conflict in the files.
+      routeConflictPolicy: { duplicate: 'error', shadow: 'warn' },
     },
   );
   app.setGlobalPrefix('api');

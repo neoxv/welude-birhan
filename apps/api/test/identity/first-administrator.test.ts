@@ -1,8 +1,6 @@
-import { expect } from 'vitest';
+import { test as base, expect } from 'vitest';
 import { runSetup } from '../support/setup-command.ts';
-import { ADMINISTRATOR, startTestSystem } from '../support/system.ts';
-import { test as base } from 'vitest';
-import type { TestSystem } from '../support/system.ts';
+import { ADMINISTRATOR, startTestSystem, type TestSystem } from '../support/system.ts';
 
 const test = base.extend<{ system: TestSystem }>({
   // eslint-disable-next-line no-empty-pattern

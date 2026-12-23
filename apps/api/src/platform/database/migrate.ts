@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 
@@ -15,6 +15,8 @@ interface Options {
   ownerUrl: string;
   /** Connects as the application account; its password is taken from here. */
   applicationUrl: string;
+  /** Holds a folder of SQL files for each module. */
+  directory?: string;
   log?: (message: string) => void;
 }
 
@@ -22,9 +24,10 @@ interface Options {
 export async function migrate({
   ownerUrl,
   applicationUrl,
+  directory = migrationsDirectory,
   log = () => {},
 }: Options): Promise<void> {
-  const migrations = await readMigrations();
+  const migrations = await readMigrations(directory);
   const client = new pg.Client({ connectionString: ownerUrl });
   await client.connect();
   try {
@@ -71,14 +74,14 @@ export async function migrate({
 }
 
 /** Ordered by timestamp whatever the module, because a module may build on another's extension. */
-async function readMigrations(): Promise<{ name: string; sql: string }[]> {
-  const files = await readdir(migrationsDirectory, { recursive: true, withFileTypes: true });
+async function readMigrations(directory: string): Promise<{ name: string; sql: string }[]> {
+  const files = await readdir(directory, { recursive: true, withFileTypes: true });
   const migrations = await Promise.all(
     files
       .filter((file) => file.isFile() && !file.name.startsWith('.'))
       .map(async (file) => {
         const path = join(file.parentPath, file.name);
-        const name = path.slice(migrationsDirectory.length + 1).replaceAll('\\', '/');
+        const name = relative(directory, path).replaceAll('\\', '/');
         if (!migrationName.test(name)) {
           throw new Error(`${name} must be named <module>/<YYYYMMDDHHmm>_<what_it_does>.sql`);
         }

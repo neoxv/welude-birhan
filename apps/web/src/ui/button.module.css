@@ -1,0 +1,42 @@
+.button {
+  min-height: var(--touch);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  font: 600 var(--text-body) / 1.4 var(--font-text);
+  cursor: pointer;
+}
+
+.button[aria-disabled] {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.main {
+  background: var(--green-700);
+  color: var(--surface);
+}
+
+.main:hover {
+  background: var(--green-900);
+}
+
+.plain {
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.plain:hover {
+  background: var(--green-50);
+}
+
+.onGreen {
+  border-color: currentcolor;
+  background: transparent;
+  color: var(--surface);
+}
+
+.onGreen:hover {
+  background: var(--green-900);
+}

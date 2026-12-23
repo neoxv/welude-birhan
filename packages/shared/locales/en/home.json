@@ -1,0 +1,5 @@
+{
+  "title": "Home",
+  "welcome": "Welcome, {{username}}",
+  "signedInAs": "You are signed in as {{roles}}."
+}

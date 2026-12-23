@@ -1,0 +1,22 @@
+{
+  "signIn": {
+    "title": "Sign in",
+    "username": "Username",
+    "password": "Password",
+    "usernameMissing": "Enter your username",
+    "passwordMissing": "Enter your password",
+    "submit": "Sign in",
+    "help": "If you cannot sign in, ask a System Administrator for help."
+  },
+  "signOut": {
+    "action": "Sign out",
+    "failed": "Not signed out. Try again"
+  },
+  "roles": {
+    "system_administrator": "System Administrator"
+  },
+  "errors": {
+    "invalid_credentials": "The username or password is wrong. Try again.",
+    "not_signed_in": "You are not signed in."
+  }
+}
