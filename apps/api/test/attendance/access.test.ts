@@ -199,7 +199,7 @@ describe('a Section Head', () => {
 
   test('does not meet people of another Section, even at the own Session', async () => {
     const officer = await signInAs('hr_officer');
-    const id = await openSession(officer, programs.youth, { time: '11:00' });
+    const id = await openSession(officer, programs.youth, { time: '12:00' });
     await checkIn(officer, id, hana);
     const head = await signInAs('section_head', YOUTH);
 

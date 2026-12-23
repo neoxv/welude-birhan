@@ -298,6 +298,24 @@ describe('the name search', () => {
   });
 });
 
+test('each name search is logged with how many it found, and not with the name', async ({
+  system,
+}) => {
+  const { operator, id } = await openedSession(system);
+  const { user } = (await operator.get('/api/session')).body;
+
+  await operator.get(`${SESSIONS}/${id}/name-search?name=hana`);
+  await operator.get(`${SESSIONS}/${id}/name-search?name=nobody`);
+
+  const entries = await auditEntries(system, 'attendance.people_searched');
+  expect(entries).toMatchObject([
+    { actor_id: user.id, record_type: 'attendance.session', record_id: id, person_id: null },
+    { actor_id: user.id, record_type: 'attendance.session', record_id: id, person_id: null },
+  ]);
+  expect(entries.map(({ details }) => details)).toEqual([{ results: 1 }, { results: 0 }]);
+  expect(JSON.stringify(entries)).not.toMatch(/hana|nobody/i);
+});
+
 describe('only while the Session is open', () => {
   const refused = [409, 'attendance.session_not_open'];
 

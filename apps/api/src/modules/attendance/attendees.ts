@@ -9,6 +9,7 @@ import type {
 } from '@wbssms/shared/attendance';
 import { dateInAddisAbaba, type IsoDate } from '@wbssms/shared/calendar';
 import { Clock } from '../../platform/clock.ts';
+import { AuditTrail } from '../audit/index.ts';
 import { People, type PersonOnDay } from '../people/index.ts';
 import { windowOf } from './attendance-window.ts';
 import { Records } from './records.ts';
@@ -32,6 +33,7 @@ export const dayOf = ({ startsAt }: Pick<Session, 'startsAt'>): IsoDate =>
 export class Attendees {
   constructor(
     @Inject(Clock) private readonly clock: Clock,
+    @Inject(AuditTrail) private readonly audit: AuditTrail,
     @Inject(People) private readonly people: People,
     @Inject(Records) private readonly records: Records,
   ) {}
@@ -83,13 +85,23 @@ export class Attendees {
     };
   }
 
-  /** The people with this name whom the user may check in to the Session. */
+  /**
+   * The people with this name whom the user may check in to the Session. The log keeps that they
+   * searched and how many they were shown, but not the name.
+   */
   async search(name: string, session: Session, access: Access): Promise<FoundPeople> {
     const found = await this.people.withName(name, {
       day: dayOf(session),
       sections: access.sections('sessions.run'),
       limit: SEARCH_LIMIT + 1,
     });
-    return { items: found.slice(0, SEARCH_LIMIT), hasMore: found.length > SEARCH_LIMIT };
+    const items = found.slice(0, SEARCH_LIMIT);
+    await this.audit.recordEvent({
+      action: 'attendance.people_searched',
+      recordType: 'attendance.session',
+      recordId: session.id,
+      details: { results: items.length },
+    });
+    return { items, hasMore: found.length > SEARCH_LIMIT };
   }
 }

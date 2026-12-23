@@ -110,13 +110,15 @@
     "sessionId": "Session",
     "status": "Attendance",
     "method": "How",
-    "reason": "Reason"
+    "reason": "Reason",
+    "results": "Results shown"
   },
   "audit": {
     "program_created": "Program created",
     "session_created": "Session set up",
     "session_opened": "Session opened",
-    "person_checked_in": "Person checked in"
+    "person_checked_in": "Person checked in",
+    "people_searched": "People searched by name"
   },
   "records": {
     "program": "Program",

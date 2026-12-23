@@ -110,13 +110,15 @@
     "sessionId": "ክፍለ ጊዜ",
     "status": "ክትትል",
     "method": "እንዴት",
-    "reason": "ምክንያት"
+    "reason": "ምክንያት",
+    "results": "የታዩ ውጤቶች"
   },
   "audit": {
     "program_created": "መርሐ ግብር ተፈጥሯል",
     "session_created": "ክፍለ ጊዜ ተዘጋጅቷል",
     "session_opened": "ክፍለ ጊዜ ተከፍቷል",
-    "person_checked_in": "ሰው ተመዝግቧል"
+    "person_checked_in": "ሰው ተመዝግቧል",
+    "people_searched": "ሰዎች በስም ተፈልገዋል"
   },
   "records": {
     "program": "መርሐ ግብር",
