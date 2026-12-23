@@ -1,0 +1,70 @@
+{
+  "ethiopian": {
+    "day": "{{day}} {{month}} {{year}} E.C.",
+    "month": "{{month}} {{year}} E.C.",
+    "year": "{{year}} E.C.",
+    "months": {
+      "1": "Meskerem",
+      "2": "Tikimt",
+      "3": "Hidar",
+      "4": "Tahsas",
+      "5": "Tir",
+      "6": "Yekatit",
+      "7": "Megabit",
+      "8": "Miyazya",
+      "9": "Ginbot",
+      "10": "Sene",
+      "11": "Hamle",
+      "12": "Nehase",
+      "13": "Pagume"
+    }
+  },
+  "gregorian": {
+    "day": "{{day}} {{month}} {{year}} G.C.",
+    "month": "{{month}} {{year}} G.C.",
+    "year": "{{year}} G.C.",
+    "months": {
+      "1": "January",
+      "2": "February",
+      "3": "March",
+      "4": "April",
+      "5": "May",
+      "6": "June",
+      "7": "July",
+      "8": "August",
+      "9": "September",
+      "10": "October",
+      "11": "November",
+      "12": "December"
+    }
+  },
+  "approximate": "{{date}} (approximate)",
+  "field": {
+    "typedIn": {
+      "ethiopian": "Ethiopian calendar",
+      "gregorian": "Gregorian calendar"
+    },
+    "precision": "How much is known",
+    "precisions": {
+      "day": "Full date",
+      "month": "Month and year",
+      "year": "Year only",
+      "age": "Estimated age"
+    },
+    "day": "Day",
+    "month": "Month",
+    "year": "Year",
+    "age": "Age in years",
+    "chooseMonth": "Choose",
+    "monthOption": "{{number}} – {{name}}",
+    "approximate": "This will be marked as approximate."
+  },
+  "errors": {
+    "incomplete": "Fill in every part of the date, using digits.",
+    "age_incomplete": "Enter the age in digits.",
+    "no_such_month": "This month does not exist.",
+    "no_such_day": "{{month}} {{year}} has only {{count}} days.",
+    "year_out_of_range": "Enter a year from {{first}} to {{last}}.",
+    "age_out_of_range": "Enter an age from 0 to 120."
+  }
+}
