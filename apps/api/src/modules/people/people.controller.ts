@@ -8,6 +8,7 @@ import { AllowInSection, CurrentAccess } from '../../platform/access.ts';
 import { Clock } from '../../platform/clock.ts';
 import { Refuses, Returns } from '../../platform/contract.ts';
 import { AuditTrail } from '../audit/index.ts';
+import { Family } from './family.ts';
 import { People } from './people.ts';
 
 const PersonPath = z.object({ id: z.uuid() });
@@ -19,6 +20,7 @@ export class PeopleController {
     @Inject(People) private readonly people: People,
     @Inject(Clock) private readonly clock: Clock,
     @Inject(AuditTrail) private readonly audit: AuditTrail,
+    @Inject(Family) private readonly family: Family,
   ) {}
 
   /** Lists the people whom the user may see, with basic details only. */
@@ -29,7 +31,7 @@ export class PeopleController {
     return this.people.page(access.sections('basic_details.view'), page);
   }
 
-  /** Shows one person. A view of a child's personal details is logged. */
+  /** Shows one person. A view of the personal details of a child, or of a child's guardian, is logged. */
   @AllowInSection('basic_details.view')
   @Get(':id')
   @Returns(PersonProfile)
@@ -39,14 +41,16 @@ export class PeopleController {
     @Param({ schema: PersonPath }) { id }: z.infer<typeof PersonPath>,
   ) {
     const found = await this.people.requireFor(access, 'basic_details.view', id);
-    const isChild = found.birthDate !== null && isMinor(found.birthDate, this.clock.today());
-    if (isChild && access.may('personal_details.view', found)) {
-      await this.audit.recordEvent({
-        action: 'people.child_details_viewed',
-        recordType: 'people.person',
-        recordId: id,
-        personId: id,
-      });
+    if (access.may('personal_details.view', found)) {
+      if (isMinor(found.birthDate, this.clock.today())) {
+        await this.audit.recordEvent({
+          action: 'people.child_details_viewed',
+          recordType: 'people.person',
+          recordId: id,
+          personId: id,
+        });
+      }
+      await this.family.recordGuardianView(id, 'as guardian');
     }
     return this.people.profile(id);
   }

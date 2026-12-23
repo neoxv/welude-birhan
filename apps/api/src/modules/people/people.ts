@@ -2,11 +2,12 @@ import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { Access, Permission } from '@wbssms/shared/access';
 import type { IsoDate, RecordedDate } from '@wbssms/shared/calendar';
 import type { People as PeoplePage, PersonProfile, PersonSummary } from '@wbssms/shared/people';
-import { and, asc, count, eq, inArray, lte, sql } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, lte, type SQL, sql } from 'drizzle-orm';
 import { requireAccess } from '../../platform/access.ts';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
+import { isIncomplete, knownColumns, missingDetails } from './completeness.ts';
 import { birthDateOf, detailsOf } from './person-details.ts';
 import { covers } from './section-periods.ts';
 import { person, sectionPeriod } from './tables.ts';
@@ -74,7 +75,7 @@ export class People {
   async page(sections: 'all' | readonly string[], page: number): Promise<PeoplePage> {
     const day = this.clock.today();
     const within = sections === 'all' ? undefined : inArray(sectionPeriod.sectionId, [...sections]);
-    const items = await this.#onDay(day)
+    const items = await this.#onDay(day, { isIncomplete: isIncomplete(day) })
       .where(within)
       .orderBy(...byName)
       .limit(PAGE_SIZE)
@@ -90,11 +91,18 @@ export class People {
   /** Everything that is recorded about a person, for a route that leaves out restricted fields. */
   async profile(id: string): Promise<Required<PersonProfile>> {
     const summary = await this.require(id);
-    const [row] = await this.database.connection.select().from(person).where(eq(person.id, id));
-    return { ...summary, ...detailsOf(row!) };
+    const [row] = await this.database.connection
+      .select(knownColumns)
+      .from(person)
+      .where(eq(person.id, id));
+    return {
+      ...summary,
+      ...detailsOf(row!),
+      missing: missingDetails(row!, this.clock.today()),
+    };
   }
 
-  #onDay(day: IsoDate) {
+  #onDay<T extends Record<string, SQL> = Record<never, SQL>>(day: IsoDate, more?: T) {
     return this.database.connection
       .select({
         id: person.id,
@@ -105,13 +113,14 @@ export class People {
         birthDatePrecision: person.birthDatePrecision,
         sectionId: sectionPeriod.sectionId,
         isLearner: sql<boolean>`${lte(person.learnerFrom, day)} IS TRUE`,
+        ...(more as T),
       })
       .from(person)
       .leftJoin(sectionPeriod, and(eq(sectionPeriod.personId, person.id), covers(day)));
   }
 }
 
-const byName = [
+export const byName = [
   asc(person.givenName),
   asc(person.fatherName),
   asc(person.grandfatherName),

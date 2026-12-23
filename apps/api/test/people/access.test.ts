@@ -11,7 +11,7 @@ import { CHILDREN, signInWith, YOUTH } from '../support/users.ts';
 
 const refused = [403, 'app.no_access'];
 const basic = ['fatherName', 'givenName', 'grandfatherName', 'id', 'isLearner', 'sectionId'];
-const personal = [...basic, 'contact', 'personal', 'work'].sort();
+const personal = [...basic, 'contact', 'missing', 'personal', 'work'].sort();
 
 describe('each role', () => {
   let system: TestSystem;
@@ -49,8 +49,9 @@ describe('each role', () => {
       expect.arrayContaining([hana, marta, yonas]),
     );
     expect(total).toBeGreaterThanOrEqual(3);
-    // The list never has more than the basic details, whoever asks.
-    for (const item of items) expect(Object.keys(item).sort()).toEqual(basic);
+    // The list has only the basic details, and whether others are missing for who may see those.
+    const listed = sees === basic ? basic : [...basic, 'isIncomplete'].sort();
+    for (const item of items) expect(Object.keys(item).sort()).toEqual(listed);
     expect(await views()).toBe(viewsBefore);
 
     for (const id of [hana, yonas, marta]) {
@@ -213,7 +214,7 @@ testAlone(
   async ({ system }) => {
     const officer = await signInWith(system, { role: 'hr_officer' });
     // 12 Tahsas 2001, so 18 on 12 Tahsas 2019: 21 December 2026.
-    const id = await register(officer, bornOn(YONAS, '2008-12-21'));
+    const id = await register(officer, bornOn(HANA, '2008-12-21'));
     const viewer = await signInWith(system, { role: 'hr_head' });
     const viewAt = async (now: string) => {
       system.clock.set(now);

@@ -1,9 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { type NewPerson, RegisteredPerson } from '@wbssms/shared/people';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { isMinor, type RecordedDate } from '@wbssms/shared/calendar';
+import { NewPerson, RegisteredPerson } from '@wbssms/shared/people';
+import { type FormEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
-import { request } from '../../../api.ts';
+import { ApiFailure, request } from '../../../api.ts';
+import { useDates } from '../../../dates.ts';
+import { useWrongFields } from '../../../form.ts';
 import { Button } from '../../../ui/button.tsx';
 import { Failure } from '../../../ui/failure.tsx';
 import { Page } from '../../../ui/page.tsx';
@@ -11,6 +14,7 @@ import { peopleKey } from '../people.ts';
 import { JUST_REGISTERED } from '../profile/profile-page.tsx';
 import { ContactFields } from './contact-fields.tsx';
 import { readForm } from './draft.ts';
+import { FamilyFields } from './family-fields.tsx';
 import { OriginFields } from './origin-fields.tsx';
 import { PersonFields } from './person-fields.tsx';
 import styles from './register.module.css';
@@ -22,31 +26,26 @@ export function RegisterPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const form = useRef<HTMLFormElement>(null);
-  const [wrong, setWrong] = useState<string[]>([]);
+  const [birthDate, setBirthDate] = useState<RecordedDate | null>(null);
+  const { today } = useDates();
+  const { isWrong, check, setWrong } = useWrongFields(form);
   const register = useMutation({
     mutationFn: (person: NewPerson) => request(RegisteredPerson, 'POST', '/people', person),
     onSuccess: ({ id }) => {
       void queryClient.invalidateQueries({ queryKey: peopleKey });
       return navigate(`/members/${id}`, { state: JUST_REGISTERED });
     },
+    onError: (error) => {
+      if (error instanceof ApiFailure) setWrong(error.fields.map(({ path }) => path));
+    },
   });
-
-  // Goes to the first field that is wrong, once it says so, and opens the part that it is in.
-  useEffect(() => {
-    const first = form.current?.querySelector<HTMLElement>('[aria-invalid]');
-    first?.closest('details')?.setAttribute('open', '');
-    first?.focus();
-  }, [wrong]);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (register.isPending) return;
-    const { data, error } = readForm(event.currentTarget);
-    setWrong(error?.issues.map(({ path }) => path.join('.')) ?? []);
-    if (data) register.mutate(data);
+    const person = check(NewPerson, readForm(event.currentTarget));
+    if (person) register.mutate(person);
   };
-  const isWrong = (field: string) =>
-    wrong.some((path) => path === field || path.startsWith(`${field}.`));
 
   return (
     <Page
@@ -55,7 +54,8 @@ export function RegisterPage() {
     >
       <p>{t('people:register.explanation')}</p>
       <form ref={form} className={styles.form} noValidate onSubmit={submit}>
-        <PersonFields isWrong={isWrong} />
+        <PersonFields isWrong={isWrong} onBirthDate={setBirthDate} />
+        {isMinor(birthDate, today) && <FamilyFields isWrong={isWrong} />}
         <ContactFields isWrong={isWrong} />
         <OriginFields isWrong={isWrong} />
         <WorkFields isWrong={isWrong} />

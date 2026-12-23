@@ -1,6 +1,6 @@
 import { z, type ZodType } from 'zod';
 import { inFieldGroup } from './access.ts';
-import { RecordedDate } from './calendar.ts';
+import { IsoDate, RecordedDate } from './calendar.ts';
 import { EnglishText } from './text.ts';
 
 /** A detail that may be missing. Leaving it out of a request is the same as sending null. */
@@ -37,7 +37,7 @@ function internationalNumber(typed: string): string {
 export const Gender = z.enum(['female', 'male']);
 export type Gender = z.infer<typeof Gender>;
 
-const Names = z.object({
+export const Names = z.object({
   givenName: PersonName,
   fatherName: PersonName,
   grandfatherName: PersonName,
@@ -88,13 +88,44 @@ export const WorkDetails = z.object({
 });
 export type WorkDetails = z.infer<typeof WorkDetails>;
 
+/** Someone to record as family: a person on record already, or a new one who need not be a Learner. */
+export const Relative = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('existing'), id: z.uuid() }),
+  Names.extend({ kind: z.literal('new'), phones: z.array(PhoneNumber).max(5).default([]) }),
+]);
+export type Relative = z.infer<typeof Relative>;
+
+/** How a guardian gave consent: on paper, in person, or by phone. */
+export const ConsentMethod = z.enum(['written', 'spoken', 'phone']);
+export type ConsentMethod = z.infer<typeof ConsentMethod>;
+
+/** That a guardian agreed to the school keeping a child's details. */
+export const NewConsent = z.object({ method: ConsentMethod, givenOn: IsoDate });
+export type NewConsent = z.infer<typeof NewConsent>;
+
+export const NewFamily = z.object({
+  /** The adult who is responsible for the person. Required under 18. */
+  guardian: optional(
+    z.object({
+      /** An item in the list of relationships: what they are to the person. If left out, Guardian. */
+      relationshipId: optional(z.uuid()),
+      relative: Relative,
+    }),
+  ),
+  /** Given by that guardian. It can be recorded later as well. */
+  consent: optional(NewConsent),
+});
+export type NewFamily = z.infer<typeof NewFamily>;
+
 /** A newcomer to register as a Learner. */
 export const NewPerson = Names.extend({
   /** The Section that fits their age, if left out. Someone too young for any has none. */
   sectionId: z.uuid().optional(),
   personal: PersonalDetails,
-  contact: ContactDetails.extend({ phones: ContactDetails.shape.phones.min(1) }),
+  /** One phone is required, of their own or of the guardian. */
+  contact: ContactDetails,
   work: WorkDetails.prefault({}),
+  family: NewFamily.prefault({}),
 });
 export type NewPerson = z.infer<typeof NewPerson>;
 
@@ -111,6 +142,21 @@ export const PersonSummary = Names.extend({
 });
 export type PersonSummary = z.infer<typeof PersonSummary>;
 
+/** What a profile is incomplete without, as long as it applies to the person. */
+export const MissingDetail = z.enum([
+  'primaryGuardian',
+  'guardianPhone',
+  'consent',
+  'baptismalName',
+  'placeOfBirth',
+  'address',
+  'emergencyContact',
+  'educationLevel',
+  'occupation',
+  'employment',
+]);
+export type MissingDetail = z.infer<typeof MissingDetail>;
+
 export const PersonProfile = PersonSummary.extend({
   personal: inFieldGroup(
     'personal_details',
@@ -119,6 +165,8 @@ export const PersonProfile = PersonSummary.extend({
   ),
   contact: inFieldGroup('personal_details', ContactDetails),
   work: inFieldGroup('personal_details', WorkDetails),
+  /** The profile is complete once nothing is missing. */
+  missing: inFieldGroup('personal_details', z.array(MissingDetail)),
 });
 export type PersonProfile = z.infer<typeof PersonProfile>;
 
@@ -127,7 +175,9 @@ export type PeopleQuery = z.infer<typeof PeopleQuery>;
 
 export const People = z.object({
   /** One page, ordered by name. */
-  items: z.array(PersonSummary),
+  items: z.array(
+    PersonSummary.extend({ isIncomplete: inFieldGroup('personal_details', z.boolean()) }),
+  ),
   /** How many there are on all pages. */
   total: z.int(),
   pageSize: z.int(),

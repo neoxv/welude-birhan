@@ -7,6 +7,7 @@ import { NotFoundPage } from '../../../app/not-found-page.tsx';
 import { Failure } from '../../../ui/failure.tsx';
 import { Notice } from '../../../ui/notice.tsx';
 import { Page } from '../../../ui/page.tsx';
+import { Missing } from '../../family/missing.tsx';
 import { useAccess } from '../../identity/session.ts';
 import { personQuery, useSectionNames } from '../people.ts';
 import styles from '../people.module.css';
@@ -43,6 +44,7 @@ function Profile({ person }: { person: PersonProfile }) {
     <Page title={fullName(person)} actions={<Link to="/members">{t('people:list.all')}</Link>}>
       <Notice>{state?.justRegistered ? t('people:register.done') : undefined}</Notice>
       <Standing person={person} />
+      <Missing details={person.missing} />
       <nav aria-label={t('people:profile.tabs')} className={styles.tabs}>
         {tabs.map((tab, index) => (
           <NavLink
@@ -64,6 +66,7 @@ function Profile({ person }: { person: PersonProfile }) {
 function Standing({ person: { isLearner, sectionId } }: { person: PersonProfile }) {
   const { t } = useTranslation();
   const sectionName = useSectionNames();
+  const noSection = isLearner ? t('people:section.none') : t('people:section.notNeeded');
   return (
     <div className={styles.standing}>
       {isLearner && (
@@ -72,7 +75,7 @@ function Standing({ person: { isLearner, sectionId } }: { person: PersonProfile 
           <span>{t('people:noMemberNumber')}</span>
         </>
       )}
-      <span>{sectionId ? sectionName(sectionId) : t('people:section.none')}</span>
+      <span>{sectionId ? sectionName(sectionId) : noSection}</span>
     </div>
   );
 }

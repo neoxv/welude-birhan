@@ -166,10 +166,11 @@ export function recordBirth(recorded: RecordedDate, today: IsoDate): RecordedDat
 
 /**
  * Whether someone counts as a child, which is until they are certainly 18: with an approximate birth
- * date, until the last birthday it leaves open. For everything that protects children.
+ * date, until the last birthday it leaves open. For everything that protects children. Someone without
+ * a birth date is on record only for another person, such as a guardian, and is taken for an adult.
  */
-export const isMinor = (birthDate: RecordedDate, on: IsoDate): boolean =>
-  spanOf(birthDate).last > yearsBefore(on, 18);
+export const isMinor = (birthDate: RecordedDate | null, on: IsoDate): boolean =>
+  birthDate !== null && spanOf(birthDate).last > yearsBefore(on, 18);
 
 /** The first and the last day that a recorded date may stand for. */
 function spanOf({ date, precision }: RecordedDate): { first: IsoDate; last: IsoDate } {
