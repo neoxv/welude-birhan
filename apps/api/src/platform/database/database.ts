@@ -16,15 +16,23 @@ type Connection = Pick<
   | '$count'
 >;
 
+interface Transaction {
+  connection: Pick<NodePgDatabase, 'transaction'> & Connection;
+  outer: Transaction | undefined;
+  /** The transaction now running inside this one. */
+  part?: Promise<unknown> | undefined;
+  hasEnded: boolean;
+}
+
 /**
  * Access to PostgreSQL. Inside `transaction`, every query made through `connection` joins that
  * transaction, including queries made by other modules, so a change and what it causes elsewhere are
- * saved together or not at all.
+ * saved together or not at all. Work that outlives its transaction gets an error, not a connection.
  */
 export class Database implements OnApplicationShutdown {
   readonly #pool: pg.Pool;
   readonly #database: NodePgDatabase;
-  readonly #current = new AsyncLocalStorage<Connection>();
+  readonly #current = new AsyncLocalStorage<Transaction>();
 
   constructor(url: string) {
     this.#pool = new pg.Pool({ connectionString: url, max: 10 });
@@ -36,17 +44,46 @@ export class Database implements OnApplicationShutdown {
   }
 
   get connection(): Connection {
-    return this.#current.getStore() ?? this.#database;
+    return this.#usable()?.connection ?? this.#database;
   }
 
   get inTransaction(): boolean {
-    return this.#current.getStore() !== undefined;
+    return this.#usable() !== undefined;
   }
 
-  /** Runs `work` in a transaction. A call inside another transaction joins the outer one. */
+  /**
+   * Runs `work` in a transaction. A call inside another transaction makes a part of it: if the part
+   * fails, only its own changes are undone, and the caller may catch the error and go on.
+   */
   async transaction<T>(work: () => Promise<T>): Promise<T> {
-    if (this.#current.getStore()) return work();
-    return this.#database.transaction((transaction) => this.#current.run(transaction, work));
+    const outer = this.#usable();
+    const result = (outer?.connection ?? this.#database).transaction(async (connection) => {
+      const current: Transaction = { connection, outer, hasEnded: false };
+      try {
+        return await this.#current.run(current, work);
+      } finally {
+        current.hasEnded = true;
+        // A part that nobody waited for must let go of the connection before it is given back.
+        await current.part?.catch(() => {});
+      }
+    });
+    if (!outer) return result;
+    outer.part = result;
+    try {
+      return await result;
+    } finally {
+      outer.part = undefined;
+    }
+  }
+
+  /** The transaction around the caller, if there is one. */
+  #usable(): Transaction | undefined {
+    const current = this.#current.getStore();
+    for (let around = current; around; around = around.outer) {
+      if (around.hasEnded) throw new Error('This transaction has ended. Wait for all work in it');
+    }
+    if (current?.part) throw new Error('Wait for the transaction inside this one before going on');
+    return current;
   }
 
   async onApplicationShutdown(): Promise<void> {
