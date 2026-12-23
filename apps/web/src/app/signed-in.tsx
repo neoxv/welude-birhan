@@ -26,7 +26,8 @@ export function SignedIn() {
 
   if (isSignedIn(session)) {
     return (
-      <SessionContext value={session}>
+      // For another user the pages start anew, with nothing that the last one had open or typed.
+      <SessionContext key={session.user.id} value={session}>
         <Watched />
       </SessionContext>
     );
