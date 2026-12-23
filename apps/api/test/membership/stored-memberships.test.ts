@@ -81,6 +81,32 @@ test('a number belongs to one Member, with a hyphen or without', async ({ system
   }
 });
 
+test('the database refuses to change a Member Number, whatever the application does', async ({
+  system,
+}) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  await registerMember(officer, YONAS, FIRST_SEMESTER);
+  const application = new pg.Client({ connectionString: system.database.applicationUrl });
+  await application.connect();
+  try {
+    for (const change of [
+      "member_number = 'Y190009'",
+      "joined_on = '2020-01-01'",
+      'person_id = gen_random_uuid()',
+      'id = gen_random_uuid()',
+    ]) {
+      await expect(
+        application.query(`UPDATE membership.membership SET ${change}`),
+        change,
+      ).rejects.toMatchObject({ code: '42501' });
+    }
+    // An old paper may turn up later.
+    await application.query("UPDATE membership.membership SET old_paper_id = '88/A'");
+  } finally {
+    await application.end();
+  }
+});
+
 test('the application has no right to delete anything about a Membership', async ({ system }) => {
   const application = new pg.Client({ connectionString: system.database.applicationUrl });
   await application.connect();
