@@ -6,7 +6,7 @@ import { NewPassword, Username } from '@wbssms/shared/identity';
 import { z } from 'zod';
 import { createRootModule } from '../create-app.ts';
 import { Accounts } from '../modules/identity/index.ts';
-import { readConfig } from '../platform/config.ts';
+import { readConfig, warnOfTrialKey } from '../platform/config.ts';
 import { logUncaughtErrors, SafeLogger } from '../platform/safe-log.ts';
 
 const Credentials = z.object({ username: Username, password: NewPassword });
@@ -22,6 +22,8 @@ export async function runAccountCommand(
   ) => Promise<{ done: string } | { refused: string }>,
 ): Promise<void> {
   logUncaughtErrors();
+  const config = readConfig();
+  warnOfTrialKey(config);
   const given = {
     username: process.argv[2] ?? (await ask('Username: ')),
     password: await ask('New password: ', { hidden: true }),
@@ -34,7 +36,7 @@ export async function runAccountCommand(
     return fail(problems.join('\n'));
   }
 
-  const app = await NestFactory.createApplicationContext(await createRootModule(readConfig()), {
+  const app = await NestFactory.createApplicationContext(await createRootModule(config), {
     logger: new SafeLogger({ logLevels: ['error', 'warn', 'fatal'] }),
     abortOnError: false,
   });

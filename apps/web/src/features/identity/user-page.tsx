@@ -11,6 +11,7 @@ import { Page } from '../../ui/page.tsx';
 import { Table } from '../../ui/table.tsx';
 import { GrantForm } from './grant-form.tsx';
 import { UserProtection } from './user-protection.tsx';
+import { useSession } from './session.ts';
 import { useGrantTexts, useUserChange, userQuery } from './users.ts';
 import styles from './users.module.css';
 
@@ -34,6 +35,7 @@ export function UserPage() {
 function User({ user }: { user: UserAccount }) {
   const { t } = useTranslation();
   const texts = useGrantTexts();
+  const isOwn = useSession().user.id === user.id;
   const [done, setDone] = useState<string>();
   const [grantsMade, setGrantsMade] = useState(0);
   const path = `/users/${user.id}`;
@@ -60,7 +62,7 @@ function User({ user }: { user: UserAccount }) {
       {error && <Failure error={error} />}
       <section className={styles.form}>
         <p>{t(standingOf(user))}</p>
-        {user.locked && (
+        {user.locked && !isOwn && (
           <Button
             busy={unlock.isPending}
             onClick={() => {
