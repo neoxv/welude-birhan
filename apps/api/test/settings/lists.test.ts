@@ -29,7 +29,10 @@ test('every signed-in user can read the lists, which start with the words of the
   const fixed = Object.values(body.lists as Record<string, Item[]>)
     .flat()
     .filter((item) => item.fixed);
-  expect(fixed.map(({ code }) => code)).toEqual(['death', 'withdrawal', 'transfer_out']);
+  expect(fixed.map(({ code }) => code)).toEqual([
+    ...['guardian', 'parent', 'spouse', 'sibling'],
+    ...['death', 'withdrawal', 'transfer_out'],
+  ]);
   expect((await system.client().get('/api/lists')).status).toBe(401);
 });
 

@@ -1,5 +1,5 @@
 import { expect } from 'vitest';
-import { HANA, register, YONAS } from '../support/people.ts';
+import { register, YONAS } from '../support/people.ts';
 import { test } from '../support/test.ts';
 import { signInWith } from '../support/users.ts';
 
@@ -8,7 +8,7 @@ test('the register is read page by page, ordered by name', async ({ system }) =>
   const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
   for (const letter of letters.toReversed()) {
     await register(officer, { ...YONAS, givenName: `${letter}bel` });
-    await register(officer, { ...HANA, givenName: `${letter}bel` });
+    await register(officer, { ...YONAS, givenName: `${letter}bel`, fatherName: 'Dawit' });
   }
 
   const [first, second, third] = await Promise.all(
@@ -17,7 +17,7 @@ test('the register is read page by page, ordered by name', async ({ system }) =>
 
   expect([first.total, first.pageSize]).toEqual([52, 50]);
   const names = [...first.items, ...second.items].map(
-    ({ givenName, fatherName }: typeof HANA) => `${givenName} ${fatherName}`,
+    ({ givenName, fatherName }: typeof YONAS) => `${givenName} ${fatherName}`,
   );
   expect(names).toEqual(
     letters.flatMap((letter) => [`${letter}bel Dawit`, `${letter}bel Tesfaye`]),

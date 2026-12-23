@@ -205,6 +205,8 @@ describe('the name search', () => {
     expect(await search('alemu')).toEqual(['Gebre', 'Hana']);
     expect(await search('mariam')).toEqual(['Gebre']);
     expect(await search('Hana Tesfaye')).toEqual([]);
+    // Hana's guardian, who is on record only for her.
+    expect(await search('sara')).toEqual([]);
     // These mean something to the database, and nothing here.
     for (const sign of ['%%', '__', '\\\\']) expect(await search(sign)).toEqual([]);
     for (const short of ['', ' ', 'h ']) {

@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { fullName } from '@wbssms/shared/people';
+import { fullName, type People } from '@wbssms/shared/people';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { Failure } from '../../ui/failure.tsx';
 import { Page } from '../../ui/page.tsx';
 import { Table } from '../../ui/table.tsx';
+import { IncompleteMark } from '../family/missing.tsx';
 import { useAccess } from '../identity/session.ts';
 import { peopleQuery, useSectionNames } from './people.ts';
 import styles from './people.module.css';
@@ -57,13 +58,24 @@ export function PeoplePage() {
             },
             {
               label: t('people:fields.sectionId'),
-              cell: ({ sectionId }) =>
-                sectionId ? sectionName(sectionId) : t('people:section.none'),
+              cell: ({ sectionId, isLearner }) => {
+                if (sectionId) return sectionName(sectionId);
+                return isLearner ? t('people:section.none') : t('people:section.notNeeded');
+              },
             },
             {
               label: t('people:list.standing'),
               cell: ({ isLearner }) => isLearner && t('people:learner'),
             },
+            ...(access.mayAnywhere('personal_details.view')
+              ? [
+                  {
+                    label: t('people:list.profile'),
+                    cell: ({ isIncomplete }: People['items'][number]) =>
+                      isIncomplete && <IncompleteMark />,
+                  },
+                ]
+              : []),
           ]}
         />
       )}

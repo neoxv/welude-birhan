@@ -13,8 +13,13 @@ import { useAccess } from '../../identity/session.ts';
 import type { PartProps } from './draft.ts';
 import styles from './register.module.css';
 
+interface Props extends PartProps {
+  /** Tells the other parts, such as whether the person needs a guardian. */
+  onBirthDate: (birthDate: RecordedDate | null) => void;
+}
+
 /** Who the person is, and the Section that follows from their age. */
-export function PersonFields({ isWrong }: PartProps) {
+export function PersonFields({ isWrong, onBirthDate }: Props) {
   const { t } = useTranslation();
   const { today } = useDates();
   const [typed, setTyped] = useState<DateFieldValue>();
@@ -56,7 +61,10 @@ export function PersonFields({ isWrong }: PartProps) {
       <DateField
         label={t('people:fields.birthDate')}
         approximate
-        onChange={setTyped}
+        onChange={(value) => {
+          setTyped(value);
+          onBirthDate((value && value !== 'invalid' && recordBirth(value, today)) || null);
+        }}
         error={birthDateProblem()}
       />
       {birthDate && (

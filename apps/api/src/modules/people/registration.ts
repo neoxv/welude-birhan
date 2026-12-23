@@ -10,7 +10,8 @@ import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
 import { AuditTrail, changesBetween } from '../audit/index.ts';
 import { Lists, Sections } from '../settings/index.ts';
-import { columnsOf, type DetailColumns, requireOfferedItems } from './person-details.ts';
+import { Family } from './family.ts';
+import { changesOf, columnsOf, requireOfferedItems } from './person-details.ts';
 import { SectionPeriods } from './section-periods.ts';
 import { person } from './tables.ts';
 
@@ -24,11 +25,12 @@ export class Registration {
     @Inject(Sections) private readonly sections: Sections,
     @Inject(Lists) private readonly lists: Lists,
     @Inject(SectionPeriods) private readonly sectionPeriods: SectionPeriods,
+    @Inject(Family) private readonly family: Family,
   ) {}
 
   /**
-   * Registers a newcomer as a Learner from today on. First come the checks, which change nothing;
-   * then everything about the person is saved in one transaction, or nothing is.
+   * Registers a newcomer as a Learner from today on. First come the checks that need nothing saved;
+   * then everything is saved in one transaction, a new guardian too, or nothing is.
    */
   async registerLearner(newcomer: NewPerson, access: Access): Promise<{ id: string }> {
     const today = this.clock.today();
@@ -52,8 +54,12 @@ export class Registration {
         recordType: 'people.person',
         recordId: id,
         personId: id,
-        changes: changesOf(details, sectionId),
+        changes: {
+          ...changesOf(details),
+          ...changesBetween(null, { sectionId }, { sensitive: [] }),
+        },
       });
+      await this.family.begin(id, newcomer.family, access);
       return { id };
     });
   }
@@ -84,15 +90,4 @@ function possibleBirth(typed: RecordedDate, today: IsoDate): RecordedDate {
     'Nobody can be born after today',
     [{ path: 'personal.birthDate', message: 'must not be in the future' }],
   );
-}
-
-/** What the log keeps: which details were given, without their values, for all are personal. */
-function changesOf(details: DetailColumns, sectionId: string | null) {
-  const given = Object.fromEntries(
-    Object.entries(details).filter(([, value]) => !Array.isArray(value) || value.length > 0),
-  );
-  return {
-    ...changesBetween(null, given, { sensitive: 'all' }),
-    ...changesBetween(null, { sectionId }, { sensitive: [] }),
-  };
 }

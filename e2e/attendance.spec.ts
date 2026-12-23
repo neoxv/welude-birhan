@@ -3,6 +3,9 @@ import amharic from '../packages/shared/locales/am/attendance.json' with { type:
 import { expect, expectAccessible, openMenu, type Page, test, uniqueName } from './support/test.ts';
 import { signInAs } from './support/users.ts';
 
+const TEN = '2016-10-01';
+const NINETEEN = '2007-09-12';
+
 /** Registers a Learner of 10 or 19 years with a request, as the pages for it have their own tests. */
 async function register(page: Page, givenName: string, birthDate: string): Promise<string> {
   const letters = [...crypto.randomUUID().slice(0, 8)].map((digit) =>
@@ -16,13 +19,25 @@ async function register(page: Page, givenName: string, birthDate: string): Promi
       grandfatherName: 'Bekele',
       personal: { gender: 'female', birthDate: { date: birthDate, precision: 'day' } },
       contact: { phones: ['0911 23 45 67'] },
+      // Someone under 18 needs a guardian.
+      ...(birthDate === TEN && {
+        family: {
+          guardian: {
+            relative: {
+              kind: 'new',
+              givenName: 'Sara',
+              fatherName,
+              grandfatherName: 'Wolde',
+              phones: ['0933 00 00 01'],
+            },
+          },
+        },
+      }),
     },
   });
   expect(response.status()).toBe(201);
   return `${givenName} ${fatherName} Bekele`;
 }
-const TEN = '2016-10-01';
-const NINETEEN = '2007-09-12';
 
 test('from a new Program to a Session that fills up', async ({ page, browser, system }) => {
   await system.setClock('2026-12-20T05:50:00Z');

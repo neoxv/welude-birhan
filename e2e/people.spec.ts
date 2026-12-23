@@ -1,30 +1,8 @@
 import amharicPreferences from '../packages/shared/locales/am/preferences.json' with { type: 'json' };
 import amharic from '../packages/shared/locales/am/people.json' with { type: 'json' };
-import { expect, expectAccessible, openMenu, type Page, signIn, test } from './support/test.ts';
+import { fillEssentials, fillGuardian, uniquePerson } from './support/people.ts';
+import { expect, expectAccessible, openMenu, signIn, test } from './support/test.ts';
 import { signInAs } from './support/users.ts';
-
-// The tests of a worker share one register, so each registers people with names of its own.
-const uniquePerson = (givenName: string) => {
-  const letters = [...crypto.randomUUID().slice(0, 8)].map((digit) =>
-    String.fromCharCode(97 + Number.parseInt(digit, 16)),
-  );
-  return { givenName, fatherName: `T${letters.join('')}`, grandfatherName: 'Bekele' };
-};
-
-async function fillEssentials(
-  page: Page,
-  { givenName, fatherName, grandfatherName }: ReturnType<typeof uniquePerson>,
-  birthYear: string,
-): Promise<void> {
-  await page.getByLabel('Given name').fill(givenName);
-  await page.getByLabel("Father's name", { exact: true }).fill(fatherName);
-  await page.getByLabel("Grandfather's name").fill(grandfatherName);
-  await page.getByLabel('Gender').selectOption('Female');
-  const birth = page.getByRole('group', { name: 'Birth date' });
-  await birth.getByLabel('How much is known').selectOption('Year only');
-  await birth.getByLabel('Year').fill(birthYear);
-  await page.getByLabel('Phone', { exact: true }).fill('0911 23 45 67');
-}
 
 test('a Records Officer registers a Learner with only the essential details', async ({
   page,
@@ -56,6 +34,11 @@ test('a Records Officer registers a Learner with only the essential details', as
   await expect(page.getByLabel('Section')).toHaveAccessibleDescription(
     /^Children fits the age, 10/,
   );
+  // A child also needs a guardian, whose fields appear with the birth date.
+  await page.getByRole('button', { name: 'Register', exact: true }).click();
+  await expect(page.getByLabel('Their given name')).toBeFocused();
+  await expectAccessible(page);
+  await fillGuardian(page, uniquePerson('Sara'));
   await page.getByRole('button', { name: 'Register', exact: true }).click();
 
   await expect(page.getByRole('heading', { name })).toBeVisible();
@@ -136,6 +119,7 @@ test('a birth date in the future and a child too young for a Section are explain
   await year.fill('2019');
   await expect(year).toHaveAccessibleDescription('');
   await expect(page.getByRole('main')).toContainText('Age 0: too young for a Section');
+  await fillGuardian(page, uniquePerson('Sara'));
   await page.getByRole('button', { name: 'Register', exact: true }).click();
   await expect(page.getByRole('main')).toContainText('No Section yet');
   await expect(page.getByRole('main')).toContainText('2019 E.C. (approximate)');
@@ -155,6 +139,7 @@ test('a Section Head sees only their Section, and a System Administrator no pers
   ] as const) {
     await page.goto('/members/new');
     await fillEssentials(page, person, year);
+    if (person === child) await fillGuardian(page, uniquePerson('Sara'));
     await page.getByRole('button', { name: 'Register', exact: true }).click();
     await expect(page.getByRole('status')).toHaveText('The Learner is registered.');
     addresses.push(new URL(page.url()).pathname);
@@ -192,10 +177,13 @@ test('the form and the profile speak Amharic', async ({ page, system }) => {
   await page.goto('/members/new');
   const person = uniquePerson('Abel');
   await fillEssentials(page, person, '2008');
+  await fillGuardian(page, uniquePerson('Sara'));
   await openMenu(page);
   await page.getByRole('radio', { name: amharicPreferences.languageName }).click();
   await expect(page.getByRole('heading', { name: amharic.register.title })).toBeVisible();
-  await expect(page.getByLabel(amharic.fields.fatherName)).toHaveValue(person.fatherName);
+  await expect(page.getByLabel(amharic.fields.fatherName, { exact: true })).toHaveValue(
+    person.fatherName,
+  );
   await page.getByRole('button', { name: amharic.register.submit, exact: true }).click();
 
   await expect(page.getByRole('main')).toContainText(amharic.noMemberNumber);

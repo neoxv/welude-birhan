@@ -1,6 +1,7 @@
 import type { PersonProfile } from '@wbssms/shared/people';
 import { useTranslation } from 'react-i18next';
 import { Facts } from '../../../ui/facts.tsx';
+import { Phone } from '../../../ui/phone.tsx';
 import styles from '../people.module.css';
 import { Recorded } from './recorded.tsx';
 
@@ -44,9 +45,3 @@ export function ContactTab({ person: { contact } }: { person: PersonProfile }) {
     </>
   );
 }
-
-const Phone = ({ number }: { number: string }) => (
-  <div>
-    <a href={`tel:${number}`}>{number}</a>
-  </div>
-);
