@@ -13,9 +13,8 @@ import { z } from 'zod';
 import { AllowInSection, CurrentAccess } from '../../platform/access.ts';
 import { Clock } from '../../platform/clock.ts';
 import { Refuses, Returns } from '../../platform/contract.ts';
-import { Database } from '../../platform/database/database.ts';
 import { AuditTrail } from '../audit/index.ts';
-import { People, Registration } from '../people/index.ts';
+import { Duplicates, People, Registration } from '../people/index.ts';
 import { Memberships } from './memberships.ts';
 
 const PersonPath = z.object({ id: z.uuid() });
@@ -24,10 +23,10 @@ const PersonPath = z.object({ id: z.uuid() });
 @Controller()
 export class MembershipController {
   constructor(
-    @Inject(Database) private readonly database: Database,
     @Inject(Clock) private readonly clock: Clock,
     @Inject(AuditTrail) private readonly audit: AuditTrail,
     @Inject(People) private readonly people: People,
+    @Inject(Duplicates) private readonly duplicates: Duplicates,
     @Inject(Registration) private readonly registration: Registration,
     @Inject(Memberships) private readonly memberships: Memberships,
   ) {}
@@ -42,7 +41,7 @@ export class MembershipController {
     @Body({ schema: NewMember }) { form, ...newcomer }: NewMember,
     @CurrentAccess() access: Access,
   ): Promise<RegisteredMember> {
-    return this.database.transaction(async () => {
+    return this.duplicates.recording(async () => {
       const { id } = await this.registration.registerLearner(newcomer, access);
       return { id, ...(await this.memberships.file(id, form, access)) };
     });

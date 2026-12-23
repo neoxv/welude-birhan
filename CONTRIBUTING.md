@@ -208,7 +208,8 @@ Whoever records someone new is asked about everyone on record who may be the sam
 - **How names are compared** is in `sounds.ts`: `soundAlike(one, other)`. The usual spellings, and names that must stay apart, are in `test/people/spellings.ts`. Add to that list first. `soundKey(name)` is equal for all spellings of a name but shortened ones, such as `G/Mariam`, and a few different names share one, such as Girma and Girum. So use it to narrow down, and `soundAlike` to decide.
 - **Which people match** is `reasonsFor` in `known-people.ts`, and nowhere else. A phone in common is never enough, because families share one.
 - **Nothing about names is stored** apart from the names. The keys are made when people are compared, which takes some 30 ms with 5,000 on record. So the comparison follows every correction by itself: whoever changes a name, a birth date, a phone or a guardian (#13) has nothing to call. If a correction makes two people alike, they become an undecided pair. A pair that was decided about stays decided.
-- **Whoever records people** calls `Duplicates.known()` in the transaction before anything is saved, and `requireDecisions` once it is. The first takes a lock until the transaction ends, so that nobody else records the same person meanwhile. `registerLearner` and `Family.add` do this already.
+- **Whoever records people** does it in `Duplicates.recording(work)`, which is a transaction, and not in `database.transaction`. One runs at a time, and the others wait without a database connection, so that scans are still answered. In it, call `Duplicates.known()` before anything is saved, and `requireDecisions` once it is. `known` takes a lock until the transaction ends, against a second server or a transaction begun in another way. `registerLearner` and `Family.add` do all this already.
+- **A newcomer and their own new guardian** are compared too. The answer is `isSomeoneElse` of the guardian, who has no id yet.
 
 For many people at once, such as an import, load everyone once:
 
@@ -222,7 +223,7 @@ await this.registration.registerLearner(newPerson, access, known); // adds them 
 
 If a row is undone after `registerLearner`, ask `known()` again, because it still has that person. `Duplicates.undecidedPairs()` gives every two people on record who may be the same and were not decided about. It and `known` do not check who is asking.
 
-**An officer of some Sections** is asked only about people whom they may see. Of anyone else who is alike they are told nothing, in no answer, because that would tell who exists elsewhere. Their registration is saved, `duplicates.left_open` is logged, and the pair is among the undecided ones.
+**An officer of some Sections** is asked only about people whom they may see. Of anyone else who is alike they are told nothing, in no answer, because that would tell who exists elsewhere. Their registration is saved, `duplicates.left_open` is logged, and the pair is among the undecided ones. A relative from elsewhere whom they may choose is shown and compared by name and phones only: `Reach` says so with `as_relative`. The requests do the same work whether or not someone hidden is alike, so that their time does not tell either.
 
 In API tests, `register` and `registerMember` answer that nobody is the same, and `answered(officer, person)` gives the request with those answers, so a test may use the same names again.
 

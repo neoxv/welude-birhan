@@ -10,6 +10,7 @@ import { Refuses, Returns, ReturnsNothing } from '../../platform/contract.ts';
 import { AuditTrail } from '../audit/index.ts';
 import { Duplicates } from './duplicates.ts';
 import { Family } from './family.ts';
+import { reasonsBetween } from './known-people.ts';
 
 const PersonPath = z.object({ id: z.uuid() });
 
@@ -32,21 +33,19 @@ export class DuplicatesController {
   @Returns(PossibleDuplicates)
   async search(
     @CurrentAccess() access: Access,
-    @Body({ schema: DuplicateSearch }) { as, guardianId, ...search }: DuplicateSearch,
+    @Body({ schema: DuplicateSearch }) { as, guardianId, guardian, ...search }: DuplicateSearch,
   ): Promise<PossibleDuplicates> {
     const today = this.clock.today();
     const guardianPhones = guardianId
       ? await this.family.phonesOfChosen(guardianId, access)
       : search.guardianPhones;
-    const found = await this.duplicates.find(
-      {
-        ...search,
-        guardianPhones,
-        birthDate: (search.birthDate && recordBirth(search.birthDate, today)) ?? null,
-      },
-      this.family.reach(as, access),
-    );
-    for (const { id, birthDate } of found.items) {
+    const someone = {
+      ...search,
+      guardianPhones,
+      birthDate: (search.birthDate && recordBirth(search.birthDate, today)) ?? null,
+    };
+    const items = await this.duplicates.find(someone, this.family.reach(as, access));
+    for (const { id, birthDate } of items) {
       if (isMinor(birthDate ?? null, today)) {
         await this.audit.recordEvent({
           action: 'people.child_details_viewed',
@@ -57,7 +56,13 @@ export class DuplicatesController {
       }
       await this.family.recordGuardianView(id, 'with family');
     }
-    return found;
+    const newGuardian = guardian && {
+      ...guardian,
+      birthDate: null,
+      phones: search.guardianPhones,
+      guardianPhones: [],
+    };
+    return { items, guardianReasons: newGuardian ? reasonsBetween(someone, newGuardian) : [] };
   }
 
   /** Records that the new person is this one, who is on record, and so is not recorded again. */
