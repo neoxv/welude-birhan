@@ -332,6 +332,29 @@ export class Family {
     }
   }
 
+  /**
+   * Refuses the request if someone looks after others and is not an adult. Call it in the transaction
+   * that records a birth date for someone who had none, once the person is locked.
+   */
+  async requireAdultIfResponsible(personId: string): Promise<void> {
+    const { responsible } = await this.#relationships();
+    const { birthDate } = await this.people.require(personId);
+    if (!isMinor(birthDate, this.clock.today())) return;
+    const ties = await this.#tiesOf(personId);
+    const looksAfter = ties.some(
+      (tie) =>
+        tie.relativeId === personId &&
+        (tie.isPrimaryGuardian || responsible.includes(tie.relationshipId)),
+    );
+    if (!looksAfter) return;
+    throw new ApiError(
+      HttpStatus.BAD_REQUEST,
+      'family.guardian_too_young',
+      'The person is a parent or guardian, who must be 18 or older',
+      [{ path: 'personal.birthDate', message: 'must be that of an adult' }],
+    );
+  }
+
   /** Connects two people and gives the id of the relative, who may be new. */
   async #connect(
     personId: string,

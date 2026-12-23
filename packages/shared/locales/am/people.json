@@ -95,6 +95,7 @@
   "errors": {
     "person_not_found": "ይህ ሰው በመዝገቡ ውስጥ የለም።",
     "birth_date_in_future": "የትውልድ ቀኑ ገና ያልደረሰ ነው። ያረጋግጡት።",
-    "too_young_for_section": "ይህ ሰው ለዕድሜ ክፍል ገና ነው። ያለ ክፍል ይመዝግቡት።"
+    "too_young_for_section": "ይህ ሰው ለዕድሜ ክፍል ገና ነው። ያለ ክፍል ይመዝግቡት።",
+    "already_registered": "ይህ ሰው አስቀድሞ ተመዝግቧል።"
   }
 }

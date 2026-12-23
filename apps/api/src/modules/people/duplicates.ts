@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { DuplicateReason, PossibleDuplicates } from '@wbssms/shared/duplicates';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
@@ -91,7 +91,10 @@ export class Duplicates {
   async requireDecisions(known: KnownPeople, newcomers: Newcomer[]): Promise<void> {
     const found = [];
     for (const newcomer of newcomers) {
-      const matches = known.matchesOf(newcomer.someone);
+      const { id, someone } = newcomer;
+      // Someone who was on record for another person is compared with the rest, as far as nobody did.
+      const settled = known.get(id) ? await this.#settledOf(id) : new Set<string>();
+      const matches = known.matchesOf(someone).filter((match) => !settled.has(match.id));
       const seen = await newcomer.reach(matches.map(({ id }) => id));
       const isOpen = matches.some(
         ({ id }) => seen.has(id) && !newcomer.notDuplicateOf.includes(id),
@@ -119,9 +122,15 @@ export class Duplicates {
     }
   }
 
-  /** The people whom someone new resembles. It says nothing about any whom the user may not see. */
-  async find(someone: Someone, reach: Reach): Promise<PossibleDuplicates> {
-    const matches = (await this.known()).matchesOf(someone);
+  /**
+   * The people whom someone new resembles. It says nothing about any whom the user may not see. If
+   * the newcomer is on record already (`onRecordAs`), it leaves out who is known to be somebody else.
+   */
+  async find(someone: Someone, reach: Reach, onRecordAs?: string): Promise<PossibleDuplicates> {
+    const settled = onRecordAs ? await this.#settledOf(onRecordAs) : new Set<string>();
+    const matches = (await this.known())
+      .matchesOf(someone)
+      .filter((match) => !settled.has(match.id));
     const seen = await reach(matches.map(({ id }) => id));
     return { items: await this.#detailsOf(matches.filter(({ id }) => seen.has(id))) };
   }
@@ -164,6 +173,15 @@ export class Duplicates {
       items.push({ ...summaries.get(id)!, ...row!, reasons });
     }
     return items;
+  }
+
+  /** Someone on record, and everyone who was found to be somebody else. */
+  async #settledOf(id: string): Promise<Set<string>> {
+    const pairs = await this.database.connection
+      .select()
+      .from(notDuplicate)
+      .where(or(eq(notDuplicate.personId, id), eq(notDuplicate.otherId, id)));
+    return new Set([id, ...pairs.flatMap(({ personId, otherId }) => [personId, otherId])]);
   }
 
   async #rememberNotDuplicate(newId: string, knownId: string): Promise<void> {

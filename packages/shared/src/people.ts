@@ -139,6 +139,12 @@ export const NewPerson = Names.extend({
   work: WorkDetails.prefault({}),
   family: NewFamily.prefault({}),
   notDuplicateOf: NotDuplicateOf,
+  /**
+   * Someone on record only for another person, such as a guardian, who is registered now and stays
+   * the same person. Names and details on record already stay as they are, whatever is sent; only
+   * what is missing is added, and further phones.
+   */
+  onRecordAs: z.uuid().optional(),
 });
 export type NewPerson = z.infer<typeof NewPerson>;
 

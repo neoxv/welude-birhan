@@ -37,8 +37,18 @@ export class KnownPeople {
   readonly #byBeginning = new Map<string, Known[]>();
   readonly #byAnyOrder = new Map<string, Known[]>();
 
-  /** Adds someone, so that whoever comes next is compared with them too. */
+  /**
+   * Adds someone, so that whoever comes next is compared with them too. If they are there already,
+   * this takes the place of what was known about them.
+   */
   add(id: string, someone: Someone): void {
+    const before = this.#people.get(id);
+    if (before) {
+      for (const beginning of beginningsOf(before.givenName)) {
+        remove(this.#byBeginning, beginning, before);
+      }
+      remove(this.#byAnyOrder, before.anyOrder, before);
+    }
     const known = { ...prepared(someone), id };
     this.#people.set(id, known);
     for (const beginning of beginningsOf(someone.givenName)) {
@@ -175,6 +185,11 @@ function compareBirths(
   const apart = Math.abs(toEthiopian(one.date).year - toEthiopian(other.date).year);
   const allowed = one.precision === 'age' || other.precision === 'age' ? 2 : 1;
   return apart <= allowed ? 'birth_year' : 'different';
+}
+
+function remove(index: Map<string, Known[]>, key: string, known: Known): void {
+  const group = index.get(key) ?? [];
+  if (group.includes(known)) group.splice(group.indexOf(known), 1);
 }
 
 function collect(index: Map<string, Known[]>, key: string, known: Known): void {

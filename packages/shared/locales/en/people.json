@@ -95,6 +95,7 @@
   "errors": {
     "person_not_found": "This person is not in the register.",
     "birth_date_in_future": "The birth date is in the future. Check it.",
-    "too_young_for_section": "This person is too young for a Section. Register them without one."
+    "too_young_for_section": "This person is too young for a Section. Register them without one.",
+    "already_registered": "This person is registered already."
   }
 }

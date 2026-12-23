@@ -32,7 +32,7 @@ export class DuplicatesController {
   @Returns(PossibleDuplicates)
   async search(
     @CurrentAccess() access: Access,
-    @Body({ schema: DuplicateSearch }) { as, guardianId, ...search }: DuplicateSearch,
+    @Body({ schema: DuplicateSearch }) { as, guardianId, onRecordAs, ...search }: DuplicateSearch,
   ): Promise<PossibleDuplicates> {
     const today = this.clock.today();
     const guardianPhones = guardianId
@@ -45,6 +45,7 @@ export class DuplicatesController {
         birthDate: (search.birthDate && recordBirth(search.birthDate, today)) ?? null,
       },
       this.family.reach(as, access),
+      onRecordAs,
     );
     for (const { id, birthDate } of found.items) {
       if (isMinor(birthDate ?? null, today)) {
