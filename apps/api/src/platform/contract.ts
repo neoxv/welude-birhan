@@ -4,6 +4,7 @@ import {
   HttpStatus,
   SerializeOptions,
   SetMetadata,
+  StreamableFile,
 } from '@nestjs/common';
 import { ApiResponse } from '@nestjs/swagger';
 import { ApiErrorBody } from '@wbssms/shared/errors';
@@ -48,6 +49,32 @@ export function ReturnsNothing(): MethodDecorator {
     describeParameters,
   );
 }
+
+/**
+ * For a route whose answer is a file to save: give back `fileToSave(...)`. Nothing filters what is in
+ * it, so the handler itself keeps to what the user may see.
+ */
+export function ReturnsFile(type: FileType): MethodDecorator {
+  return applyDecorators(
+    HttpCode(HttpStatus.OK),
+    ApiResponse({
+      status: HttpStatus.OK,
+      description: 'The file',
+      content: { [type]: { schema: { type: 'string', format: 'binary' } } },
+    }),
+    describeParameters,
+  );
+}
+
+export type FileType = 'application/pdf';
+
+/** `name` ends up in the user's downloads, so it says nothing about a person. */
+export const fileToSave = (content: Buffer, type: FileType, name: string): StreamableFile =>
+  new StreamableFile(content, {
+    type,
+    length: content.length,
+    disposition: `attachment; filename="${name}"`,
+  });
 
 /** Documents a refusal the route can make. */
 export function Refuses(status: HttpStatus, description: string): MethodDecorator {
