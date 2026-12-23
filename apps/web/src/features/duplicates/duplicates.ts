@@ -11,6 +11,8 @@ export interface Newcomer {
   gender?: Gender;
   sectionId?: string | undefined;
   guardian?: Names;
+  /** Whom the officer has decided to be somebody else. */
+  notDuplicateOf: string[];
 }
 
 export function newcomerOf(person: NewPerson): Newcomer {
@@ -22,7 +24,7 @@ export function newcomerOf(person: NewPerson): Newcomer {
     birthDate: personal.birthDate,
     phones: contact.phones,
     onRecordAs: person.onRecordAs,
-    ...(relative?.kind === 'new' && { guardianPhones: relative.phones }),
+    ...(relative?.kind === 'new' && { guardian: relative, guardianPhones: relative.phones }),
     ...(relative?.kind === 'existing' && { guardianId: relative.id }),
   });
   return {
@@ -30,6 +32,7 @@ export function newcomerOf(person: NewPerson): Newcomer {
     gender: personal.gender,
     sectionId,
     ...(relative?.kind === 'new' && { guardian: relative }),
+    notDuplicateOf: person.notDuplicateOf,
   };
 }
 
@@ -38,7 +41,9 @@ export const newcomerOfRelative = ({
   fatherName,
   grandfatherName,
   phones,
+  notDuplicateOf,
 }: NewRelative): Newcomer => ({
+  notDuplicateOf,
   search: DuplicateSearch.parse({
     as: 'relative',
     ...{ givenName, fatherName, grandfatherName },
@@ -46,9 +51,10 @@ export const newcomerOfRelative = ({
   }),
 });
 
-export const duplicatesQuery = (search: DuplicateSearch) =>
+/** `asked` counts the refusals: after each, others may be alike than before. */
+export const duplicatesQuery = (search: DuplicateSearch, asked: number) =>
   queryOptions({
-    queryKey: ['duplicates', search],
+    queryKey: ['duplicates', search, asked],
     queryFn: () => request(PossibleDuplicates, 'POST', '/duplicates/search', search),
     // Each search may be logged as a view of a child, and an old answer must not be decided about.
     refetchOnWindowFocus: false,
@@ -56,8 +62,8 @@ export const duplicatesQuery = (search: DuplicateSearch) =>
   });
 
 /** On record only for another person, such as a guardian, and so still to be registered. */
-export const isOnlyRelative = ({ isLearner, memberNumber }: PersonSummary) =>
-  !isLearner && !memberNumber;
+export const isOnlyRelative = ({ isLearner, memberNumber }: Partial<PersonSummary>) =>
+  isLearner === false && !memberNumber;
 
 /** Records that the new person is the one with this id. */
 export const recordSamePerson = (id: string, as: NewAs) =>

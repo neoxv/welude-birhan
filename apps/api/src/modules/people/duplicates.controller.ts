@@ -10,6 +10,7 @@ import { Refuses, Returns, ReturnsNothing } from '../../platform/contract.ts';
 import { AuditTrail } from '../audit/index.ts';
 import { Duplicates } from './duplicates.ts';
 import { Family } from './family.ts';
+import { reasonsBetween } from './known-people.ts';
 import { People } from './people.ts';
 
 const PersonPath = z.object({ id: z.uuid() });
@@ -35,23 +36,21 @@ export class DuplicatesController {
   @Refuses(HttpStatus.NOT_FOUND, 'There is nobody with the id in onRecordAs')
   async search(
     @CurrentAccess() access: Access,
-    @Body({ schema: DuplicateSearch }) { as, guardianId, onRecordAs, ...search }: DuplicateSearch,
+    @Body({ schema: DuplicateSearch }) search: DuplicateSearch,
   ): Promise<PossibleDuplicates> {
+    const { as, guardianId, guardian, onRecordAs, ...typed } = search;
     const today = this.clock.today();
     if (onRecordAs) await this.people.requireFor(access, 'people.register', onRecordAs);
     const guardianPhones = guardianId
       ? await this.family.phonesOfChosen(guardianId, access)
-      : search.guardianPhones;
-    const found = await this.duplicates.find(
-      {
-        ...search,
-        guardianPhones,
-        birthDate: (search.birthDate && recordBirth(search.birthDate, today)) ?? null,
-      },
-      this.family.reach(as, access),
-      onRecordAs,
-    );
-    for (const { id, birthDate } of found.items) {
+      : typed.guardianPhones;
+    const someone = {
+      ...typed,
+      guardianPhones,
+      birthDate: (typed.birthDate && recordBirth(typed.birthDate, today)) ?? null,
+    };
+    const items = await this.duplicates.find(someone, this.family.reach(as, access), onRecordAs);
+    for (const { id, birthDate } of items) {
       if (isMinor(birthDate ?? null, today)) {
         await this.audit.recordEvent({
           action: 'people.child_details_viewed',
@@ -62,7 +61,13 @@ export class DuplicatesController {
       }
       await this.family.recordGuardianView(id, 'with family');
     }
-    return found;
+    const newGuardian = guardian && {
+      ...guardian,
+      birthDate: null,
+      phones: typed.guardianPhones,
+      guardianPhones: [],
+    };
+    return { items, guardianReasons: newGuardian ? reasonsBetween(someone, newGuardian) : [] };
   }
 
   /** Records that the new person is this one, who is on record, and so is not recorded again. */

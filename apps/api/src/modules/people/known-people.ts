@@ -28,6 +28,10 @@ interface Known extends Compared {
   id: string;
 }
 
+/** Why these two may be the same person. Empty if they are not alike. */
+export const reasonsBetween = (one: Someone, other: Someone): DuplicateReason[] =>
+  reasonsFor(prepared(one), prepared(other)) ?? [];
+
 /**
  * Finds people who may be the same. It holds everyone in memory, so that thousands of rows can be
  * compared with the register and with each other in a second or two.
@@ -61,22 +65,37 @@ export class KnownPeople {
     return this.#people.get(id);
   }
 
-  /** Whom someone new may be, the most alike first. */
-  matchesOf(someone: Someone): Match[] {
+  /**
+   * Whom someone new may be, the most alike first. Of those in `asRelatives` only the names and their
+   * own phones are compared, for a user who may know no more about them.
+   */
+  matchesOf(someone: Someone, asRelatives: ReadonlySet<string> = new Set()): Match[] {
     const newcomer = prepared(someone);
-    const compared = new Set<Known>();
     const matches: Match[] = [];
-    const candidates = [
-      ...beginningsOf(someone.givenName).map((beginning) => this.#byBeginning.get(beginning)),
-      this.#byAnyOrder.get(newcomer.anyOrder),
-    ];
-    for (const known of candidates.flatMap((group) => group ?? [])) {
-      if (compared.has(known)) continue;
-      compared.add(known);
-      const reasons = reasonsFor(newcomer, known);
+    for (const known of this.#candidates(newcomer)) {
+      const reasons = reasonsFor(
+        newcomer,
+        asRelatives.has(known.id) ? { ...known, birthDate: null, guardianPhones: [] } : known,
+      );
       if (reasons) matches.push({ id: known.id, reasons });
     }
     return matches.sort((a, b) => b.reasons.length - a.reasons.length);
+  }
+
+  /** Everyone whose names are alike, whatever else is known. */
+  namesakesOf(someone: Someone): string[] {
+    const newcomer = prepared(someone);
+    return [...this.#candidates(newcomer)]
+      .filter((known) => compareNames(newcomer, known))
+      .map(({ id }) => id);
+  }
+
+  #candidates(newcomer: Compared): Set<Known> {
+    const candidates = [
+      ...beginningsOf(newcomer.givenName).map((beginning) => this.#byBeginning.get(beginning)),
+      this.#byAnyOrder.get(newcomer.anyOrder),
+    ];
+    return new Set(candidates.flatMap((group) => group ?? []));
   }
 
   /** Every two of them who may be the same person. */

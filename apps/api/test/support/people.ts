@@ -64,6 +64,7 @@ export async function answered(officer: TestClient, person: object): Promise<obj
   if (!isNew) return { ...person, notDuplicateOf };
   const guardian = {
     ...family!.guardian,
+    isSomeoneElse: true,
     relative: {
       ...relative,
       notDuplicateOf: await notDuplicates(officer, { as: 'relative', ...relative }),

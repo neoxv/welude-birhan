@@ -1,4 +1,6 @@
-import { expect } from 'vitest';
+import { setTimeout } from 'node:timers/promises';
+import pg from 'pg';
+import { expect, onTestFinished, vi } from 'vitest';
 import { auditEntries, whileChangesWait } from '../support/audit.ts';
 import type { TestClient } from '../support/client.ts';
 import { familyOf, guardedBy, registerWithGuardian, relationship } from '../support/family.ts';
@@ -74,6 +76,7 @@ test('saving is refused until each possible duplicate is decided', async ({ syst
         },
       },
     ],
+    guardianReasons: [],
   });
 
   // An answer about somebody else does not help.
@@ -244,6 +247,37 @@ test('both the newcomer and the guardian can be undecided at once', async ({ sys
   expect(await attempt(officer, { ...decided, family: right })).toBe('registered');
 });
 
+test('a newcomer and their own new guardian are compared too', async ({ system }) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const { givenName, fatherName, grandfatherName } = HANA;
+  const own = { kind: 'new', givenName, fatherName, grandfatherName, phones: SARA.phones };
+  const withGuardian = (guardian: object) => ({ ...HANA, family: { guardian } });
+
+  const { status, body } = await officer.post('/api/people', withGuardian({ relative: own }));
+  expect([status, body.code]).toEqual(undecided);
+  expect(body.fields.map(({ path }: { path: string }) => path)).toEqual([
+    'family.guardian.isSomeoneElse',
+  ]);
+  expect(await total(officer)).toBe(0);
+
+  const asked = {
+    as: 'learner',
+    ...{ givenName, fatherName, grandfatherName },
+    guardianPhones: SARA.phones,
+  };
+  expect(await search(officer, { ...asked, guardian: own })).toEqual({
+    items: [],
+    guardianReasons: ['same_names', 'phone'],
+  });
+  expect((await search(officer, { ...asked, guardian: SARA })).guardianReasons).toEqual([]);
+
+  const decided = withGuardian({ relative: own, isSomeoneElse: true });
+  expect(await attempt(officer, decided)).toBe('registered');
+  expect(await total(officer)).toBe(2);
+  // It is remembered like any other decision.
+  expect(await auditEntries(system, 'duplicates.not_duplicate')).toHaveLength(2);
+});
+
 test('a relative added later is asked about in the same way', async ({ system }) => {
   const officer = await signInWith(system, { role: 'records_officer' });
   const { child, guardian } = await registerWithGuardian(officer, HANA);
@@ -271,7 +305,8 @@ test('two officers who register the same person at the same moment', async ({ sy
     await signInWith(system, { role: 'hr_officer' }),
   ];
 
-  const answers = await whileChangesWait(system, 2, () => [
+  // One waits to be saved, and the other for its turn.
+  const answers = await whileChangesWait(system, 1, () => [
     one.post('/api/people', YONAS),
     two.post('/api/people', { ...YONAS, fatherName: 'Tesfay' }),
   ]);
@@ -279,7 +314,7 @@ test('two officers who register the same person at the same moment', async ({ sy
   expect(await total(one)).toBe(1);
 
   // Two sisters whose guardian is new to both officers.
-  const sisters = await whileChangesWait(system, 2, () => [
+  const sisters = await whileChangesWait(system, 1, () => [
     one.post('/api/people', HANA),
     two.post('/api/people', { ...HANA, givenName: 'Liya' }),
   ]);
@@ -292,7 +327,7 @@ test('two officers who register the same person at the same moment', async ({ sy
     ({ givenName }: typeof YONAS) => givenName === 'Yonas',
   ).id;
   const relationshipId = await relationship(one, 'Sibling');
-  const relatives = await whileChangesWait(system, 2, () => [
+  const relatives = await whileChangesWait(system, 1, () => [
     one.post(`/api/people/${yonas}/family`, {
       relationshipId,
       relative: { kind: 'new', ...guardian },
@@ -300,6 +335,40 @@ test('two officers who register the same person at the same moment', async ({ sy
     two.post('/api/people', { ...HANA, givenName: 'Ruth', ...guardedBy(guardian) }),
   ]);
   expect(relatives.map(({ status }) => status).filter((status) => status === 409)).toHaveLength(1);
+});
+
+test('others are served while many officers register at once', async ({ system }) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const yonas = await register(officer, YONAS);
+  const relationshipId = await relationship(officer, 'Sibling');
+  const owner = new pg.Client({ connectionString: system.database.ownerUrl });
+  await owner.connect();
+  // Whoever registers first cannot finish, and everyone after them has to wait.
+  await owner.query('BEGIN; LOCK TABLE audit.entry IN SHARE MODE');
+
+  const letters = [...'abcdefg'];
+  const saving = letters.flatMap((letter) => [
+    officer.post('/api/people', { ...YONAS, givenName: `Learner${letter}` }),
+    officer.post('/api/members', { ...YONAS, givenName: `Member${letter}`, form: TRANSFER }),
+    officer.post(`/api/people/${yonas}/family`, {
+      relationshipId,
+      relative: { kind: 'new', ...SARA, givenName: `Relative${letter}` },
+    }),
+  ]);
+  try {
+    for (let count = 0; count < 10; count++) {
+      const started = performance.now();
+      const answer = await Promise.race([officer.get('/api/people'), setTimeout(1000)]);
+      expect(answer?.status, 'an answer within a second').toBe(200);
+      await setTimeout(Math.max(0, 100 - (performance.now() - started)));
+    }
+  } finally {
+    // Which lets go of the lock.
+    await owner.end();
+  }
+
+  const statuses = (await Promise.all(saving)).map(({ status }) => status);
+  expect(statuses).toEqual(letters.flatMap(() => [201, 201, 204]));
 });
 
 test('a newcomer who files a Form at once is asked about in the same way', async ({ system }) => {
@@ -376,7 +445,7 @@ test('an officer of one Section is not told that someone elsewhere is alike', as
   );
   const limited = await signInWith(system, { role: 'records_officer', sectionId: CHILDREN });
 
-  const nobody = { items: [] };
+  const nobody = { items: [], guardianReasons: [] };
   const newGuardian = { ...SARA, givenName: 'Abebe', phones: ['0944 00 00 01'] };
   expect(await search(limited, { as: 'learner', ...sister, guardianId: guardian })).toEqual(nobody);
   expect(await search(limited, { as: 'relative', ...newGuardian })).toEqual(nobody);
@@ -416,6 +485,77 @@ test('an officer of one Section is not told that someone elsewhere is alike', as
   ]);
   // The guardian belongs to no Section, so there is no profile that the officer could open.
   expect(await search(limited, { as: 'learner', ...SARA })).toEqual(nobody);
+});
+
+test('an officer of one Section learns only the name and phones of a relative from elsewhere', async ({
+  system,
+}) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const names = { givenName: 'Yonas', fatherName: 'Tesfaye', grandfatherName: 'Bekele' };
+  // An adult in Youth, whose own guardian has another phone, looks after a child in Children.
+  const { child: yonas } = await registerWithGuardian(officer, bornOn(YONAS, '1996-09-12'));
+  await register(officer, { ...HANA, ...guardedBy(yonas) });
+  const limited = await signInWith(system, { role: 'records_officer', sectionId: CHILDREN });
+  const about = (reasons: string[]) => ({
+    items: [{ ...names, id: yonas, phones: ['+251911234567'], reasons }],
+    guardianReasons: [],
+  });
+  const asked = (more: object) => search(limited, { as: 'relative', ...names, ...more });
+
+  expect(await asked({})).toEqual(about(['same_names']));
+  expect(await asked({ phones: YONAS.contact.phones })).toEqual(about(['same_names', 'phone']));
+  // Neither what is said nor whether anyone is found tells when they were born.
+  for (const date of ['1996-09-12', '1997-01-01', '1980-01-01']) {
+    const birthDate = { date, precision: 'day' };
+    expect(await asked({ birthDate })).toEqual(about(['same_names']));
+    const other = { birthDate, grandfatherName: 'Alemu' };
+    expect((await asked(other)).items).toEqual([]);
+  }
+  // Nor do the reasons tell the phone of their guardian.
+  expect(await asked({ phones: SARA.phones })).toEqual(about(['same_names']));
+  expect((await asked({ phones: SARA.phones, grandfatherName: 'Alemu' })).items).toEqual([]);
+
+  // Someone who may see them learns it all.
+  const birthDate = { date: '1996-09-12', precision: 'day' };
+  const { items } = await search(officer, { as: 'relative', ...names, birthDate });
+  expect(items).toMatchObject([
+    { sectionId: YOUTH, isLearner: true, birthDate, reasons: ['same_names', 'birth_date'] },
+  ]);
+});
+
+test('the work for a request does not tell that someone hidden is alike', async ({ system }) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const names = { givenName: 'Abebe', fatherName: 'Kassa', grandfatherName: 'Lemma' };
+  const elsewhere = { ...bornOn(YONAS, '1996-09-12'), ...names };
+  const limited = await signInWith(system, { role: 'records_officer', sectionId: CHILDREN });
+  const query = vi.spyOn(pg.Client.prototype, 'query');
+  onTestFinished(() => query.mockRestore());
+  const queriesOf = async (request: () => Promise<{ status: number }>) => {
+    query.mockClear();
+    expect((await request()).status).toBeLessThan(300);
+    return query.mock.calls.length;
+  };
+  const searching = (as: string) =>
+    queriesOf(() => limited.post('/api/duplicates/search', { as, ...names }));
+  const registering = (givenName: string, guardian: object) =>
+    queriesOf(() =>
+      limited.post('/api/people', { ...HANA, givenName, ...guardedBy({ ...SARA, ...guardian }) }),
+    );
+  // The first request of all also reads what is then kept.
+  await searching('learner');
+
+  const without = [await searching('learner'), await searching('relative')];
+  await register(officer, elsewhere);
+  const withOne = [await searching('learner'), await searching('relative')];
+  expect(withOne).toEqual(without);
+
+  const others = { ...elsewhere, givenName: 'Zerihun' };
+  for (let count = 0; count < 5; count++) await register(officer, others);
+  const none = await registering('Liya', {});
+  const one = await registering('Ruth', names);
+  expect(await registering('Meron', { ...names, givenName: 'Zerihun' })).toBe(one);
+  // That it is left open is logged, once for all of them.
+  expect(one - none).toBe(1);
 });
 
 test('who may ask about duplicates', async ({ system }) => {

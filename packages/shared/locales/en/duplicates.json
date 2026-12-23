@@ -1,12 +1,15 @@
 {
   "title": "Is this the same person?",
   "titleGuardian": "Is the guardian already on record?",
+  "titleOwnGuardian": "Are the new person and the guardian the same?",
   "titleRelative": "Is the family member already on record?",
   "explanation": "Someone on record may be the same person. Nothing is saved until you decide.",
+  "explanationGuardian": "The new person and the new guardian are alike. Nothing is saved until you decide.",
   "compare": "Comparison with {{name}}",
   "detail": "Detail",
   "new": "New",
   "onRecord": "On record",
+  "newGuardian": "Guardian",
   "guardian": "Primary guardian",
   "guardianPhones": "Phones of the guardian",
   "standing": "On record as",
@@ -16,7 +19,8 @@
   "samePersonHint": {
     "learner": "“Same person” opens the record that is there, and nobody new is registered.",
     "relative": "“Same person” uses the record that is there, and nobody new is added.",
-    "onRecord": "“Same person” registers them on the record that is there. What is on record stays, and what you entered beyond it is added."
+    "onRecord": "“Same person” registers them on the record that is there. What is on record stays, and what you entered beyond it is added.",
+    "ownGuardian": "Nobody is their own guardian, so “Same person” goes back to the form for you to correct it."
   },
   "notDuplicate": "Not a duplicate",
   "samePersonName": "Same person as {{name}}",

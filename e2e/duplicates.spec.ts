@@ -97,6 +97,64 @@ test('people who are only alike are registered once each question is answered', 
   expect(new URL(page.url()).pathname).not.toBe(first);
 });
 
+test('someone who becomes alike while the question is open is asked about next', async ({
+  page,
+  browser,
+  system,
+}) => {
+  await system.setClock('2026-12-20T09:00:00Z');
+  const yonas = uniquePerson('Yonas');
+  const register = async (on: Page, person: Names) => {
+    await on.goto('/members/new');
+    await fillEssentials(on, person, '1990');
+    await submit(on);
+  };
+  await signInAs(page, 'records_officer');
+  await register(page, yonas);
+  await registered(page);
+  await register(page, yonas);
+  await expect(question(page, 'Is this the same person?')).toBeFocused();
+  const notDuplicate = page.getByRole('button', { name: /^Not a duplicate of Yo/ });
+  await expect(notDuplicate).toHaveCount(1);
+
+  // Another officer registers someone, who is alike too.
+  const other = await (await browser.newContext({ baseURL: system.url })).newPage();
+  await signInAs(other, 'hr_officer');
+  await register(other, { ...yonas, givenName: 'Yonnas' });
+  await other.getByRole('button', { name: /^Not a duplicate of Yonas/ }).click();
+  await registered(other);
+  await other.context().close();
+
+  await notDuplicate.click();
+  await expect(notDuplicate).toHaveAccessibleName(/^Not a duplicate of Yonnas/);
+  await expect(question(page, 'Is this the same person?')).toBeFocused();
+  // What was decided stays so.
+  await expect(page.getByText(/^Not a duplicate of Yonas .*\.$/)).toBeVisible();
+  await notDuplicate.click();
+  await registered(page);
+});
+
+test('a guardian with the names of the child is asked about', async ({ page, system }) => {
+  await system.setClock('2026-12-20T09:00:00Z');
+  const hana = uniquePerson('Hana');
+  await signInAs(page, 'records_officer');
+  await page.goto('/members/new');
+  await fillEssentials(page, hana, '2008');
+  await fillGuardian(page, hana, '0933 00 00 01');
+  await submit(page);
+
+  await expect(question(page, 'Are the new person and the guardian the same?')).toBeFocused();
+  await expect(page.getByRole('main')).toContainText('The names sound the same');
+  await expect(page.getByRole('columnheader', { name: 'Guardian' })).toBeVisible();
+  await expectAccessible(page);
+  // Nobody is their own guardian, so there is something to correct.
+  await page.getByRole('button', { name: /^Same person as Hana/ }).click();
+  await expect(page.getByLabel('Given name', { exact: true })).toBeFocused();
+  await submit(page);
+  await page.getByRole('button', { name: /^Not a duplicate of Hana/ }).click();
+  await registered(page);
+});
+
 test('a family member who is added later is asked about too', async ({ page, system }) => {
   await system.setClock('2026-12-20T09:00:00Z');
   const [hana, sara] = [uniquePerson('Hana'), uniquePerson('Sara')];

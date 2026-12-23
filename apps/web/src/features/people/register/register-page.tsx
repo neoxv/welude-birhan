@@ -70,6 +70,7 @@ function Register({ onRecord }: { onRecord?: PersonProfile }) {
   const { isWrong, check, setWrong } = useWrongFields(form);
   /** What was sent, while the officer decides whom the person or the guardian may be. */
   const [undecided, setUndecided] = useState<{ person: Newcomer; paths: string[] }>();
+  const [asked, setAsked] = useState(0);
   const register = useMutation({
     mutationFn: (person: Newcomer) =>
       'form' in person
@@ -83,7 +84,7 @@ function Register({ onRecord }: { onRecord?: PersonProfile }) {
     onError: (error, person) => {
       const paths = undecidedIn(error);
       setUndecided(paths && { person, paths });
-      if (paths) return;
+      if (paths) return setAsked((before) => before + 1);
       if (error instanceof ApiFailure) setWrong(error.fields.map(({ path }) => path));
     },
   });
@@ -119,7 +120,8 @@ function Register({ onRecord }: { onRecord?: PersonProfile }) {
     >
       {undecided && (
         <Question
-          key={undecided.paths[0]}
+          key={`${asked} ${undecided.paths[0]}`}
+          asked={asked}
           path={undecided.paths[0]!}
           person={undecided.person}
           busy={register.isPending || register.isSuccess}
@@ -158,16 +160,37 @@ interface QuestionProps {
   /** Where in the request the undecided one is: the guardian, or the person. */
   path: string;
   person: Newcomer;
+  asked: number;
   busy: boolean;
   onDecided: (person: Newcomer) => void;
   onBack: () => void;
 }
 
 /** Asks whether the person, or their new guardian, is on record already. */
-function Question({ path, person, busy, onDecided, onBack }: QuestionProps) {
+function Question({ path, person, asked, busy, onDecided, onBack }: QuestionProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { guardian } = person.family;
+  if (path === 'family.guardian.isSomeoneElse' && guardian) {
+    return (
+      <DuplicateQuestion
+        title={t('duplicates:titleOwnGuardian')}
+        newcomer={{ ...newcomerOf(person), notDuplicateOf: [] }}
+        asked={asked}
+        aboutGuardian
+        busy={busy}
+        onNotDuplicate={() =>
+          onDecided({
+            ...person,
+            family: { ...person.family, guardian: { ...guardian, isSomeoneElse: true } },
+          })
+        }
+        // Nobody is their own guardian, so there is something to correct.
+        onSamePerson={onBack}
+        onBack={onBack}
+      />
+    );
+  }
   if (path.startsWith('family.') && guardian?.relative.kind === 'new') {
     const { relative } = guardian;
     const withRelative = (changed: Relative) =>
@@ -179,6 +202,7 @@ function Question({ path, person, busy, onDecided, onBack }: QuestionProps) {
       <DuplicateQuestion
         title={t('duplicates:titleGuardian')}
         newcomer={newcomerOfRelative(relative)}
+        asked={asked}
         busy={busy}
         onNotDuplicate={(notDuplicateOf) => withRelative({ ...relative, notDuplicateOf })}
         onSamePerson={({ id }) => withRelative({ kind: 'existing', id })}
@@ -190,6 +214,7 @@ function Question({ path, person, busy, onDecided, onBack }: QuestionProps) {
     <DuplicateQuestion
       title={t('duplicates:title')}
       newcomer={newcomerOf(person)}
+      asked={asked}
       busy={busy}
       onNotDuplicate={(notDuplicateOf) => onDecided({ ...person, notDuplicateOf })}
       onSamePerson={(same, notDuplicateOf) => {

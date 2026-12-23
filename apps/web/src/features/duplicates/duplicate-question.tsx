@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import type { PossibleDuplicate } from '@wbssms/shared/duplicates';
+import type { PossibleDuplicate, PossibleDuplicates } from '@wbssms/shared/duplicates';
 import { fullName } from '@wbssms/shared/people';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -15,11 +15,18 @@ import { duplicatesQuery, isOnlyRelative, type Newcomer, recordSamePerson } from
 interface Props {
   title: string;
   newcomer: Newcomer;
+  /** How often saving was refused, also the `key` of this question, which then starts again. */
+  asked: number;
+  /** Asks about the newcomer's own new guardian, not about people on record. */
+  aboutGuardian?: boolean;
   /** While what was decided is being saved. */
   busy: boolean;
   /** Everyone who is alike is somebody else. */
   onNotDuplicate: (ids: string[]) => void;
-  /** The new person is this one, and those decided about before are somebody else. */
+  /**
+   * The new person is this one, and those decided about before are somebody else. For a guardian, who
+   * is not on record, there is nobody to open.
+   */
   onSamePerson: (person: PossibleDuplicate, notDuplicateOf: string[]) => void;
   onBack: () => void;
 }
@@ -28,6 +35,8 @@ interface Props {
 export function DuplicateQuestion({
   title,
   newcomer,
+  asked,
+  aboutGuardian = false,
   busy,
   onNotDuplicate,
   onSamePerson,
@@ -35,23 +44,29 @@ export function DuplicateQuestion({
 }: Props) {
   const { t } = useTranslation();
   const heading = useRef<HTMLHeadingElement>(null);
-  const [others, setOthers] = useState<string[]>([]);
-  const { data, error, isFetching, refetch } = useQuery(duplicatesQuery(newcomer.search));
+  const [others, setOthers] = useState(newcomer.notDuplicateOf);
+  const { data, error, isFetching, refetch } = useQuery(duplicatesQuery(newcomer.search, asked));
   const same = useMutation({
-    mutationFn: ({ id }: PossibleDuplicate) => recordSamePerson(id, newcomer.search.as),
+    mutationFn: async ({ id }: PossibleDuplicate) => {
+      if (!aboutGuardian) await recordSamePerson(id, newcomer.search.as);
+    },
     onSuccess: (_, person) => onSamePerson(person, others),
   });
   // The question takes the place of the form.
   useEffect(() => heading.current?.focus(), []);
 
+  const items = data && (aboutGuardian ? guardianIn(newcomer, data) : data.items);
   const decide = (id: string) => {
     const decided = [...others, id];
     setOthers(decided);
-    if (data!.items.every((item) => decided.includes(item.id))) onNotDuplicate(decided);
+    if (items!.every((item) => decided.includes(item.id))) onNotDuplicate(decided);
   };
   /** What becomes of someone on record who is the same person. */
-  const use = (item: PossibleDuplicate) =>
-    newcomer.search.as === 'learner' && isOnlyRelative(item) ? 'onRecord' : newcomer.search.as;
+  const hintFor = (item: PossibleDuplicate) => {
+    if (aboutGuardian) return 'ownGuardian';
+    const { as } = newcomer.search;
+    return as === 'learner' && isOnlyRelative(item) ? 'onRecord' : as;
+  };
   const isBusy = busy || same.isPending;
 
   return (
@@ -59,24 +74,28 @@ export function DuplicateQuestion({
       <h2 id="duplicate-question" ref={heading} tabIndex={-1}>
         {title}
       </h2>
-      <p>{t('duplicates:explanation')}</p>
+      <p>{t(`duplicates:${aboutGuardian ? 'explanationGuardian' : 'explanation'}`)}</p>
       {error && <Failure error={error} onRetry={() => void refetch()} />}
       {same.error && <Failure error={same.error} />}
       <p role="status">{(isFetching || busy) && t('app:loading')}</p>
-      {data?.items.length === 0 && !busy && (
+      {!isBusy && items?.every(({ id }) => others.includes(id)) && (
         <>
           <p>{t('duplicates:nobodyLeft')}</p>
-          <Button look="main" busy={isBusy} onClick={() => onNotDuplicate([])}>
+          <Button look="main" busy={isBusy} onClick={() => onNotDuplicate(others)}>
             {t('duplicates:again')}
           </Button>
         </>
       )}
-      {data?.items.map((item) =>
+      {items?.map((item) =>
         others.includes(item.id) ? (
           <p key={item.id}>{t('duplicates:decidedNot', { name: fullName(item) })}</p>
         ) : (
           <article key={item.id} className={styles.match} aria-label={fullName(item)}>
-            <Comparison newcomer={newcomer} onRecord={item} />
+            <Comparison
+              newcomer={newcomer}
+              onRecord={item}
+              label={t(`duplicates:${aboutGuardian ? 'newGuardian' : 'onRecord'}`)}
+            />
             <div>
               <h3>{t('duplicates:why')}</h3>
               <ul>
@@ -85,7 +104,7 @@ export function DuplicateQuestion({
                 ))}
               </ul>
             </div>
-            <p>{t(`duplicates:samePersonHint.${use(item)}`)}</p>
+            <p>{t(`duplicates:samePersonHint.${hintFor(item)}`)}</p>
             <div className={styles.answers}>
               <Button
                 busy={isBusy}
@@ -112,7 +131,23 @@ export function DuplicateQuestion({
   );
 }
 
-function Comparison({ newcomer, onRecord }: { newcomer: Newcomer; onRecord: PossibleDuplicate }) {
+/** The new guardian as someone to compare with, if they are alike. */
+function guardianIn({ search, guardian }: Newcomer, found: PossibleDuplicates) {
+  const { guardianReasons: reasons } = found;
+  if (!guardian || reasons.length === 0) return [];
+  const { givenName, fatherName, grandfatherName } = guardian;
+  const names = { givenName, fatherName, grandfatherName };
+  return [{ id: 'guardian', ...names, phones: search.guardianPhones, reasons }];
+}
+
+interface ComparisonProps {
+  newcomer: Newcomer;
+  onRecord: PossibleDuplicate;
+  /** What the other person is. */
+  label: string;
+}
+
+function Comparison({ newcomer, onRecord, label }: ComparisonProps) {
   const { t } = useTranslation();
   const { showDate } = useDates();
   const sectionName = useSectionNames();
@@ -130,9 +165,11 @@ function Comparison({ newcomer, onRecord }: { newcomer: Newcomer; onRecord: Poss
     [
       t('duplicates:standing'),
       null,
+      // Unknown of a relative from another Section.
       onRecord.category
         ? `${t(`membership:categories.${onRecord.category}`)}, ${onRecord.memberNumber}`
-        : t(onRecord.isLearner ? 'people:learner' : 'duplicates:relativeOnly'),
+        : onRecord.isLearner !== undefined &&
+          t(onRecord.isLearner ? 'people:learner' : 'duplicates:relativeOnly'),
     ],
     [
       t('people:fields.sectionId'),
@@ -171,7 +208,7 @@ function Comparison({ newcomer, onRecord }: { newcomer: Newcomer; onRecord: Poss
           // What someone is on record as has no counterpart in someone new.
           cell: ([label, isNew]) => (label === t('duplicates:standing') ? '' : shown(isNew)),
         },
-        { label: t('duplicates:onRecord'), cell: ([, , isOnRecord]) => shown(isOnRecord) },
+        { label, cell: ([, , isOnRecord]) => shown(isOnRecord) },
       ]}
     />
   );

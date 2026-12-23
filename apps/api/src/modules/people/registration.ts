@@ -63,7 +63,7 @@ export class Registration {
         birthDate: possibleBirth(newcomer.personal.birthDate, today),
       },
     });
-    return this.database.transaction(async () => {
+    return this.duplicates.recording(async () => {
       const others = known ?? (await this.duplicates.known());
       const onRecord = newcomer.onRecordAs
         ? await this.#onRecord(newcomer.onRecordAs, access)
@@ -153,6 +153,10 @@ export class Registration {
   ): Promise<void> {
     const relative = family.guardian?.relative;
     const isNew = relative?.kind === 'new';
+    const guardian =
+      isNew && guardianId
+        ? this.family.newRelative(guardianId, relative, 'family.guardian.relative', access)
+        : undefined;
     const guardianPhones = isNew
       ? relative.phones
       : guardianId
@@ -168,10 +172,12 @@ export class Registration {
         notDuplicateOf,
         path: '',
         reach: this.family.reach('learner', access),
+        newGuardian: guardian && {
+          ...guardian,
+          isSomeoneElse: family.guardian!.isSomeoneElse,
+        },
       },
-      ...(isNew && guardianId
-        ? [this.family.newRelative(guardianId, relative, 'family.guardian.relative', access)]
-        : []),
+      ...(guardian ? [guardian] : []),
     ]);
   }
 

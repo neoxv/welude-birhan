@@ -163,13 +163,16 @@ test('a primary guardian replaced and ended at the same time leaves the child wi
   expect(await primary()).toEqual(['Yonas']);
 
   const relationshipId = await relationship(officer, 'Guardian');
-  const appoint = (givenName: string) =>
+  // On record already, for new people are recorded one after the other anyway.
+  const marta = await register(officer, { ...YONAS, givenName: 'Marta' });
+  const liya = await register(officer, { ...YONAS, givenName: 'Liya' });
+  const appoint = (id: string) =>
     officer.post(path, {
       relationshipId,
-      relative: { kind: 'new', ...SARA, givenName },
+      relative: { kind: 'existing', id },
       isPrimaryGuardian: true,
     });
-  const both = await whileChangesWait(system, 2, () => [appoint('Marta'), appoint('Liya')]);
+  const both = await whileChangesWait(system, 2, () => [appoint(marta), appoint(liya)]);
 
   expect(both.map(({ status }) => status)).toEqual([204, 204]);
   expect(await primary()).toHaveLength(1);
