@@ -16,7 +16,7 @@ export const DuplicateSearch = Names.extend({
   guardianPhones: z.array(PhoneNumber).max(5).default([]),
   /** A guardian who is on record. */
   guardianId: z.uuid().nullable().default(null),
-  /** Who the new person is known to be, if they are on record already. */
+  /** Someone on record for another person who is to be registered: see `NewPerson`. */
   onRecordAs: z.uuid().optional(),
 });
 export type DuplicateSearch = z.infer<typeof DuplicateSearch>;

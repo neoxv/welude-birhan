@@ -213,7 +213,7 @@ function AddRelative({ personId, onDone }: ChangeProps) {
           onNotDuplicate={(notDuplicateOf) =>
             save({ ...undecided!, relative: { ...relative, notDuplicateOf } })
           }
-          onSamePerson={(id) => save({ ...undecided!, relative: { kind: 'existing', id } })}
+          onSamePerson={({ id }) => save({ ...undecided!, relative: { kind: 'existing', id } })}
           onBack={back}
         />
       )}

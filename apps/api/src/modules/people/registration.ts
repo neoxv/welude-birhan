@@ -153,11 +153,18 @@ export class Registration {
   ): Promise<void> {
     const relative = family.guardian?.relative;
     const isNew = relative?.kind === 'new';
-    const guardianPhones = isNew ? relative.phones : guardianId && known.get(guardianId)?.phones;
+    const guardianPhones = isNew
+      ? relative.phones
+      : guardianId
+        ? known.get(guardianId)?.phones
+        : undefined;
     await this.duplicates.requireDecisions(known, [
       {
         id: saved.id,
-        someone: { ...saved, guardianPhones: guardianPhones || [] },
+        someone: {
+          ...saved,
+          guardianPhones: guardianPhones ?? known.get(saved.id)?.guardianPhones ?? [],
+        },
         notDuplicateOf,
         path: '',
         reach: this.family.reach('learner', access),

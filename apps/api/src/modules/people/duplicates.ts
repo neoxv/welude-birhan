@@ -124,12 +124,25 @@ export class Duplicates {
 
   /**
    * The people whom someone new resembles. It says nothing about any whom the user may not see. If
-   * the newcomer is on record already (`onRecordAs`), it leaves out who is known to be somebody else.
+   * the newcomer is on record already (`onRecordAs`), they are compared by what is recorded about
+   * them, and whoever is known to be somebody else is left out.
    */
   async find(someone: Someone, reach: Reach, onRecordAs?: string): Promise<PossibleDuplicates> {
     const settled = onRecordAs ? await this.#settledOf(onRecordAs) : new Set<string>();
-    const matches = (await this.known())
-      .matchesOf(someone)
+    const known = await this.known();
+    const onRecord = onRecordAs ? known.get(onRecordAs) : undefined;
+    // As they will be saved: what is on record stays.
+    const matches = known
+      .matchesOf({
+        ...someone,
+        ...onRecord,
+        birthDate: onRecord?.birthDate ?? someone.birthDate,
+        phones: [...(onRecord?.phones ?? []), ...someone.phones],
+        guardianPhones:
+          someone.guardianPhones.length > 0
+            ? someone.guardianPhones
+            : (onRecord?.guardianPhones ?? []),
+      })
       .filter((match) => !settled.has(match.id));
     const seen = await reach(matches.map(({ id }) => id));
     return { items: await this.#detailsOf(matches.filter(({ id }) => seen.has(id))) };

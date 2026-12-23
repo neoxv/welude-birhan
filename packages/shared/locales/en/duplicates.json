@@ -15,7 +15,8 @@
   "samePerson": "Same person",
   "samePersonHint": {
     "learner": "“Same person” opens the record that is there, and nobody new is registered.",
-    "relative": "“Same person” uses the record that is there, and nobody new is added."
+    "relative": "“Same person” uses the record that is there, and nobody new is added.",
+    "onRecord": "“Same person” registers them on the record that is there. What is on record stays, and what you entered beyond it is added."
   },
   "notDuplicate": "Not a duplicate",
   "samePersonName": "Same person as {{name}}",

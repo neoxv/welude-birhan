@@ -10,6 +10,7 @@ import { Refuses, Returns, ReturnsNothing } from '../../platform/contract.ts';
 import { AuditTrail } from '../audit/index.ts';
 import { Duplicates } from './duplicates.ts';
 import { Family } from './family.ts';
+import { People } from './people.ts';
 
 const PersonPath = z.object({ id: z.uuid() });
 
@@ -19,6 +20,7 @@ export class DuplicatesController {
   constructor(
     @Inject(Duplicates) private readonly duplicates: Duplicates,
     @Inject(Family) private readonly family: Family,
+    @Inject(People) private readonly people: People,
     @Inject(Clock) private readonly clock: Clock,
     @Inject(AuditTrail) private readonly audit: AuditTrail,
   ) {}
@@ -30,11 +32,13 @@ export class DuplicatesController {
   @AllowInSection('people.register', 'personal_details.edit')
   @Post('search')
   @Returns(PossibleDuplicates)
+  @Refuses(HttpStatus.NOT_FOUND, 'There is nobody with the id in onRecordAs')
   async search(
     @CurrentAccess() access: Access,
     @Body({ schema: DuplicateSearch }) { as, guardianId, onRecordAs, ...search }: DuplicateSearch,
   ): Promise<PossibleDuplicates> {
     const today = this.clock.today();
+    if (onRecordAs) await this.people.requireFor(access, 'people.register', onRecordAs);
     const guardianPhones = guardianId
       ? await this.family.phonesOfChosen(guardianId, access)
       : search.guardianPhones;

@@ -1,6 +1,6 @@
 import { queryOptions } from '@tanstack/react-query';
 import { DuplicateSearch, type NewAs, PossibleDuplicates } from '@wbssms/shared/duplicates';
-import type { Gender, Names, NewPerson, Relative } from '@wbssms/shared/people';
+import type { Gender, Names, NewPerson, PersonSummary, Relative } from '@wbssms/shared/people';
 import { ApiFailure, command, request } from '../../api.ts';
 
 type NewRelative = Extract<Relative, { kind: 'new' }>;
@@ -21,6 +21,7 @@ export function newcomerOf(person: NewPerson): Newcomer {
     ...{ givenName, fatherName, grandfatherName },
     birthDate: personal.birthDate,
     phones: contact.phones,
+    onRecordAs: person.onRecordAs,
     ...(relative?.kind === 'new' && { guardianPhones: relative.phones }),
     ...(relative?.kind === 'existing' && { guardianId: relative.id }),
   });
@@ -53,6 +54,10 @@ export const duplicatesQuery = (search: DuplicateSearch) =>
     refetchOnWindowFocus: false,
     gcTime: 0,
   });
+
+/** On record only for another person, such as a guardian, and so still to be registered. */
+export const isOnlyRelative = ({ isLearner, memberNumber }: PersonSummary) =>
+  !isLearner && !memberNumber;
 
 /** Records that the new person is the one with this id. */
 export const recordSamePerson = (id: string, as: NewAs) =>

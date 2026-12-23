@@ -140,6 +140,23 @@ describe('possible duplicates', () => {
     ]);
   });
 
+  test('someone on record is compared by what is on record, for who may see it', async ({
+    system,
+  }) => {
+    const officer = await signInWith(system, { role: 'records_officer' });
+    const { guardian } = await registerWithGuardian(officer, HANA);
+    const ofAdults = await signInWith(system, { role: 'hr_officer', sectionId: ADULTS });
+    const other = await register(ofAdults, { ...REST, contact: { phones: ['0911 00 00 09'] } });
+    const search = {
+      ...{ as: 'learner', givenName: 'Martha', fatherName: 'Dawit', grandfatherName: 'Desta' },
+      ...{ birthDate: REST.personal.birthDate, onRecordAs: guardian },
+    };
+
+    expect(await notDuplicates(officer, search)).toEqual([other]);
+    const { status, body } = await ofAdults.post('/api/duplicates/search', search);
+    expect([status, body.code]).toEqual([403, 'app.no_access']);
+  });
+
   test('what was decided before is not asked again', async ({ system }) => {
     const officer = await signInWith(system, { role: 'records_officer' });
     const other = await register(officer, { ...REST, contact: { phones: ['0933 00 00 01'] } });

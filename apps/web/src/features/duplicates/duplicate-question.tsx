@@ -10,7 +10,7 @@ import { Table } from '../../ui/table.tsx';
 import { useAccess } from '../identity/session.ts';
 import { useSectionNames } from '../people/people.ts';
 import styles from './duplicates.module.css';
-import { duplicatesQuery, type Newcomer, recordSamePerson } from './duplicates.ts';
+import { duplicatesQuery, isOnlyRelative, type Newcomer, recordSamePerson } from './duplicates.ts';
 
 interface Props {
   title: string;
@@ -19,8 +19,8 @@ interface Props {
   busy: boolean;
   /** Everyone who is alike is somebody else. */
   onNotDuplicate: (ids: string[]) => void;
-  /** The new person is this one. */
-  onSamePerson: (id: string) => void;
+  /** The new person is this one, and those decided about before are somebody else. */
+  onSamePerson: (person: PossibleDuplicate, notDuplicateOf: string[]) => void;
   onBack: () => void;
 }
 
@@ -38,8 +38,8 @@ export function DuplicateQuestion({
   const [others, setOthers] = useState<string[]>([]);
   const { data, error, isFetching, refetch } = useQuery(duplicatesQuery(newcomer.search));
   const same = useMutation({
-    mutationFn: (id: string) => recordSamePerson(id, newcomer.search.as),
-    onSuccess: (_, id) => onSamePerson(id),
+    mutationFn: ({ id }: PossibleDuplicate) => recordSamePerson(id, newcomer.search.as),
+    onSuccess: (_, person) => onSamePerson(person, others),
   });
   // The question takes the place of the form.
   useEffect(() => heading.current?.focus(), []);
@@ -49,6 +49,9 @@ export function DuplicateQuestion({
     setOthers(decided);
     if (data!.items.every((item) => decided.includes(item.id))) onNotDuplicate(decided);
   };
+  /** What becomes of someone on record who is the same person. */
+  const use = (item: PossibleDuplicate) =>
+    newcomer.search.as === 'learner' && isOnlyRelative(item) ? 'onRecord' : newcomer.search.as;
   const isBusy = busy || same.isPending;
 
   return (
@@ -59,8 +62,8 @@ export function DuplicateQuestion({
       <p>{t('duplicates:explanation')}</p>
       {error && <Failure error={error} onRetry={() => void refetch()} />}
       {same.error && <Failure error={same.error} />}
-      <p role="status">{isFetching && t('app:loading')}</p>
-      {data?.items.length === 0 && (
+      <p role="status">{(isFetching || busy) && t('app:loading')}</p>
+      {data?.items.length === 0 && !busy && (
         <>
           <p>{t('duplicates:nobodyLeft')}</p>
           <Button look="main" busy={isBusy} onClick={() => onNotDuplicate([])}>
@@ -82,12 +85,12 @@ export function DuplicateQuestion({
                 ))}
               </ul>
             </div>
-            <p>{t(`duplicates:samePersonHint.${newcomer.search.as}`)}</p>
+            <p>{t(`duplicates:samePersonHint.${use(item)}`)}</p>
             <div className={styles.answers}>
               <Button
                 busy={isBusy}
                 aria-label={t('duplicates:samePersonName', { name: fullName(item) })}
-                onClick={() => same.mutate(item.id)}
+                onClick={() => same.mutate(item)}
               >
                 {t('duplicates:samePerson')}
               </Button>

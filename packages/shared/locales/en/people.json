@@ -58,7 +58,9 @@
     "title": "Register a person",
     "explanation": "The first few details are enough. Everything else can be added later.",
     "submit": "Register",
-    "done": "The Learner is registered."
+    "done": "The Learner is registered.",
+    "thisPerson": "Register this person",
+    "onRecord": "This person is on record for someone else. What is on record stays as it is; add what is missing."
   },
   "form": {
     "choose": "Choose",
