@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { NewUnit, Unit, UnitChange } from '@wbssms/shared/settings';
-import { asc, eq, sql } from 'drizzle-orm';
+import { asc, eq, inArray, sql } from 'drizzle-orm';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
-import { AuditTrail, changesBetween } from '../audit/index.ts';
+import { AuditTrail, changesBetween, RecordNames } from '../audit/index.ts';
 import { unit } from './tables.ts';
 
 type StoredUnit = typeof unit.$inferSelect;
@@ -17,7 +17,10 @@ export class Organization {
     @Inject(Database) private readonly database: Database,
     @Inject(Clock) private readonly clock: Clock,
     @Inject(AuditTrail) private readonly audit: AuditTrail,
-  ) {}
+    @Inject(RecordNames) names: RecordNames,
+  ) {
+    names.register('settings.unit', { namesOf: (ids) => this.#namesOf(ids) });
+  }
 
   /** Every unit by name, including those that have ended or not begun. */
   async units(): Promise<Unit[]> {
@@ -74,6 +77,14 @@ export class Organization {
       }
       return this.#find(id);
     });
+  }
+
+  async #namesOf(ids: string[]): Promise<Map<string, string>> {
+    const found = await this.database.connection
+      .select({ id: unit.id, name: unit.name })
+      .from(unit)
+      .where(inArray(unit.id, ids));
+    return new Map(found.map(({ id, name }) => [id, name]));
   }
 
   async #find(id: string): Promise<Unit> {

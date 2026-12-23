@@ -68,6 +68,8 @@ export const AuditEntry = AuditEntrySummary.extend({
   changes: z.record(z.string(), AuditedChange),
   /** What else is known about it, with texts in the same place. */
   details: z.record(z.string(), z.json()),
+  /** What people call the records whose ids are among the values, by id. */
+  names: z.record(z.uuid(), z.string()),
 });
 export type AuditEntry = z.infer<typeof AuditEntry>;
 

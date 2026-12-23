@@ -75,14 +75,14 @@ function Entry({ entry }: { entry: AuditEntry }) {
                 cell: ([field, change]) =>
                   'sensitive' in change
                     ? t('audit:entry.sensitive')
-                    : texts.value(area, field, change.old),
+                    : texts.value(area, field, change.old, entry.names),
               },
               {
                 label: t('audit:entry.new'),
                 cell: ([field, change]) =>
                   'sensitive' in change
                     ? t('audit:entry.sensitive')
-                    : texts.value(area, field, change.new),
+                    : texts.value(area, field, change.new, entry.names),
               },
             ]}
           />
@@ -94,7 +94,7 @@ function Entry({ entry }: { entry: AuditEntry }) {
           <Facts
             facts={details.map(([name, value]) => [
               texts.field(area, name),
-              texts.value(area, name, value),
+              texts.value(area, name, value, entry.names),
             ])}
           />
         </section>

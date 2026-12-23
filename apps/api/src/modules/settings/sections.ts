@@ -7,12 +7,12 @@ import type {
   Section,
   SectionChange,
 } from '@wbssms/shared/settings';
-import { asc, eq, lt, lte, max, sql } from 'drizzle-orm';
+import { asc, eq, inArray, lt, lte, max, sql } from 'drizzle-orm';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
 import { violates } from '../../platform/database/violation.ts';
-import { AuditTrail, changesBetween } from '../audit/index.ts';
+import { AuditTrail, changesBetween, RecordNames } from '../audit/index.ts';
 import { ageBand, section } from './tables.ts';
 
 /** The first day of the set that the school began with: before every other day. */
@@ -24,7 +24,10 @@ export class Sections {
     @Inject(Database) private readonly database: Database,
     @Inject(Clock) private readonly clock: Clock,
     @Inject(AuditTrail) private readonly audit: AuditTrail,
-  ) {}
+    @Inject(RecordNames) names: RecordNames,
+  ) {
+    names.register('settings.section', { namesOf: (ids) => this.#namesOf(ids) });
+  }
 
   /**
    * Every Section with the ages that fit it on this day, ordered by age. `sectionForAge` of
@@ -194,6 +197,14 @@ export class Sections {
         });
       }
     });
+  }
+
+  async #namesOf(ids: string[]): Promise<Map<string, string>> {
+    const found = await this.database.connection
+      .select({ id: section.id, name: section.name })
+      .from(section)
+      .where(inArray(section.id, ids));
+    return new Map(found.map(({ id, name }) => [id, name]));
   }
 
   /** Changes to age bands wait for each other, so that each is logged against what it replaces. */

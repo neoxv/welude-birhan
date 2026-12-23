@@ -142,7 +142,8 @@
     "endsOn": "የመጨረሻ ቀን",
     "endsOnHint": "ከሥሩ ያሉ አካላትም አብረው ያበቃሉ። ማብቂያ ከሌለው ባዶ ይተዉት።",
     "submitNew": "አካሉን ጨምር",
-    "added": "አካሉ ተጨምሯል።"
+    "added": "አካሉ ተጨምሯል።",
+    "nameIn": "{{name}} – {{parent}}"
   },
   "ages": {
     "fromTo": "ከ{{from}} እስከ {{to}}",
@@ -150,7 +151,7 @@
   },
   "sectionsPage": {
     "title": "የዕድሜ ክፍሎች",
-    "explanation": "ዕድሜው 4 ወይም ከዚያ በላይ የሆነ ሰው ሁሉ በሞላው ዓመት አንድ የዕድሜ ክፍል ብቻ ይመደባል።",
+    "explanation": "ለመጀመሪያው የዕድሜ ክፍል ዕድሜው የደረሰ ሰው ሁሉ በሞላው ዓመት አንድ ክፍል ብቻ ይመደባል።",
     "section": "የዕድሜ ክፍል",
     "name": "ስም",
     "letter": "ፊደል",
@@ -212,18 +213,11 @@
     "title": "የቅንብር ታሪክ",
     "explanation": "የትኛውን ቅንብር ማን መቼ እንደቀየረ፣ ከቅርቡ ጀምሮ።",
     "none": "እስካሁን የተቀየረ ቅንብር የለም።",
-    "time": "ጊዜ",
-    "user": "ተጠቃሚ",
-    "system": "ሥርዓቱ",
     "what": "ምን",
     "change": "ለውጥ",
-    "dateAndTime": "{{date}}፣ {{time}}",
     "appliesFrom": "ከ{{date}} ጀምሮ ይሠራል",
     "changed": "{{field}}፦ {{old}} → {{new}}",
     "set": "{{field}}፦ {{new}}",
-    "nothing": "የለም",
-    "yes": "አዎ",
-    "no": "አይ",
     "earlier": "ቀደምት ለውጦችን አሳይ"
   },
   "fields": {
@@ -262,6 +256,10 @@
     "list_item": "የዝርዝር ምርጫ",
     "unit": "አካል",
     "thresholds": "ቅንብሮች"
+  },
+  "values": {
+    "type": "$t(settings:unitTypes.{{value}})",
+    "list": "$t(settings:lists.{{value}})"
   },
   "errors": {
     "section_not_found": "ይህ የዕድሜ ክፍል የለም።",

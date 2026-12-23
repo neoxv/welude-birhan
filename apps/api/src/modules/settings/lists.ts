@@ -6,11 +6,11 @@ import {
   ListName,
   type NewListItem,
 } from '@wbssms/shared/settings';
-import { and, asc, eq, max } from 'drizzle-orm';
+import { and, asc, eq, inArray, max } from 'drizzle-orm';
 import { ApiError } from '../../platform/api-error.ts';
 import { Database } from '../../platform/database/database.ts';
 import { violates } from '../../platform/database/violation.ts';
-import { AuditTrail, changesBetween } from '../audit/index.ts';
+import { AuditTrail, changesBetween, RecordNames } from '../audit/index.ts';
 import { listItem } from './tables.ts';
 
 /** The lists that forms offer to choose from. Records store the identifier of an item. */
@@ -19,7 +19,10 @@ export class Lists {
   constructor(
     @Inject(Database) private readonly database: Database,
     @Inject(AuditTrail) private readonly audit: AuditTrail,
-  ) {}
+    @Inject(RecordNames) names: RecordNames,
+  ) {
+    names.register('settings.list_item', { namesOf: (ids) => this.#namesOf(ids) });
+  }
 
   /** Every list with its items in order, including the retired ones, which past records name. */
   async all(): Promise<Record<ListName, ListItem[]>> {
@@ -115,6 +118,14 @@ export class Lists {
       }
       return after;
     });
+  }
+
+  async #namesOf(ids: string[]): Promise<Map<string, string>> {
+    const found = await this.database.connection
+      .select({ id: listItem.id, name: listItem.name })
+      .from(listItem)
+      .where(inArray(listItem.id, ids));
+    return new Map(found.map(({ id, name }) => [id, name]));
   }
 }
 

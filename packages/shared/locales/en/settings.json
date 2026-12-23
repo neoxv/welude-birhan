@@ -142,7 +142,8 @@
     "endsOn": "Last day",
     "endsOnHint": "The units below end with it. Leave it empty for no end.",
     "submitNew": "Add the unit",
-    "added": "Unit added."
+    "added": "Unit added.",
+    "nameIn": "{{name}} – {{parent}}"
   },
   "ages": {
     "fromTo": "{{from}} to {{to}}",
@@ -150,7 +151,7 @@
   },
   "sectionsPage": {
     "title": "Sections",
-    "explanation": "Everyone aged 4 or over fits exactly one Section, by completed years.",
+    "explanation": "Everyone who is old enough for the first Section fits exactly one, by completed years.",
     "section": "Section",
     "name": "Name",
     "letter": "Letter",
@@ -212,18 +213,11 @@
     "title": "Setting history",
     "explanation": "Who changed which setting and when, the latest first.",
     "none": "No setting has been changed yet.",
-    "time": "Time",
-    "user": "User",
-    "system": "The system",
     "what": "What",
     "change": "Change",
-    "dateAndTime": "{{date}}, {{time}}",
     "appliesFrom": "Applies from {{date}}",
     "changed": "{{field}}: {{old}} → {{new}}",
     "set": "{{field}}: {{new}}",
-    "nothing": "none",
-    "yes": "yes",
-    "no": "no",
     "earlier": "Show earlier changes"
   },
   "fields": {
@@ -262,6 +256,10 @@
     "list_item": "List item",
     "unit": "Unit",
     "thresholds": "Settings"
+  },
+  "values": {
+    "type": "$t(settings:unitTypes.{{value}})",
+    "list": "$t(settings:lists.{{value}})"
   },
   "errors": {
     "section_not_found": "This Section does not exist.",
