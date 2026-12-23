@@ -9,6 +9,7 @@ import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
 import { violates } from '../../platform/database/violation.ts';
 import { AuditTrail, changesBetween } from '../audit/index.ts';
+import { requireWindow } from './attendance-window.ts';
 import { Programs, requireProgram } from './programs.ts';
 import { program, record, session } from './tables.ts';
 
@@ -49,8 +50,9 @@ export class Sessions {
   }
 
   /**
-   * Does something that is allowed only while the Session is open. It cannot close before the work
-   * is done, and work that comes while it is closing waits and is then refused.
+   * Does something that is allowed only while the Session is open and attendance can be taken. It
+   * cannot close before the work is done, and work that comes while it is closing waits and is then
+   * refused.
    */
   async whileOpen<T>(id: string, access: Access, work: (open: Session) => Promise<T>): Promise<T> {
     return this.database.transaction(async () => {
@@ -67,6 +69,7 @@ export class Sessions {
           'The Session is not open',
         );
       }
+      requireWindow(found, this.clock.now());
       return work(found);
     });
   }
@@ -113,9 +116,9 @@ export class Sessions {
     });
   }
 
-  /** Lets check-in begin. */
+  /** Lets check-in begin, if attendance can be taken by now. */
   async open(id: string, access: Access): Promise<Session> {
-    await this.require(id, access);
+    requireWindow(await this.require(id, access), this.clock.now());
     return this.database.transaction(async () => {
       const opened = await this.database.connection
         .update(session)
