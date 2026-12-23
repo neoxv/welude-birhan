@@ -8,10 +8,11 @@
   "dependants": "Responsible for",
   "dependantsHint": "Those of whom this person is the parent or guardian. To change that, open their profile.",
   "isTo": "What this person is to them",
+  "change": "Change",
   "remove": "Remove",
   "removeName": "Remove {{name}}",
   "makePrimary": "Make primary guardian",
-  "makePrimaryName": "Make {{name}} the primary guardian",
+  "makePrimaryName": "Make primary guardian: {{name}}",
   "done": {
     "added": "The family member is added.",
     "removed": "The family member is removed.",
@@ -50,7 +51,6 @@
   "consent": {
     "title": "Consent",
     "none": "No consent is recorded.",
-    "given": "{{name}}, {{date}}",
     "add": "Record consent",
     "by": "Given by",
     "byMissing": "Choose who gave it",

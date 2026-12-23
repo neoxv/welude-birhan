@@ -10,7 +10,8 @@ export function OverviewTab({ person }: { person: PersonProfile }) {
   const { t } = useTranslation();
   const { showDate, today } = useDates();
   const sectionName = useSectionNames();
-  const { sectionId, personal } = person;
+  const { sectionId, isLearner, personal } = person;
+  const noSection = isLearner ? t('people:section.none') : t('people:section.notNeeded');
   const { birthDate } = personal ?? {};
 
   return (
@@ -19,10 +20,7 @@ export function OverviewTab({ person }: { person: PersonProfile }) {
         [t('people:fields.givenName'), person.givenName],
         [t('people:fields.fatherName'), person.fatherName],
         [t('people:fields.grandfatherName'), person.grandfatherName],
-        [
-          t('people:fields.sectionId'),
-          sectionId ? sectionName(sectionId) : t('people:section.none'),
-        ],
+        [t('people:fields.sectionId'), sectionId ? sectionName(sectionId) : noSection],
         personal && [
           t('people:fields.gender'),
           <Recorded>{personal.gender && t(`people:genders.${personal.gender}`)}</Recorded>,

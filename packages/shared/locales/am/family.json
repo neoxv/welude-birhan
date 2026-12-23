@@ -8,10 +8,11 @@
   "dependants": "ኃላፊነት ያለበት ለ",
   "dependantsHint": "ይህ ሰው ወላጅ ወይም አሳዳጊ የሆነላቸው። ይህንን ለመቀየር የእነሱን መገለጫ ይክፈቱ።",
   "isTo": "ይህ ሰው ለእነሱ ምን እንደሆነ",
+  "change": "ለውጥ",
   "remove": "አስወግድ",
   "removeName": "{{name}}ን አስወግድ",
   "makePrimary": "ዋና አሳዳጊ አድርግ",
-  "makePrimaryName": "{{name}}ን ዋና አሳዳጊ አድርግ",
+  "makePrimaryName": "ዋና አሳዳጊ አድርግ፦ {{name}}",
   "done": {
     "added": "የቤተሰብ አባሉ ተጨምሯል።",
     "removed": "የቤተሰብ አባሉ ተወግዷል።",
@@ -50,7 +51,6 @@
   "consent": {
     "title": "ፈቃድ",
     "none": "የተመዘገበ ፈቃድ የለም።",
-    "given": "{{name}}፣ {{date}}",
     "add": "ፈቃድ መዝግብ",
     "by": "የሰጠው",
     "byMissing": "ማን እንደሰጠ ይምረጡ",
