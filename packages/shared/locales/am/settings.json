@@ -186,7 +186,7 @@
     "retired": "የተነሳ",
     "change": "ለውጥ",
     "rename": "ስም ቀይር",
-    "renameItem": "{{name}} ስሙን ቀይር",
+    "renameItem": "ስም ቀይር፦ {{name}}",
     "retire": "አንሳ",
     "retireItem": "{{name}} አንሳ",
     "restore": "እንደገና አቅርብ",
