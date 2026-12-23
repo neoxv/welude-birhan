@@ -1,5 +1,8 @@
+import { Role } from '@wbssms/shared/identity';
 import { expect } from 'vitest';
+import { auditEntries } from '../support/audit.ts';
 import { test } from '../support/test.ts';
+import { signInWith, YOUTH } from '../support/users.ts';
 
 test('everyone starts with English and the Ethiopian calendar', async ({ system }) => {
   const almaz = await system.signInAsAdministrator();
@@ -33,6 +36,42 @@ test('language and calendar are chosen separately', async ({ system }) => {
 
   const calendar = await almaz.patch('/api/preferences', { calendar: 'gregorian' });
   expect(calendar.body).toEqual({ language: 'am', calendar: 'gregorian' });
+});
+
+test.for([...Role.options, 'nobody yet'] as const)(
+  'any user can choose for themselves: %s',
+  async (role, { system }) => {
+    const sectionId = role === 'section_head' ? { sectionId: YOUTH } : {};
+    const browser = await signInWith(
+      system,
+      ...(role === 'nobody yet' ? [] : [{ role, ...sectionId }]),
+    );
+
+    const { status } = await browser.patch('/api/preferences', { language: 'am' });
+
+    expect(status).toBe(200);
+    const { user } = (await browser.get('/api/session')).body;
+    expect(user.preferences.language).toBe('am');
+    const almaz = await system.signInAsAdministrator();
+    expect((await almaz.get('/api/session')).body.user.preferences.language).toBe('en');
+  },
+);
+
+test('a change of preferences is logged with its old and new value', async ({ system }) => {
+  const almaz = await system.signInAsAdministrator();
+  const { id } = (await almaz.get('/api/session')).body.user;
+
+  await almaz.patch('/api/preferences', { language: 'am', calendar: 'ethiopian' });
+  await almaz.patch('/api/preferences', { language: 'am' });
+
+  expect(await auditEntries(system, 'preferences.changed')).toMatchObject([
+    {
+      actor_id: id,
+      record_type: 'identity.account',
+      record_id: id,
+      changes: { language: { old: 'en', new: 'am' } },
+    },
+  ]);
 });
 
 test('an unknown choice is refused and changes nothing', async ({ system }) => {

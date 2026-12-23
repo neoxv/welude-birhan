@@ -26,7 +26,7 @@ function Gallery() {
     calendar: 'ethiopian',
   });
   const session = {
-    user: { id: crypto.randomUUID(), username: 'gallery', roles: [], preferences },
+    user: { id: crypto.randomUUID(), username: 'gallery', roles: [], grants: [], preferences },
     signedInAt: '2026-12-20T09:00:00.000Z',
     today: '2026-12-20',
   };

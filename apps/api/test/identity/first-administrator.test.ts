@@ -12,6 +12,9 @@ const test = base.extend<{ system: TestSystem }>({
 });
 
 test('the setup command creates a System Administrator who can sign in', async ({ system }) => {
+  // The command is a process of its own, which runs at the real time.
+  system.clock.set(new Date().toISOString());
+
   const { exitCode, output } = await runSetup(system.database, ADMINISTRATOR);
 
   expect(output).toContain('almaz');

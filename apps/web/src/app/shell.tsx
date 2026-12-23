@@ -4,13 +4,15 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { Button } from '../ui/button.tsx';
 import { Logo } from '../ui/logo.tsx';
 import { Account } from './account.tsx';
-import { navigation } from './features.ts';
+import { useAccess } from '../features/identity/session.ts';
+import { navigationFor } from './features.ts';
 import styles from './shell.module.css';
 
 /** The frame around every page of a signed-in user: the school's bar, the menu and the page. */
 export function Shell() {
   const { t } = useTranslation();
   const { pathname } = useLocation();
+  const navigation = navigationFor(useAccess());
   // Remembering where the menu was opened closes it by itself when the user goes somewhere.
   const [menuOpenAt, setMenuOpenAt] = useState<string>();
   const isMenuOpen = menuOpenAt === pathname;

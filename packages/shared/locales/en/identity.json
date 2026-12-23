@@ -13,10 +13,101 @@
     "failed": "Not signed out. Try again"
   },
   "roles": {
-    "system_administrator": "System Administrator"
+    "system_administrator": "System Administrator",
+    "records_officer": "Records Officer",
+    "hr_officer": "HR Officer",
+    "hr_head": "HR Head",
+    "attendance_operator": "Attendance Operator",
+    "section_head": "Section Head",
+    "auditor": "Auditor"
+  },
+  "roleDescriptions": {
+    "system_administrator": "Manages users and settings. Sees only the basic details of people.",
+    "records_officer": "Registers people, files Forms, settles duplicates, imports records and prints cards.",
+    "hr_officer": "Registers people, keeps their details including spiritual ones, and runs Programs.",
+    "hr_head": "Records decisions about Members and sees all their details.",
+    "attendance_operator": "Runs Sessions and checks people in.",
+    "section_head": "Sees the people of one Section and runs its Sessions.",
+    "auditor": "Reads the audit log and sees totals without names."
+  },
+  "users": {
+    "title": "Users",
+    "user": "User",
+    "add": "Add a user",
+    "all": "All users",
+    "username": "Username",
+    "status": "Status",
+    "noRoles": "None",
+    "active": "Active",
+    "inactive": "Deactivated",
+    "activeLong": "This user can sign in.",
+    "inactiveLong": "This user is deactivated and cannot sign in.",
+    "deactivate": "Deactivate",
+    "activate": "Activate again",
+    "deactivated": "The user can no longer sign in.",
+    "activated": "The user can sign in again."
+  },
+  "newUser": {
+    "title": "Add a user",
+    "password": "First password",
+    "usernameHint": "3 to 50 letters, digits, dots, hyphens or underscores",
+    "usernameWrong": "Choose another username",
+    "passwordWrong": "Use at least 12 characters",
+    "submit": "Add the user"
+  },
+  "grants": {
+    "title": "Roles",
+    "none": "This user has no role yet, and can sign in but not open anything.",
+    "role": "Role",
+    "scope": "Where",
+    "time": "When",
+    "change": "Change",
+    "oneSection": "One Section",
+    "wholeSchool": "Whole school",
+    "from": "From {{from}}",
+    "fromTo": "{{from}} to {{to}}",
+    "withdraw": "Withdraw",
+    "withdrawRole": "Withdraw the role {{role}}",
+    "withdrawn": "Role withdrawn. The user must sign in again."
+  },
+  "grantForm": {
+    "title": "Grant a role",
+    "chooseRole": "Choose a role",
+    "section": "Section",
+    "sectionRequired": "The identifier of the only Section this role applies to.",
+    "sectionPossible": "The identifier of the only Section this role applies to. Leave it empty for the whole school.",
+    "startsOn": "First day",
+    "startsOnHint": "Leave it empty to start today.",
+    "endsOn": "Last day",
+    "endsOnHint": "The role stops by itself after this day. Leave it empty for no end.",
+    "submit": "Grant the role",
+    "done": "Role granted. The user must sign in again."
+  },
+  "audit": {
+    "first_administrator_created": "First System Administrator created",
+    "account_created": "User added",
+    "account_activated": "User activated again",
+    "account_deactivated": "User deactivated",
+    "role_granted": "Role granted",
+    "role_withdrawn": "Role withdrawn",
+    "signed_in": "Signed in",
+    "signed_out": "Signed out",
+    "sign_in_failed": "Sign-in failed",
+    "access_refused": "Access refused"
+  },
+  "records": {
+    "account": "User"
   },
   "errors": {
     "invalid_credentials": "The username or password is wrong. Try again.",
-    "not_signed_in": "You are not signed in."
+    "not_signed_in": "You are not signed in.",
+    "username_taken": "This username is taken. Choose another.",
+    "user_not_found": "This user does not exist.",
+    "grant_not_found": "This role has already been withdrawn.",
+    "section_required": "A Section Head needs a Section.",
+    "section_not_possible": "This role is always for the whole school.",
+    "ends_before_start": "The last day is before the first day.",
+    "role_already_granted": "The user already has this role at that time.",
+    "last_administrator": "The system needs at least one System Administrator whose role has no end. Give someone else the role first."
   }
 }

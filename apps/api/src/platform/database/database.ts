@@ -39,6 +39,10 @@ export class Database implements OnApplicationShutdown {
     return this.#current.getStore() ?? this.#database;
   }
 
+  get inTransaction(): boolean {
+    return this.#current.getStore() !== undefined;
+  }
+
   /** Runs `work` in a transaction. A call inside another transaction joins the outer one. */
   async transaction<T>(work: () => Promise<T>): Promise<T> {
     if (this.#current.getStore()) return work();

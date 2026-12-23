@@ -1,7 +1,7 @@
 import type { Calendar } from '@wbssms/shared/calendar';
 import type { Role } from '@wbssms/shared/identity';
 import type { Language } from '@wbssms/shared/preferences';
-import { customType, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { customType, date, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 const identity = pgSchema('identity');
 const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
@@ -14,6 +14,7 @@ export const account = identity.table('account', {
   createdAt: instant('created_at').notNull(),
   language: text('language').$type<Language>().notNull().default('en'),
   calendar: text('calendar').$type<Calendar>().notNull().default('ethiopian'),
+  deactivatedAt: instant('deactivated_at'),
 });
 
 export const roleGrant = identity.table('role_grant', {
@@ -21,6 +22,10 @@ export const roleGrant = identity.table('role_grant', {
   accountId: uuid('account_id').notNull(),
   role: text('role').$type<Role>().notNull(),
   grantedAt: instant('granted_at').notNull(),
+  sectionId: uuid('section_id'),
+  startsOn: date('starts_on').notNull(),
+  endsOn: date('ends_on'),
+  withdrawnAt: instant('withdrawn_at'),
 });
 
 export const session = identity.table('session', {

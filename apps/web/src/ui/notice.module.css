@@ -1,0 +1,16 @@
+.notice {
+  padding: var(--space-3) var(--space-4);
+  border-left: 4px solid var(--green-600);
+  background: var(--green-50);
+  color: var(--green-900);
+}
+
+/*
+ * Without a message it takes no room, but stays present: screen readers announce only what changes in
+ * an element that they already know.
+ */
+.notice:empty {
+  position: absolute;
+  padding: 0;
+  border: 0;
+}

@@ -13,10 +13,101 @@
     "failed": "አልወጡም። እንደገና ይሞክሩ"
   },
   "roles": {
-    "system_administrator": "የሥርዓት አስተዳዳሪ"
+    "system_administrator": "የሥርዓት አስተዳዳሪ",
+    "records_officer": "የመዝገብ ሠራተኛ",
+    "hr_officer": "የሰው ኃይል ሠራተኛ",
+    "hr_head": "የሰው ኃይል ኃላፊ",
+    "attendance_operator": "የክትትል ሠራተኛ",
+    "section_head": "የዕድሜ ክፍል ኃላፊ",
+    "auditor": "ኦዲተር"
+  },
+  "roleDescriptions": {
+    "system_administrator": "ተጠቃሚዎችን እና ቅንብሮችን ያስተዳድራል። የሰዎችን መሠረታዊ መረጃ ብቻ ያያል።",
+    "records_officer": "ሰዎችን ይመዘግባል፣ ቅጾችን ያስገባል፣ ድግግሞሾችን ይፈታል፣ መዝገቦችን ያስገባል፣ ካርዶችን ያትማል።",
+    "hr_officer": "ሰዎችን ይመዘግባል፣ መንፈሳዊውን ጨምሮ መረጃቸውን ይይዛል፣ መርሐ ግብሮችን ያዘጋጃል።",
+    "hr_head": "ስለ አባላት የተወሰኑ ውሳኔዎችን ይመዘግባል፣ ሙሉ መረጃቸውን ያያል።",
+    "attendance_operator": "የመርሐ ግብር ጊዜዎችን ይመራል፣ የሚገቡ ሰዎችን ይመዘግባል።",
+    "section_head": "የአንድ የዕድሜ ክፍል ሰዎችን ያያል፣ የክፍሉን መርሐ ግብሮች ይመራል።",
+    "auditor": "የኦዲት መዝገብን ያነባል፣ ያለ ስም ድምሮችን ያያል።"
+  },
+  "users": {
+    "title": "ተጠቃሚዎች",
+    "user": "ተጠቃሚ",
+    "add": "ተጠቃሚ ጨምር",
+    "all": "ሁሉም ተጠቃሚዎች",
+    "username": "የተጠቃሚ ስም",
+    "status": "ሁኔታ",
+    "noRoles": "የለም",
+    "active": "ንቁ",
+    "inactive": "የታገደ",
+    "activeLong": "ይህ ተጠቃሚ መግባት ይችላል።",
+    "inactiveLong": "ይህ ተጠቃሚ ታግዷል፤ መግባት አይችልም።",
+    "deactivate": "አግድ",
+    "activate": "እንደገና ፍቀድ",
+    "deactivated": "ተጠቃሚው ከእንግዲህ መግባት አይችልም።",
+    "activated": "ተጠቃሚው እንደገና መግባት ይችላል።"
+  },
+  "newUser": {
+    "title": "ተጠቃሚ ጨምር",
+    "password": "የመጀመሪያ የይለፍ ቃል",
+    "usernameHint": "ከ3 እስከ 50 የእንግሊዝኛ ፊደላት፣ ቁጥሮች፣ ነጥቦች ወይም ሰረዞች",
+    "usernameWrong": "ሌላ የተጠቃሚ ስም ይምረጡ",
+    "passwordWrong": "ቢያንስ 12 ፊደላትን ይጠቀሙ",
+    "submit": "ተጠቃሚውን ጨምር"
+  },
+  "grants": {
+    "title": "ኃላፊነቶች",
+    "none": "ይህ ተጠቃሚ እስካሁን ኃላፊነት የለውም፤ መግባት ይችላል፣ ግን ምንም መክፈት አይችልም።",
+    "role": "ኃላፊነት",
+    "scope": "የት",
+    "time": "መቼ",
+    "change": "ለውጥ",
+    "oneSection": "አንድ የዕድሜ ክፍል",
+    "wholeSchool": "መላው ትምህርት ቤት",
+    "from": "ከ{{from}} ጀምሮ",
+    "fromTo": "ከ{{from}} እስከ {{to}}",
+    "withdraw": "አንሳ",
+    "withdrawRole": "የ{{role}} ኃላፊነትን አንሳ",
+    "withdrawn": "ኃላፊነቱ ተነስቷል። ተጠቃሚው እንደገና መግባት አለበት።"
+  },
+  "grantForm": {
+    "title": "ኃላፊነት ስጥ",
+    "chooseRole": "ኃላፊነት ይምረጡ",
+    "section": "የዕድሜ ክፍል",
+    "sectionRequired": "ኃላፊነቱ የሚሠራበት ብቸኛ የዕድሜ ክፍል መለያ።",
+    "sectionPossible": "ኃላፊነቱ የሚሠራበት ብቸኛ የዕድሜ ክፍል መለያ። ለመላው ትምህርት ቤት ከሆነ ባዶ ይተዉት።",
+    "startsOn": "የመጀመሪያ ቀን",
+    "startsOnHint": "ዛሬ እንዲጀምር ባዶ ይተዉት።",
+    "endsOn": "የመጨረሻ ቀን",
+    "endsOnHint": "ኃላፊነቱ ከዚህ ቀን በኋላ በራሱ ያበቃል። ማብቂያ ከሌለው ባዶ ይተዉት።",
+    "submit": "ኃላፊነቱን ስጥ",
+    "done": "ኃላፊነቱ ተሰጥቷል። ተጠቃሚው እንደገና መግባት አለበት።"
+  },
+  "audit": {
+    "first_administrator_created": "የመጀመሪያው የሥርዓት አስተዳዳሪ ተፈጥሯል",
+    "account_created": "ተጠቃሚ ተጨምሯል",
+    "account_activated": "ተጠቃሚ እንደገና ተፈቅዷል",
+    "account_deactivated": "ተጠቃሚ ታግዷል",
+    "role_granted": "ኃላፊነት ተሰጥቷል",
+    "role_withdrawn": "ኃላፊነት ተነስቷል",
+    "signed_in": "ገብቷል",
+    "signed_out": "ወጥቷል",
+    "sign_in_failed": "መግባት አልተሳካም",
+    "access_refused": "መዳረሻ ተከልክሏል"
+  },
+  "records": {
+    "account": "ተጠቃሚ"
   },
   "errors": {
     "invalid_credentials": "የተጠቃሚ ስሙ ወይም የይለፍ ቃሉ ትክክል አይደለም። እንደገና ይሞክሩ።",
-    "not_signed_in": "አልገቡም።"
+    "not_signed_in": "አልገቡም።",
+    "username_taken": "ይህ የተጠቃሚ ስም ተይዟል። ሌላ ይምረጡ።",
+    "user_not_found": "ይህ ተጠቃሚ የለም።",
+    "grant_not_found": "ይህ ኃላፊነት አስቀድሞ ተነስቷል።",
+    "section_required": "የዕድሜ ክፍል ኃላፊ የዕድሜ ክፍል ያስፈልገዋል።",
+    "section_not_possible": "ይህ ኃላፊነት ሁልጊዜ ለመላው ትምህርት ቤት ነው።",
+    "ends_before_start": "የመጨረሻው ቀን ከመጀመሪያው ቀን በፊት ነው።",
+    "role_already_granted": "ተጠቃሚው በዚያ ጊዜ ይህ ኃላፊነት አለው።",
+    "last_administrator": "ሥርዓቱ ማብቂያ የሌለው ኃላፊነት ያለው ቢያንስ አንድ የሥርዓት አስተዳዳሪ ያስፈልገዋል። መጀመሪያ ለሌላ ሰው ኃላፊነቱን ይስጡ።"
   }
 }

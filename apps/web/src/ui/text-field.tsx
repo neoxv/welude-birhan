@@ -1,31 +1,17 @@
-import { type InputHTMLAttributes, useId } from 'react';
-import styles from './text-field.module.css';
+import type { InputHTMLAttributes } from 'react';
+import { Field, type FieldProps } from './field.tsx';
+import styles from './field.module.css';
 
-interface Props extends Omit<InputHTMLAttributes<HTMLInputElement>, 'id' | 'className'> {
-  label: string;
+interface Props
+  extends FieldProps, Omit<InputHTMLAttributes<HTMLInputElement>, 'id' | 'className'> {
   name: string;
-  /** What is wrong with the value and how to put it right. */
-  error?: string | undefined;
   ref?: React.Ref<HTMLInputElement>;
 }
 
-export function TextField({ label, error, ...rest }: Props) {
-  const id = useId();
+export function TextField({ label, hint, error, ...rest }: Props) {
   return (
-    <div className={styles.field}>
-      <label htmlFor={id}>{label}</label>
-      <input
-        {...rest}
-        id={id}
-        className={styles.input}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-error` : undefined}
-      />
-      {error && (
-        <p id={`${id}-error`} className={styles.error}>
-          {error}
-        </p>
-      )}
-    </div>
+    <Field label={label} hint={hint} error={error}>
+      {(control) => <input {...rest} {...control} className={styles.input} />}
+    </Field>
   );
 }

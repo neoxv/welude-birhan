@@ -14,24 +14,32 @@ import { publishOpenApi } from './openapi.ts';
 import { ApiError } from './platform/api-error.ts';
 import { type Clock, SystemClock } from './platform/clock.ts';
 import type { Config } from './platform/config.ts';
+import { CurrentActor } from './platform/current-actor.ts';
+import { FieldGroupsInterceptor } from './platform/field-groups.interceptor.ts';
 import { PlatformModule } from './platform/platform.module.ts';
 
 /** The whole application as a Nest module. The setup command uses it without the HTTP server. */
 export async function createRootModule(
   config: Config,
   clock: Clock = new SystemClock(),
+  extraModules: Type[] = [],
 ): Promise<Type> {
   @Module({
-    imports: [PlatformModule.with(config, clock), ...(await discoverModules())],
+    imports: [PlatformModule.with(config, clock), ...(await discoverModules()), ...extraModules],
     controllers: [HealthController],
   })
   class RootModule {}
   return RootModule;
 }
 
-export async function createApp(config: Config, clock?: Clock): Promise<NestExpressApplication> {
+/** Tests pass modules of their own to try what the platform offers to every module. */
+export async function createApp(
+  config: Config,
+  clock?: Clock,
+  extraModules?: Type[],
+): Promise<NestExpressApplication> {
   const app = await NestFactory.create<NestExpressApplication>(
-    await createRootModule(config, clock),
+    await createRootModule(config, clock, extraModules),
     {
       logger: ['error', 'warn'],
       abortOnError: false,
@@ -40,6 +48,8 @@ export async function createApp(config: Config, clock?: Clock): Promise<NestExpr
     },
   );
   app.setGlobalPrefix('api');
+  const actor = app.get(CurrentActor);
+  app.use((_request: unknown, _response: unknown, next: () => void) => actor.runRequest(next));
   app.use(cookieParser());
   app.useGlobalPipes(
     new StandardSchemaValidationPipe({
@@ -55,7 +65,12 @@ export async function createApp(config: Config, clock?: Clock): Promise<NestExpr
         ),
     }),
   );
-  app.useGlobalInterceptors(new StandardSchemaSerializerInterceptor(app.get(Reflector)));
+  // Answers pass through these from last to first.
+  const reflector = app.get(Reflector);
+  app.useGlobalInterceptors(
+    new StandardSchemaSerializerInterceptor(reflector),
+    new FieldGroupsInterceptor(reflector),
+  );
   app.enableShutdownHooks();
   publishOpenApi(app);
   return app;

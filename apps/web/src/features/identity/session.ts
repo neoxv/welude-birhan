@@ -1,6 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
+import { Access } from '@wbssms/shared/access';
 import { CurrentSession } from '@wbssms/shared/identity';
-import { createContext, use } from 'react';
+import { createContext, use, useMemo } from 'react';
 import { ApiFailure, request } from '../../api.ts';
 
 export const sessionKey = ['session'];
@@ -25,4 +26,10 @@ export function useSession(): CurrentSession {
   const session = use(SessionContext);
   if (!session) throw new Error('useSession works only on pages for signed-in users');
   return session;
+}
+
+/** What the signed-in user may do, for showing only what will work. The API enforces it. */
+export function useAccess(): Access {
+  const { grants } = useSession().user;
+  return useMemo(() => new Access(grants), [grants]);
 }

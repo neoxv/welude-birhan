@@ -1,3 +1,4 @@
+import type { Permission } from '@wbssms/shared/access';
 import type { RouteObject } from 'react-router';
 
 /** The groups of the main menu, in order. Their names are at `app:navigation.<group>`. */
@@ -10,10 +11,21 @@ export const navigationGroups = [
   'administration',
 ] as const;
 
+/** A page inside the shell. */
+export type PageRoute = RouteObject & {
+  path: string;
+  /**
+   * Opens the page to users with one of these permissions, in at least one Section. Others get the
+   * no-access page and no menu item. Leave it out only for pages that serve every user.
+   */
+  needs?: readonly Permission[];
+};
+
 export interface NavigationItem {
   group: (typeof navigationGroups)[number];
   /** Position within the group. Leave gaps of ten so that others can go in between. */
   order: number;
+  /** The path of one of the feature's routes. The item is shown to whoever may open it. */
   to: string;
   /** A translation key such as `home:title`. */
   label: string;
@@ -25,7 +37,7 @@ export interface NavigationItem {
  */
 export interface Feature {
   /** Shown inside the shell, to signed-in users only. */
-  routes?: RouteObject[];
+  routes?: PageRoute[];
   /** Shown on their own page, without signing in. */
   publicRoutes?: RouteObject[];
   navigation?: NavigationItem[];

@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { globSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { describe, expect, test } from 'vitest';
+import { Role } from '../src/identity.ts';
 
 const repository = join(import.meta.dirname, '../../..');
 const languages = ['en', 'am'] as const;
@@ -82,6 +83,22 @@ test('every text and error code that the code names exists', () => {
       [
         ...read(file).matchAll(/(?:new ApiError\(\s*[\w.]+,|new ApiFailure\()\s*'(\w+)\.(\w+)'/g),
       ].map(([, area, reason]) => ({ file, key: `${area}:errors.${reason}` })),
+    ),
+    // Whatever is written to the audit log can be read there in both languages.
+    ...api.flatMap((file) =>
+      [...read(file).matchAll(/\b(action|recordType): ([^;{}]*?),\n/g)].flatMap(
+        ([, kind, value = '']) =>
+          [...value.matchAll(/'(\w+)\.(\w+)'/g)].map(([, area, name]) => ({
+            file,
+            key: `${area}:${kind === 'action' ? 'audit' : 'records'}.${name}`,
+          })),
+      ),
+    ),
+    ...Role.options.flatMap((role) =>
+      ['roles', 'roleDescriptions'].map((texts) => ({
+        file: 'packages/shared/src/identity.ts',
+        key: `identity:${texts}.${role}`,
+      })),
     ),
   ];
 
