@@ -8,6 +8,7 @@ import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
 import { AuditTrail, changesBetween, SENSITIVE } from '../audit/index.ts';
+import { Sections } from '../settings/index.ts';
 import { Sessions } from './sessions.ts';
 import { account, roleGrant } from './tables.ts';
 
@@ -18,6 +19,7 @@ export class Users {
     @Inject(Database) private readonly database: Database,
     @Inject(Clock) private readonly clock: Clock,
     @Inject(Sessions) private readonly sessions: Sessions,
+    @Inject(Sections) private readonly sections: Sections,
     @Inject(AuditTrail) private readonly audit: AuditTrail,
   ) {}
 
@@ -110,6 +112,7 @@ export class Users {
 
     return this.database.transaction(async () => {
       await this.#lock(accountId);
+      if (sectionId) await this.sections.require(sectionId);
       const sameTime = await this.database.connection.$count(
         roleGrant,
         and(
