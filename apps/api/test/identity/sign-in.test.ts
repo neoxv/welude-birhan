@@ -29,6 +29,8 @@ test('a System Administrator signs in with a username and password', async ({ sy
       ],
     },
     signedInAt: '2026-12-20T06:30:00.000Z',
+    idleMinutes: expect.any(Number),
+    mustSetUpTwoStep: false,
     today: '2026-12-20',
   });
 });
@@ -60,18 +62,19 @@ test('a wrong password and an unknown username get the same answer', async ({ sy
 });
 
 test('an unknown username takes as long to refuse as a wrong password', async ({ system }) => {
-  const typicalTime = async (username: string) => {
-    const times: number[] = [];
-    for (let attempt = 0; attempt < 7; attempt++) {
+  const times = { nobody: [] as number[], almaz: [] as number[] };
+  // In turn, so that whatever else the computer is doing slows both down alike.
+  for (let attempt = 0; attempt < 9; attempt++) {
+    for (const username of ['nobody', 'almaz'] as const) {
       const start = performance.now();
       await system.client().post('/api/session', { username, password: 'not-the-passphrase' });
-      times.push(performance.now() - start);
+      times[username].push(performance.now() - start);
     }
-    return times.sort((a, b) => a - b)[3]!;
-  };
+  }
+  const typical = (all: number[]) => all.sort((a, b) => a - b)[4]!;
 
   // Checking a password is slow on purpose, so skipping it for unknown usernames would show.
-  expect(await typicalTime('nobody')).toBeGreaterThan((await typicalTime('almaz')) / 2);
+  expect(typical(times.nobody)).toBeGreaterThan(typical(times.almaz) / 2);
 });
 
 test('a request without the needed fields is refused', async ({ system }) => {

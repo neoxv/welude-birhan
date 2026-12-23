@@ -126,7 +126,7 @@ test('menus show only what the user can open, and other pages say whom to ask', 
   await signIn(theirs, { username, password: 'made-up-passphrase' });
   await expect(theirs.getByRole('main')).toContainText('You have no role yet');
   const menu = await openMenu(theirs);
-  await expect(menu.getByRole('link')).toHaveText(['Home']);
+  await expect(menu.getByRole('listitem')).toHaveText(['Home']);
   await expect(menu).not.toContainText('Administration');
 
   await theirs.goto('/admin/users');
@@ -155,7 +155,10 @@ test('a page for the whole school is not offered to someone with access to one S
   await expect(page.getByRole('heading', { name: /^Welcome/ })).toBeVisible();
 
   // The register has something for one Section as well; the pages of the administration do not.
-  await expect((await openMenu(page)).getByRole('link')).toHaveText(['Home', 'Register of people']);
+  await expect((await openMenu(page)).getByRole('listitem')).toHaveText([
+    'Home',
+    'Register of people',
+  ]);
   await page.goto('/admin/users');
 
   await expect(page.getByRole('heading', { name: 'No access' })).toBeVisible();

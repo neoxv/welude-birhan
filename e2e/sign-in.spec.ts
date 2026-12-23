@@ -32,7 +32,7 @@ test('wrong details are explained without saying which one is wrong', async ({ p
     await page.getByRole('button', { name: 'Sign in' }).click();
 
     await expect(page.getByRole('alert')).toHaveText(
-      'The username or password is wrong. Try again.',
+      'The username or password is wrong, or the account is locked. After several failed attempts, only a System Administrator can unlock it.',
     );
     await expect(page.getByLabel('Password')).toBeFocused();
     await expect(page.getByLabel('Password')).toHaveValue('');

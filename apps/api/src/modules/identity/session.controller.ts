@@ -27,44 +27,39 @@ export class SessionController {
   @Public()
   @Post()
   @Returns(CurrentSession, HttpStatus.CREATED)
-  @Refuses(HttpStatus.UNAUTHORIZED, 'The username or the password is wrong')
+  @Refuses(
+    HttpStatus.UNAUTHORIZED,
+    'The username or the password is wrong, or the account is locked, and it does not say which. Or the password is right, and a code is missing or wrong',
+  )
   async signIn(
     @Body({ schema: SignInRequest }) credentials: SignInRequest,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ) {
-    const verified = await this.accounts.verify(credentials);
-    if ('refused' in verified) {
-      const { refused, accountId } = verified;
-      await this.audit.recordEvent({
-        action: 'identity.sign_in_failed',
-        // An unknown username is not kept: it is sometimes a password typed in the wrong field.
-        ...(accountId && { recordType: 'identity.account', recordId: accountId }),
-        details: { reason: refused },
-      });
-      throw new ApiError(
-        HttpStatus.UNAUTHORIZED,
-        'identity.invalid_credentials',
-        'The username or the password is wrong',
-      );
-    }
-    const { user } = verified;
-    this.actor.set(user);
-    const token = await this.database.transaction(async () => {
+    const checked = await this.accounts.checkPassword(credentials);
+    const outcome = await this.database.transaction(async () => {
+      const admitted = await this.accounts.admit(checked, credentials.code);
+      if ('refused' in admitted) return admitted;
+      const { user, secondStep } = admitted;
+      this.actor.set(user);
       await this.endSessionOf(request);
       await this.audit.recordChange({
         action: 'identity.signed_in',
         recordType: 'identity.account',
         recordId: user.id,
+        ...(secondStep && { details: { secondStep } }),
       });
-      return this.sessions.start(user.id);
+      return { token: await this.sessions.start(user.id) };
     });
+    // Refused out here, because an error inside the transaction would undo the count of attempts.
+    if ('refused' in outcome) throw refusalOf(outcome.refused);
+    const { token } = outcome;
     response.cookie(SESSION_COOKIE, token, sessionCookieOptions);
     return this.sessions.find(token);
   }
 
   /** Tells who is signed in. */
-  @AnyUser()
+  @AnyUser({ beforeTwoStep: true })
   @Get()
   @Returns(CurrentSession)
   @Refuses(HttpStatus.UNAUTHORIZED, 'Nobody is signed in')
@@ -73,7 +68,7 @@ export class SessionController {
   }
 
   /** Signs out. */
-  @AnyUser()
+  @AnyUser({ beforeTwoStep: true })
   @Delete()
   @ReturnsNothing()
   @Refuses(HttpStatus.UNAUTHORIZED, 'Nobody is signed in')
@@ -92,4 +87,19 @@ export class SessionController {
       recordId: accountId,
     });
   }
+}
+
+/** Whoever has the right password may know that a code is missing. Nobody learns anything else. */
+function refusalOf(reason: string): ApiError {
+  if (reason === 'no_code') {
+    return new ApiError(HttpStatus.UNAUTHORIZED, 'identity.code_required', 'A code is needed too');
+  }
+  if (reason === 'wrong_code') {
+    return new ApiError(HttpStatus.UNAUTHORIZED, 'identity.invalid_code', 'The code is not valid');
+  }
+  return new ApiError(
+    HttpStatus.UNAUTHORIZED,
+    'identity.invalid_credentials',
+    'The username or the password is wrong, or the account is locked',
+  );
 }
