@@ -85,6 +85,7 @@
     "skillIds": "Skills"
   },
   "audit": {
+    "details_changed": "Details changed",
     "learner_registered": "Learner registered",
     "child_details_viewed": "Personal details of a child viewed"
   },

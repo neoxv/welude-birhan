@@ -85,6 +85,7 @@
     "skillIds": "ክህሎቶች"
   },
   "audit": {
+    "details_changed": "መረጃ ተቀይሯል",
     "learner_registered": "ተማሪ ተመዝግቧል",
     "child_details_viewed": "የልጅ የግል መረጃ ታይቷል"
   },

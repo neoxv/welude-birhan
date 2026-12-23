@@ -1,0 +1,161 @@
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { type IsoDate, recordBirth, type RecordedDate } from '@wbssms/shared/calendar';
+import {
+  type DetailField,
+  type DetailsChange,
+  type DetailsToEdit,
+  type EditableDetails,
+} from '@wbssms/shared/editing';
+import { Names } from '@wbssms/shared/people';
+import { desc, eq } from 'drizzle-orm';
+import { ApiError } from '../../platform/api-error.ts';
+import { Clock } from '../../platform/clock.ts';
+import { CurrentActor } from '../../platform/current-actor.ts';
+import { Database } from '../../platform/database/database.ts';
+import { AuditTrail, changesBetween } from '../audit/index.ts';
+import { Lists } from '../settings/index.ts';
+import { Family } from './family.ts';
+import { type DetailColumns, detailsOf, requireOfferedItems } from './person-details.ts';
+import {
+  type FieldChange,
+  fieldChanges,
+  madeNow,
+  requireReason,
+  requireSameVersion,
+} from './record-change.ts';
+import { detailChange, person } from './tables.ts';
+
+/** Corrects the details of people, and keeps what they were before. */
+@Injectable()
+export class Editing {
+  constructor(
+    @Inject(Database) private readonly database: Database,
+    @Inject(Clock) private readonly clock: Clock,
+    @Inject(CurrentActor) private readonly actor: CurrentActor,
+    @Inject(AuditTrail) private readonly audit: AuditTrail,
+    @Inject(Lists) private readonly lists: Lists,
+    @Inject(Family) private readonly family: Family,
+  ) {}
+
+  /** The details as they are now, for a form that changes them. */
+  async open(personId: string): Promise<DetailsToEdit> {
+    const row = await this.#row(personId);
+    return { ...editable(row), version: row.version };
+  }
+
+  /** Saves everything or nothing. The changes, their history and the audit entry belong together. */
+  async save(personId: string, { version, reason, changes }: DetailsChange): Promise<void> {
+    await this.database.transaction(async () => {
+      await this.family.lockWithRelatives(personId);
+      const row = await this.#row(personId);
+      requireSameVersion(version, row.version);
+      const before = editable(row);
+      const after = asStored({ ...before, ...changes }, before, this.clock.today());
+      const changed = fieldChanges(before, after);
+      if (changed.length === 0) return;
+
+      requireReason(changed, reason);
+      if (row.learnerFrom) requireLearnerDetails(after);
+      await requireOfferedItems(this.lists, after, before);
+      const columns = columnsOf(after);
+      await this.database.connection
+        .update(person)
+        .set({ ...columns, version: row.version + 1 })
+        .where(eq(person.id, personId));
+      await this.database.connection
+        .insert(detailChange)
+        .values({ ...madeNow(personId, this.clock, this.actor), reason, changes: changed });
+      await this.audit.recordChange({
+        action: 'people.details_changed',
+        recordType: 'people.person',
+        recordId: personId,
+        personId,
+        changes: changesBetween(columnsOf(before), columns, { sensitive: 'all' }),
+      });
+      if (changed.some(({ field }) => field === 'birthDate' || field === 'phones')) {
+        await this.family.requireFitting(personId);
+      }
+    });
+  }
+
+  /** Every save, the latest first. The names are apart, because more people may see them. */
+  async history(personId: string) {
+    const rows = await this.database.connection
+      .select()
+      .from(detailChange)
+      .where(eq(detailChange.personId, personId))
+      .orderBy(desc(detailChange.sequence));
+    return rows.map(({ id, changedAt, username, reason, changes }) => ({
+      id,
+      changedAt: changedAt.toISOString(),
+      username,
+      reason,
+      names: changes.filter(isOfName),
+      personal: changes.filter((change) => !isOfName(change)),
+    }));
+  }
+
+  async #row(personId: string) {
+    const [row] = await this.database.connection
+      .select()
+      .from(person)
+      .where(eq(person.id, personId));
+    return row!;
+  }
+}
+
+const isOfName = (change: FieldChange<DetailField>): change is FieldChange<keyof Names> =>
+  Object.hasOwn(Names.shape, change.field);
+
+/** The details of a row side by side, as they are edited. */
+function editable(row: typeof person.$inferSelect): EditableDetails {
+  const { givenName, fatherName, grandfatherName } = row;
+  const { personal, contact, work } = detailsOf(row);
+  const { address, ...reach } = contact;
+  return { givenName, fatherName, grandfatherName, ...personal, ...reach, ...address, ...work };
+}
+
+function columnsOf({ birthDate, emergencyContact, ...same }: EditableDetails): DetailColumns {
+  return {
+    ...same,
+    birthDate: birthDate?.date ?? null,
+    birthDatePrecision: birthDate?.precision ?? null,
+    emergencyName: emergencyContact?.name ?? null,
+    emergencyPhone: emergencyContact?.phone ?? null,
+  };
+}
+
+/** Puts what was sent into the one form in which it is stored. */
+function asStored(sent: EditableDetails, before: EditableDetails, today: IsoDate): EditableDetails {
+  const { birthDate, phones, skillIds } = sent;
+  return {
+    ...sent,
+    birthDate: birthDate && possibleBirth(birthDate, today),
+    phones: [...new Set(phones)],
+    // Their order means nothing, so another order is no change.
+    skillIds: [...new Set([...before.skillIds.filter((id) => skillIds.includes(id)), ...skillIds])],
+  };
+}
+
+function possibleBirth(sent: RecordedDate, today: IsoDate): RecordedDate {
+  const birthDate = recordBirth(sent, today);
+  if (birthDate) return birthDate;
+  throw new ApiError(
+    HttpStatus.BAD_REQUEST,
+    'people.birth_date_in_future',
+    'Nobody can be born after today',
+    [{ path: 'changes.birthDate', message: 'must not be in the future' }],
+  );
+}
+
+/** What registration asks of everyone cannot be cleared later. Phones are up to the family. */
+function requireLearnerDetails(details: EditableDetails): void {
+  const cleared = (['gender', 'birthDate'] as const).filter((field) => details[field] === null);
+  if (cleared.length === 0) return;
+  throw new ApiError(
+    HttpStatus.BAD_REQUEST,
+    'editing.still_needed',
+    'Everyone who is registered has a gender and a birth date',
+    cleared.map((field) => ({ path: `changes.${field}`, message: 'must be there' })),
+  );
+}
