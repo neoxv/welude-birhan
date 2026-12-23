@@ -105,7 +105,8 @@ test('older entries follow on further pages, and a search can find nothing', asy
   await page.getByRole('link', { name: 'Newest entries' }).click();
   await expect(page.getByRole('status')).toHaveText('50 entries, and older ones follow');
 
-  await page.getByLabel('Person').fill('C190001');
+  // Of a year far ahead, as other tests register Members of this one.
+  await page.getByLabel('Person').fill('C990001');
   await page.getByRole('button', { name: 'Search' }).click();
   await expect(page.getByRole('alert')).toContainText('Nobody has this Member Number.');
 

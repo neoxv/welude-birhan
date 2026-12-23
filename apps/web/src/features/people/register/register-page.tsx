@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { isMinor, type RecordedDate } from '@wbssms/shared/calendar';
 import { type FormType, NewMember, RegisteredMember } from '@wbssms/shared/membership';
-import { NewPerson, RegisteredPerson } from '@wbssms/shared/people';
+import { NewPerson, RegisteredPerson, type Relative } from '@wbssms/shared/people';
 import { type FormEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
@@ -11,6 +11,8 @@ import { useWrongFields } from '../../../form.ts';
 import { Button } from '../../../ui/button.tsx';
 import { Failure } from '../../../ui/failure.tsx';
 import { Page } from '../../../ui/page.tsx';
+import { DuplicateQuestion, OnlyOwnSections } from '../../duplicates/duplicate-question.tsx';
+import { newcomerOf, newcomerOfRelative, undecidedIn } from '../../duplicates/duplicates.ts';
 import { FormChoice, FormFields, readFormFields } from '../../membership/form-fields.tsx';
 import { peopleKey } from '../people.ts';
 import { justRegistered } from '../profile/profile-page.tsx';
@@ -22,6 +24,9 @@ import { PersonFields } from './person-fields.tsx';
 import styles from './register.module.css';
 import { WorkFields } from './work-fields.tsx';
 
+/** Someone new, with a Form if they file one at once. */
+type Newcomer = NewPerson | NewMember;
+
 /** Registers a Learner, or a Member with their Form. The essential details come first. */
 export function RegisterPage() {
   const { t } = useTranslation();
@@ -32,8 +37,10 @@ export function RegisterPage() {
   const [formType, setFormType] = useState<FormType>();
   const { today } = useDates();
   const { isWrong, check, setWrong } = useWrongFields(form);
+  /** What was sent, while the officer decides whom the person or the guardian may be. */
+  const [undecided, setUndecided] = useState<{ person: Newcomer; paths: string[] }>();
   const register = useMutation({
-    mutationFn: (person: NewPerson | NewMember) =>
+    mutationFn: (person: Newcomer) =>
       'form' in person
         ? request(RegisteredMember, 'POST', '/members', person)
         : request(RegisteredPerson, 'POST', '/people', person),
@@ -42,7 +49,10 @@ export function RegisterPage() {
       const memberNumber = 'memberNumber' in registered ? registered.memberNumber : undefined;
       return navigate(`/members/${registered.id}`, { state: justRegistered(memberNumber) });
     },
-    onError: (error) => {
+    onError: (error, person) => {
+      const paths = undecidedIn(error);
+      setUndecided(paths && { person, paths });
+      if (paths) return;
       if (error instanceof ApiFailure) setWrong(error.fields.map(({ path }) => path));
     },
   });
@@ -56,31 +66,100 @@ export function RegisterPage() {
       : check(NewPerson, draft);
     if (person) register.mutate(person);
   };
+  /** Goes on with the next question, or saves. */
+  const decided = (person: Newcomer) => {
+    const paths = undecided!.paths.slice(1);
+    setUndecided({ person, paths: paths.length > 0 ? paths : undecided!.paths });
+    if (paths.length === 0) register.mutate(person);
+  };
+  const back = () => {
+    setUndecided(undefined);
+    register.reset();
+    requestAnimationFrame(() => form.current?.querySelector('input')?.focus());
+  };
 
   return (
     <Page
       title={t('people:register.title')}
       actions={<Link to="/members">{t('people:list.all')}</Link>}
     >
-      <p>{t('people:register.explanation')}</p>
-      <form ref={form} className={styles.form} noValidate onSubmit={submit}>
-        <FormChoice value={formType} onChange={setFormType} />
-        <PersonFields isWrong={isWrong} onBirthDate={setBirthDate} />
-        {isMinor(birthDate, today) && <FamilyFields isWrong={isWrong} />}
-        <ContactFields isWrong={isWrong} />
-        {formType && (
-          <section className={styles.part} aria-labelledby="form">
-            <h2 id="form">{t(`membership:forms.${formType}`)}</h2>
-            <FormFields key={formType} type={formType} prefix="form." isWrong={isWrong} />
-          </section>
-        )}
-        <OriginFields isWrong={isWrong} />
-        <WorkFields isWrong={isWrong} />
-        {register.error && <Failure error={register.error} />}
-        <Button type="submit" look="main" busy={register.isPending}>
-          {t('people:register.submit')}
-        </Button>
-      </form>
+      {undecided && (
+        <Question
+          key={undecided.paths[0]}
+          path={undecided.paths[0]!}
+          person={undecided.person}
+          busy={register.isPending || register.isSuccess}
+          onDecided={decided}
+          onBack={back}
+        />
+      )}
+      {/* It keeps what was typed while a question takes its place. */}
+      <div hidden={!!undecided}>
+        <p>{t('people:register.explanation')}</p>
+        <OnlyOwnSections />
+        <form ref={form} className={styles.form} noValidate onSubmit={submit}>
+          <FormChoice value={formType} onChange={setFormType} />
+          <PersonFields isWrong={isWrong} onBirthDate={setBirthDate} />
+          {isMinor(birthDate, today) && <FamilyFields isWrong={isWrong} />}
+          <ContactFields isWrong={isWrong} />
+          {formType && (
+            <section className={styles.part} aria-labelledby="form">
+              <h2 id="form">{t(`membership:forms.${formType}`)}</h2>
+              <FormFields key={formType} type={formType} prefix="form." isWrong={isWrong} />
+            </section>
+          )}
+          <OriginFields isWrong={isWrong} />
+          <WorkFields isWrong={isWrong} />
+          {register.error && <Failure error={register.error} />}
+          <Button type="submit" look="main" busy={register.isPending}>
+            {t('people:register.submit')}
+          </Button>
+        </form>
+      </div>
     </Page>
+  );
+}
+
+interface QuestionProps {
+  /** Where in the request the undecided one is: the guardian, or the person. */
+  path: string;
+  person: Newcomer;
+  busy: boolean;
+  onDecided: (person: Newcomer) => void;
+  onBack: () => void;
+}
+
+/** Asks whether the person, or their new guardian, is on record already. */
+function Question({ path, person, busy, onDecided, onBack }: QuestionProps) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const { guardian } = person.family;
+  if (path.startsWith('family.') && guardian?.relative.kind === 'new') {
+    const { relative } = guardian;
+    const withRelative = (changed: Relative) =>
+      onDecided({
+        ...person,
+        family: { ...person.family, guardian: { ...guardian, relative: changed } },
+      });
+    return (
+      <DuplicateQuestion
+        title={t('duplicates:titleGuardian')}
+        newcomer={newcomerOfRelative(relative)}
+        busy={busy}
+        onNotDuplicate={(notDuplicateOf) => withRelative({ ...relative, notDuplicateOf })}
+        onSamePerson={(id) => withRelative({ kind: 'existing', id })}
+        onBack={onBack}
+      />
+    );
+  }
+  return (
+    <DuplicateQuestion
+      title={t('duplicates:title')}
+      newcomer={newcomerOf(person)}
+      busy={busy}
+      onNotDuplicate={(notDuplicateOf) => onDecided({ ...person, notDuplicateOf })}
+      onSamePerson={(id) => void navigate(`/members/${id}`)}
+      onBack={onBack}
+    />
   );
 }

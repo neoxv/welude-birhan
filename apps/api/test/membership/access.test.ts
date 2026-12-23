@@ -10,7 +10,7 @@ import {
   PERMANENT_FORM,
   registerMember,
 } from '../support/membership.ts';
-import { HANA, register, YONAS } from '../support/people.ts';
+import { answered, HANA, register, YONAS } from '../support/people.ts';
 import { startTestSystem, type TestSystem } from '../support/system.ts';
 import { CHILDREN, signInWith, YOUTH } from '../support/users.ts';
 
@@ -59,7 +59,7 @@ describe('each role', () => {
       const { canFile } = await membershipOf(browser, learner);
       expect(canFile).toEqual(files ? ['temporary', 'permanent', 'honorary'] : []);
     }
-    const target = { ...HANA, form: CHILD_FORM };
+    const target = { ...(await answered(browser, HANA)), form: CHILD_FORM };
     expect((await browser.post('/api/members', target)).status).toBe(files ? 201 : 403);
     // Refused for who they are before anything is said about the person.
     expect((await file(browser, hana, CHILD_FORM)).status).toBe(files ? 409 : 403);
@@ -93,7 +93,8 @@ test('a Section limits what is seen and filed', async () => {
     expect([status, body.code]).toEqual([403, 'app.no_access']);
   }
   expect((await officer.post('/api/members', { ...YONAS, form: PERMANENT_FORM })).status).toBe(403);
-  expect((await officer.post('/api/members', { ...HANA, form: CHILD_FORM })).status).toBe(201);
+  const child = { ...(await answered(officer, HANA)), form: CHILD_FORM };
+  expect((await officer.post('/api/members', child)).status).toBe(201);
 });
 
 test('someone who is not signed in sees and files nothing', async () => {

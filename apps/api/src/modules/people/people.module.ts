@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import SettingsModule from '../settings/index.ts';
+import { DuplicatesController } from './duplicates.controller.ts';
+import { Duplicates } from './duplicates.ts';
 import { FamilyController } from './family.controller.ts';
 import { Family } from './family.ts';
 import { Newcomers } from './newcomers.ts';
@@ -12,8 +14,8 @@ import { Standings } from './standings.ts';
 
 @Module({
   imports: [SettingsModule],
-  controllers: [PeopleController, RegistrationController, FamilyController],
-  providers: [People, Standings, Newcomers, Registration, SectionPeriods, Family],
-  exports: [People, Standings, Newcomers, Registration],
+  controllers: [PeopleController, RegistrationController, FamilyController, DuplicatesController],
+  providers: [People, Standings, Newcomers, Registration, SectionPeriods, Family, Duplicates],
+  exports: [People, Standings, Newcomers, Registration, Duplicates],
 })
 export class PeopleModule {}

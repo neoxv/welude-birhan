@@ -110,13 +110,7 @@ export class CardCodes {
         .set({ cancelledAt: this.clock.now(), encryptedToken: null })
         .where(and(eq(code.id, codeId), eq(code.personId, personId), isNull(code.cancelledAt)))
         .returning({ id: code.id });
-      if (cancelled.length === 0) {
-        throw new ApiError(
-          HttpStatus.CONFLICT,
-          'cards.code_changed',
-          'This is not the code that works for the person now',
-        );
-      }
+      if (cancelled.length === 0) throw codeChanged();
       await this.audit.recordChange({
         action: 'cards.code_cancelled',
         recordType: 'cards.code',
@@ -147,6 +141,14 @@ export class CardCodes {
     return new Map(found.map((row) => [row.personId, row]));
   }
 }
+
+/** Somebody else has cancelled the code a moment ago. */
+export const codeChanged = () =>
+  new ApiError(
+    HttpStatus.CONFLICT,
+    'cards.code_changed',
+    'This is not the code that works for the person now',
+  );
 
 export interface ActiveCode {
   id: string;

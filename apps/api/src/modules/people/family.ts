@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { Access } from '@wbssms/shared/access';
 import { isMinor } from '@wbssms/shared/calendar';
+import type { NewAs } from '@wbssms/shared/duplicates';
 import type {
   Family as FamilyAnswer,
   GivenConsent,
@@ -19,6 +20,7 @@ import { violates } from '../../platform/database/violation.ts';
 import { AuditTrail, changesBetween } from '../audit/index.ts';
 import { Lists } from '../settings/index.ts';
 import { knownColumns, missingDetails } from './completeness.ts';
+import { Duplicates, type Reach } from './duplicates.ts';
 import { byName, People } from './people.ts';
 import { changesOf, columnsOfRelative } from './person-details.ts';
 import { covers } from './section-periods.ts';
@@ -41,6 +43,7 @@ export class Family {
     @Inject(AuditTrail) private readonly audit: AuditTrail,
     @Inject(Lists) private readonly lists: Lists,
     @Inject(People) private readonly people: People,
+    @Inject(Duplicates) private readonly duplicates: Duplicates,
   ) {}
 
   /**
@@ -165,17 +168,21 @@ export class Family {
     return { items };
   }
 
-  /** Records the family of a newcomer. Call it in the transaction that records them. */
-  async begin(personId: string, family: NewFamily, access: Access): Promise<void> {
+  /**
+   * Records the family of a newcomer, and gives the id of the guardian, if there is one. Call it in
+   * the transaction that records them.
+   */
+  async begin(personId: string, family: NewFamily, access: Access): Promise<string | undefined> {
+    let guardianId: string | undefined;
     const { guardian, consent: given } = family;
     if (guardian) {
       const relationshipId = guardian.relationshipId ?? (await this.#relationships()).guardian;
-      const relativeId = await this.#connect(
+      guardianId = await this.#connect(
         personId,
         { ...guardian, relationshipId, isPrimaryGuardian: true },
         access,
       );
-      if (given) await this.#saveConsent(personId, relativeId, given);
+      if (given) await this.#saveConsent(personId, guardianId, given);
     } else if (given) {
       throw new ApiError(
         HttpStatus.BAD_REQUEST,
@@ -185,14 +192,71 @@ export class Family {
       );
     }
     await this.requireEssentials(personId);
+    return guardianId;
   }
 
   /** Connects a relative to a person whom the user may edit. */
   async add(personId: string, tie: NewFamilyTie, access: Access): Promise<void> {
+    const { relative } = tie;
     await this.database.transaction(async () => {
-      await this.#connect(personId, tie, access);
+      const known = relative.kind === 'new' ? await this.duplicates.known() : undefined;
+      const relativeId = await this.#connect(personId, tie, access);
       await this.requireEssentials(personId);
+      if (!known || relative.kind !== 'new') return;
+      await this.duplicates.requireDecisions(known, [
+        this.newRelative(relativeId, relative, 'relative', access),
+      ]);
     });
+  }
+
+  /** A relative who has just been recorded, for `Duplicates.requireDecisions`. */
+  newRelative(
+    id: string,
+    { notDuplicateOf, ...relative }: Extract<Relative, { kind: 'new' }>,
+    path: string,
+    access: Access,
+  ) {
+    const someone = { ...relative, birthDate: null, guardianPhones: [] };
+    return { id, someone, notDuplicateOf, path, reach: this.reach('relative', access) };
+  }
+
+  /**
+   * Which people the user may be shown as possible duplicates: of a new Learner, those whose profile
+   * they may open, and of a new relative, those whom they may choose instead.
+   */
+  reach(as: NewAs, access: Access): Reach {
+    return async (ids) => {
+      if (ids.length === 0) return new Set();
+      const reached = await this.database.connection
+        .select({ id: person.id })
+        .from(person)
+        .leftJoin(
+          sectionPeriod,
+          and(eq(sectionPeriod.personId, person.id), covers(this.clock.today())),
+        )
+        .where(
+          and(
+            inArray(person.id, ids),
+            as === 'relative' ? await this.#withinReach(access) : inOneOf(access),
+          ),
+        );
+      return new Set(reached.map(({ id }) => id));
+    };
+  }
+
+  /** The phones of a guardian on record, if the user may choose them. */
+  async phonesOfChosen(id: string, access: Access): Promise<string[]> {
+    await this.requireReach(id, 'relative', access);
+    return (await this.#phonesOf([id])).get(id) ?? [];
+  }
+
+  /** Refuses the request if the user may not be shown this person. */
+  async requireReach(id: string, as: NewAs, access: Access): Promise<void> {
+    if ((await this.reach(as, access)([id])).has(id)) return;
+    if (access.sections('personal_details.view') === 'all') await this.people.require(id);
+    // The same answer whether or not there is such a person. The log knows.
+    const isReal = (await this.people.byIds([id])).has(id);
+    throw new NoAccess(['personal_details.view'], isReal ? id : undefined);
   }
 
   /** Makes a relative responsible for the person, in place of the present primary guardian. */
@@ -526,4 +590,10 @@ export class Family {
       mutual: [idOf('spouse'), idOf('sibling')],
     };
   }
+}
+
+/** People whose personal details the user may see by their own Section. */
+function inOneOf(access: Access): SQL | undefined {
+  const sections = access.sections('personal_details.view');
+  return sections === 'all' ? undefined : inArray(sectionPeriod.sectionId, sections);
 }

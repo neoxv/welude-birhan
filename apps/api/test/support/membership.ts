@@ -1,4 +1,5 @@
 import type { TestClient } from './client.ts';
+import { answered } from './people.ts';
 import { queryAsOwner } from './postgres.ts';
 import type { TestSystem } from './system.ts';
 
@@ -40,7 +41,10 @@ export async function fileForm(officer: TestClient, personId: string, form: obje
 
 /** Registers a newcomer who files a Form at once. */
 export async function registerMember(officer: TestClient, person: object, form: object) {
-  const { status, body } = await officer.post('/api/members', { ...person, form });
+  const { status, body } = await officer.post('/api/members', {
+    ...(await answered(officer, person)),
+    form,
+  });
   if (status !== 201) throw new Error(`Not registered: ${status} ${JSON.stringify(body)}`);
   return body as { id: string; memberNumber: string };
 }
@@ -58,23 +62,22 @@ export const membershipOf = async (browser: TestClient, personId: string) =>
   (await browser.get(`/api/people/${personId}/membership`)).body;
 
 /**
- * Gives a Member another Status from a day on. There is no route for this until HR Heads can record
- * decisions (#15), which should then replace this.
+ * Gives a Member another Category or Status from a day on. There is no route for this until HR Heads
+ * can record decisions (#15), which should then replace this.
  */
-export async function setStatus(
-  system: TestSystem,
-  personId: string,
-  status: string,
-  from: string,
-) {
-  await queryAsOwner(
-    system.database,
-    `UPDATE membership.status_period SET ends_on = greatest(date '${from}', starts_on) - 1
-       FROM membership.membership m
-       WHERE m.id = membership_id AND m.person_id = '${personId}'
-         AND (ends_on IS NULL OR ends_on >= '${from}');
-     INSERT INTO membership.status_period (id, membership_id, status, starts_on)
-       SELECT gen_random_uuid(), id, '${status}', '${from}'
-       FROM membership.membership WHERE person_id = '${personId}'`,
-  );
-}
+const setPeriod =
+  (kind: 'category' | 'status') =>
+  async (system: TestSystem, personId: string, value: string, from: string): Promise<void> => {
+    await queryAsOwner(
+      system.database,
+      `UPDATE membership.${kind}_period SET ends_on = greatest(date '${from}', starts_on) - 1
+         FROM membership.membership m
+         WHERE m.id = membership_id AND m.person_id = '${personId}'
+           AND (ends_on IS NULL OR ends_on >= '${from}');
+       INSERT INTO membership.${kind}_period (id, membership_id, ${kind}, starts_on)
+         SELECT gen_random_uuid(), id, '${value}', '${from}'
+         FROM membership.membership WHERE person_id = '${personId}'`,
+    );
+  };
+export const setCategory = setPeriod('category');
+export const setStatus = setPeriod('status');

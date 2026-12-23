@@ -1,0 +1,65 @@
+import { queryOptions } from '@tanstack/react-query';
+import { DuplicateSearch, type NewAs, PossibleDuplicates } from '@wbssms/shared/duplicates';
+import type { Gender, Names, NewPerson, Relative } from '@wbssms/shared/people';
+import { ApiFailure, command, request } from '../../api.ts';
+
+type NewRelative = Extract<Relative, { kind: 'new' }>;
+
+/** Someone new whom the officer is asked about: what to search by, and what else to compare. */
+export interface Newcomer {
+  search: DuplicateSearch;
+  gender?: Gender;
+  sectionId?: string | undefined;
+  guardian?: Names;
+}
+
+export function newcomerOf(person: NewPerson): Newcomer {
+  const { givenName, fatherName, grandfatherName, personal, contact, sectionId } = person;
+  const relative = person.family.guardian?.relative;
+  const search = DuplicateSearch.parse({
+    as: 'learner',
+    ...{ givenName, fatherName, grandfatherName },
+    birthDate: personal.birthDate,
+    phones: contact.phones,
+    ...(relative?.kind === 'new' && { guardianPhones: relative.phones }),
+    ...(relative?.kind === 'existing' && { guardianId: relative.id }),
+  });
+  return {
+    search,
+    gender: personal.gender,
+    sectionId,
+    ...(relative?.kind === 'new' && { guardian: relative }),
+  };
+}
+
+export const newcomerOfRelative = ({
+  givenName,
+  fatherName,
+  grandfatherName,
+  phones,
+}: NewRelative): Newcomer => ({
+  search: DuplicateSearch.parse({
+    as: 'relative',
+    ...{ givenName, fatherName, grandfatherName },
+    phones,
+  }),
+});
+
+export const duplicatesQuery = (search: DuplicateSearch) =>
+  queryOptions({
+    queryKey: ['duplicates', search],
+    queryFn: () => request(PossibleDuplicates, 'POST', '/duplicates/search', search),
+    // Each search may be logged as a view of a child, and an old answer must not be decided about.
+    refetchOnWindowFocus: false,
+    gcTime: 0,
+  });
+
+/** Records that the new person is the one with this id. */
+export const recordSamePerson = (id: string, as: NewAs) =>
+  command('POST', `/duplicates/${id}/same-person`, { as });
+
+/** Where in the request someone is undecided, or undefined if it failed for another reason. */
+export const undecidedIn = (error: unknown): string[] | undefined =>
+  error instanceof ApiFailure && error.code === 'duplicates.undecided'
+    ? error.fields.map(({ path }) => path)
+    : undefined;

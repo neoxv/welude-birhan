@@ -85,6 +85,22 @@ export function timeInAddisAbaba(instant: Date): string {
   return new Date(instant.getTime() + 3 * 3_600_000).toISOString().slice(11, 16);
 }
 
+/** The moment of a time such as `09:30`, on the 24-hour clock, on a day at the school. */
+export function momentAt(date: IsoDate, time: string): Date {
+  const [hours = NaN, minutes = NaN] = time.split(':').map(Number);
+  return new Date(startOfDay(date).getTime() + (hours * 60 + minutes) * 60_000);
+}
+
+/** The date this many days later, or earlier for a negative number. */
+export const daysAfter = (date: IsoDate, days: number): IsoDate => dateOf(dayNumberOf(date) + days);
+
+/** The Monday of the week that ends with the next Sunday. */
+export function startOfWeek(date: IsoDate): IsoDate {
+  // Day 0, 1 January 1970, was a Thursday.
+  const daysSinceMonday = (((dayNumberOf(date) + 3) % 7) + 7) % 7;
+  return daysAfter(date, -daysSinceMonday);
+}
+
 /** Completed years, counted by Ethiopian birthdays. */
 export function ageOn(birthDate: IsoDate, on: IsoDate): number {
   if (on < birthDate) throw new RangeError(`${on} is before the birth on ${birthDate}`);
@@ -123,9 +139,6 @@ export function monthsAfter(date: IsoDate, months: number): IsoDate {
     day: isPagume ? 30 : day,
   });
 }
-
-/** The date some days later. */
-export const daysAfter = (date: IsoDate, days: number): IsoDate => dateOf(dayNumberOf(date) + days);
 
 export const isApproximate = ({ precision }: RecordedDate): boolean => precision !== 'day';
 

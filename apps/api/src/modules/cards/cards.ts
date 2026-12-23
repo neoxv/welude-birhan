@@ -11,7 +11,7 @@ import { textsIn } from '../../platform/texts.ts';
 import { AuditTrail } from '../audit/index.ts';
 import { People, type PersonOnDay } from '../people/index.ts';
 import { Sections } from '../settings/index.ts';
-import { CardCodes } from './card-codes.ts';
+import { CardCodes, codeChanged } from './card-codes.ts';
 import { makeCardSheets } from './card-sheets.ts';
 
 /** Member Cards: who can have one, and the file to print. */
@@ -56,6 +56,7 @@ export class Cards {
     const codes = await this.database.transaction(async () => {
       await this.codes.giveTo(personIds);
       const found = await this.codes.forPrinting(personIds);
+      if (found.size < personIds.length) throw codeChanged();
       await this.audit.recordEvents(
         [...found].map(([personId, { id }]) => ({
           action: 'cards.printed',
