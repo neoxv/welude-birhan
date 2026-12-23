@@ -51,7 +51,8 @@
     "referenceHint": "በወረቀቱ ላይ እንደተጻፈው።",
     "oldPaperIdHint": "በድሮው ወረቀት ላይ ያለው ቁጥር፣ ካለ። ሰውየው በዚህ ቁጥር ሊገኝ ይችላል።",
     "textMissing": "ቢበዛ በ100 ፊደላት ያስገቡት",
-    "schoolMissing": "በእንግሊዝኛ፣ ቢበዛ በ100 ፊደላት ያስገቡት"
+    "schoolMissing": "በእንግሊዝኛ፣ ቢበዛ በ100 ፊደላት ያስገቡት",
+    "whichMissing": "ቅጹን ይምረጡ"
   },
   "file": {
     "title": "ቅጽ መዝግብ",

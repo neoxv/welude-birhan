@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { type Family, GivenConsent, NewFamilyTie } from '@wbssms/shared/family';
 import { fullName, isMinor, type PersonProfile } from '@wbssms/shared/people';
-import { type FormEvent, type ReactNode, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { command } from '../../api.ts';
@@ -11,6 +11,7 @@ import { listsQuery, useSettingNames } from '../../school.ts';
 import { Button } from '../../ui/button.tsx';
 import { Failure } from '../../ui/failure.tsx';
 import { Notice } from '../../ui/notice.tsx';
+import { PartForm } from '../../ui/part-form.tsx';
 import { Phone } from '../../ui/phone.tsx';
 import { SelectField } from '../../ui/select-field.tsx';
 import { Table } from '../../ui/table.tsx';
@@ -170,42 +171,6 @@ function Dependants({ dependants }: { dependants: Tie[] }) {
         ]}
       />
     </section>
-  );
-}
-
-interface PartFormProps {
-  title: string;
-  submit: string;
-  busy: boolean;
-  error: unknown;
-  form: React.Ref<HTMLFormElement>;
-  onSubmit: (form: HTMLFormElement) => void;
-  children: ReactNode;
-}
-
-/** A form that stays closed until it is needed. */
-function PartForm({ title, submit, busy, error, form, onSubmit, children }: PartFormProps) {
-  return (
-    <details className={styles.add}>
-      <summary>{title}</summary>
-      <form
-        ref={form}
-        className={styles.part}
-        noValidate
-        onSubmit={(event: FormEvent<HTMLFormElement>) => {
-          event.preventDefault();
-          if (!busy) onSubmit(event.currentTarget);
-        }}
-      >
-        {children}
-        {error ? <Failure error={error} /> : null}
-        <div>
-          <Button type="submit" look="main" busy={busy}>
-            {submit}
-          </Button>
-        </div>
-      </form>
-    </details>
   );
 }
 

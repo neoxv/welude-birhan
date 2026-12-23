@@ -4,7 +4,13 @@ import {
   useMutation,
   useQueryClient,
 } from '@tanstack/react-query';
-import { AgeBandSets, SettingHistory, Thresholds, Units } from '@wbssms/shared/settings';
+import {
+  AgeBandSets,
+  MemberNumberFormat,
+  SettingHistory,
+  Thresholds,
+  Units,
+} from '@wbssms/shared/settings';
 import { request } from '../../api.ts';
 import { settingsKey } from '../../school.ts';
 
@@ -21,6 +27,11 @@ export const unitsQuery = queryOptions({
 export const thresholdsQuery = queryOptions({
   queryKey: [...settingsKey, 'thresholds'],
   queryFn: () => request(Thresholds, 'GET', '/settings/thresholds'),
+});
+
+export const numberFormatQuery = queryOptions({
+  queryKey: [...settingsKey, 'member-number-format'],
+  queryFn: () => request(MemberNumberFormat, 'GET', '/settings/member-number-format'),
 });
 
 export const historyQuery = infiniteQueryOptions({

@@ -51,7 +51,8 @@
     "referenceHint": "As it is written on the paper.",
     "oldPaperIdHint": "The number on an old paper, if there is one. The person can be found by it.",
     "textMissing": "Enter it, in at most 100 letters",
-    "schoolMissing": "Enter it in English, in at most 100 letters"
+    "schoolMissing": "Enter it in English, in at most 100 letters",
+    "whichMissing": "Choose the Form"
   },
   "file": {
     "title": "File a Form",

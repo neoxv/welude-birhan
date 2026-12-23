@@ -96,7 +96,6 @@ export class Memberships {
   async of(personId: string): Promise<Required<Membership> | null> {
     const current = await this.current(personId);
     if (!current) return null;
-    const { id, personId: _, ...known } = current;
     const forms = await this.database.connection
       .select({
         id: formTable.id,
@@ -109,9 +108,9 @@ export class Memberships {
         decisionReference: formTable.decisionReference,
       })
       .from(formTable)
-      .where(eq(formTable.membershipId, id))
+      .where(eq(formTable.membershipId, current.id))
       .orderBy(desc(formTable.filedOn), desc(formTable.recordedAt));
-    return { ...known, forms };
+    return { ...current, forms };
   }
 
   /** The row, with today's Category and Status. */

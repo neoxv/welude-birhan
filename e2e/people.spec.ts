@@ -13,8 +13,8 @@ test('a Records Officer registers a Learner with only the essential details', as
   const name = `Hana ${person.fatherName} Bekele`;
   await signInAs(page, 'records_officer');
   await (await openMenu(page)).getByRole('link', { name: 'Register of people' }).click();
-  await page.getByRole('link', { name: 'Register a Learner' }).click();
-  await expect(page.getByRole('heading', { name: 'Register a Learner' })).toBeVisible();
+  await page.getByRole('link', { name: 'Register a person' }).click();
+  await expect(page.getByRole('heading', { name: 'Register a person' })).toBeVisible();
   await expectAccessible(page);
 
   // Nothing is sent while something is missing, and the first gap gets the focus.
@@ -149,7 +149,7 @@ test('a Section Head sees only their Section, and a System Administrator no pers
   await signInAs(page, 'section_head', 'Children');
   await (await openMenu(page)).getByRole('link', { name: 'Register of people' }).click();
   await expect(page.getByRole('main')).toContainText('You see only the people of: Children.');
-  await expect(page.getByRole('link', { name: 'Register a Learner' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Register a person' })).toHaveCount(0);
   await expect(page.getByRole('row', { name: new RegExp(child.fatherName) })).toBeVisible();
   await expect(page.getByRole('row', { name: new RegExp(adult.fatherName) })).toHaveCount(0);
   await page.goto(`${addresses[0]}/contact`);
