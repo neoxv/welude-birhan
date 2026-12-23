@@ -1,0 +1,97 @@
+{
+  "list": {
+    "title": "Register of people",
+    "all": "All people",
+    "onlySections": "You see only the people of: {{sections}}.",
+    "empty": "Nobody is registered here yet.",
+    "count_one": "{{count}} person",
+    "count_other": "{{count}} people",
+    "standing": "Standing",
+    "pages": "Pages",
+    "page": "Page {{page}} of {{pages}}",
+    "previous": "Previous page",
+    "next": "Next page"
+  },
+  "learner": "Learner",
+  "noMemberNumber": "No Member Number",
+  "section": {
+    "none": "No Section yet",
+    "tooYoung": "Age {{age}}: too young for a Section, and can be registered without one.",
+    "suggested": "{{section}} fits the age, {{age}}. Choose another only if there is a reason.",
+    "hint": "The Section that fits the age is suggested once the birth date is known.",
+    "byAge": "By age"
+  },
+  "genders": {
+    "female": "Female",
+    "male": "Male"
+  },
+  "register": {
+    "title": "Register a Learner",
+    "explanation": "The first few details are enough. Everything else can be added later.",
+    "submit": "Register",
+    "done": "The Learner is registered."
+  },
+  "form": {
+    "choose": "Choose",
+    "unknown": "Not known",
+    "nameWrong": "Enter the name in English letters",
+    "genderMissing": "Choose the gender",
+    "birthDateMissing": "Enter the birth date, or choose how much of it is known",
+    "phone": "Phone",
+    "phoneHint": "Such as 0911 23 45 67. Begin a number from abroad with +.",
+    "otherPhone": "Another phone",
+    "phoneWrong": "Enter a whole phone number",
+    "textWrong": "Write it in English, in at most 100 letters",
+    "contact": "Address and emergency contact (optional)",
+    "origin": "Baptism and birth (optional)",
+    "work": "Education and work (optional)"
+  },
+  "profile": {
+    "title": "Person",
+    "tabs": "Parts of the profile",
+    "overview": "Overview",
+    "contact": "Contact",
+    "work": "Education and work",
+    "reach": "Phone and address",
+    "emergency": "Emergency contact",
+    "notRecorded": "Not recorded"
+  },
+  "fields": {
+    "name": "Name",
+    "givenName": "Given name",
+    "fatherName": "Father's name",
+    "grandfatherName": "Grandfather's name",
+    "sectionId": "Section",
+    "gender": "Gender",
+    "birthDate": "Birth date",
+    "birthDatePrecision": "How much of the birth date is known",
+    "age": "Age",
+    "baptismalName": "Baptismal name",
+    "placeOfBirth": "Place of birth",
+    "phones": "Phones",
+    "subCity": "Sub-city",
+    "woreda": "Woreda",
+    "kebele": "Kebele",
+    "houseNumber": "House number",
+    "landmark": "Landmark",
+    "emergencyName": "Name of the emergency contact",
+    "emergencyPhone": "Phone of the emergency contact",
+    "educationLevelId": "Education level",
+    "fieldOfStudy": "Field of study",
+    "occupationId": "Occupation",
+    "employmentId": "Employment",
+    "skillIds": "Skills"
+  },
+  "audit": {
+    "learner_registered": "Learner registered",
+    "child_details_viewed": "Personal details of a child viewed"
+  },
+  "records": {
+    "person": "Person"
+  },
+  "errors": {
+    "person_not_found": "This person is not in the register.",
+    "birth_date_in_future": "The birth date is in the future. Check it.",
+    "too_young_for_section": "This person is too young for a Section. Register them without one."
+  }
+}

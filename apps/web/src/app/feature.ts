@@ -1,4 +1,6 @@
 import type { Permission } from '@wbssms/shared/access';
+import type { PersonProfile } from '@wbssms/shared/people';
+import type { ComponentType } from 'react';
 import type { RouteObject } from 'react-router';
 
 /** The groups of the main menu, in order. Their names are at `app:navigation.<group>`. */
@@ -34,6 +36,19 @@ export interface NavigationItem {
   label: string;
 }
 
+/** A part of a person's profile, at `/members/<id>/<path>`. */
+export interface ProfileTab {
+  /** Position among the tabs. Leave gaps of ten so that others can go in between. */
+  order: number;
+  path: string;
+  /** A translation key such as `people:profile.contact`. */
+  label: string;
+  /** Without this permission in the person's Section, a user does not see that the tab exists. */
+  needs: Permission;
+  /** Gets what the people module knows. It asks for anything else by itself, once it is open. */
+  content: ComponentType<{ person: PersonProfile }>;
+}
+
 /**
  * What a folder in `features/` adds to the application. Its `feature.tsx` exports one as default and
  * is found by itself, so no shared list of routes or menu items has to be edited.
@@ -44,4 +59,5 @@ export interface Feature {
   /** Shown on their own page, without signing in. */
   publicRoutes?: RouteObject[];
   navigation?: NavigationItem[];
+  profileTabs?: ProfileTab[];
 }

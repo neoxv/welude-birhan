@@ -1,0 +1,97 @@
+{
+  "list": {
+    "title": "የሰዎች መዝገብ",
+    "all": "ሁሉም ሰዎች",
+    "onlySections": "የሚያዩት የእነዚህን ክፍሎች ሰዎች ብቻ ነው፦ {{sections}}።",
+    "empty": "እስካሁን እዚህ የተመዘገበ ሰው የለም።",
+    "count_one": "{{count}} ሰው",
+    "count_other": "{{count}} ሰዎች",
+    "standing": "አቋም",
+    "pages": "ገጾች",
+    "page": "ገጽ {{page}} ከ{{pages}}",
+    "previous": "ቀዳሚ ገጽ",
+    "next": "ቀጣይ ገጽ"
+  },
+  "learner": "ተማሪ",
+  "noMemberNumber": "የአባልነት ቁጥር የለውም",
+  "section": {
+    "none": "እስካሁን የዕድሜ ክፍል የለውም",
+    "tooYoung": "ዕድሜ {{age}}፦ ለዕድሜ ክፍል ገና ነው፤ ያለ ክፍል መመዝገብ ይቻላል።",
+    "suggested": "{{section}} ለዕድሜው ({{age}}) ይስማማል። ሌላ የሚመርጡት ምክንያት ካለ ብቻ ነው።",
+    "hint": "የትውልድ ቀኑ ሲታወቅ ለዕድሜው የሚስማማው ክፍል ይጠቆማል።",
+    "byAge": "በዕድሜ"
+  },
+  "genders": {
+    "female": "ሴት",
+    "male": "ወንድ"
+  },
+  "register": {
+    "title": "ተማሪ መዝግብ",
+    "explanation": "የመጀመሪያዎቹ ጥቂት መረጃዎች በቂ ናቸው። ሌላው በኋላ ሊጨመር ይችላል።",
+    "submit": "መዝግብ",
+    "done": "ተማሪው ተመዝግቧል።"
+  },
+  "form": {
+    "choose": "ይምረጡ",
+    "unknown": "አይታወቅም",
+    "nameWrong": "ስሙን በእንግሊዝኛ ፊደላት ያስገቡ",
+    "genderMissing": "ጾታ ይምረጡ",
+    "birthDateMissing": "የትውልድ ቀኑን ያስገቡ፣ ወይም ምን ያህሉ እንደሚታወቅ ይምረጡ",
+    "phone": "ስልክ",
+    "phoneHint": "ለምሳሌ 0911 23 45 67። የውጭ አገር ቁጥር በ+ ይጀምሩ።",
+    "otherPhone": "ሌላ ስልክ",
+    "phoneWrong": "ሙሉ የስልክ ቁጥር ያስገቡ",
+    "textWrong": "በእንግሊዝኛ፣ ቢበዛ በ100 ፊደላት ይጻፉ",
+    "contact": "አድራሻ እና የአደጋ ጊዜ ተጠሪ (አማራጭ)",
+    "origin": "ጥምቀት እና ትውልድ (አማራጭ)",
+    "work": "ትምህርት እና ሥራ (አማራጭ)"
+  },
+  "profile": {
+    "title": "ሰው",
+    "tabs": "የመገለጫው ክፍሎች",
+    "overview": "አጠቃላይ",
+    "contact": "መገኛ",
+    "work": "ትምህርት እና ሥራ",
+    "reach": "ስልክ እና አድራሻ",
+    "emergency": "የአደጋ ጊዜ ተጠሪ",
+    "notRecorded": "አልተመዘገበም"
+  },
+  "fields": {
+    "name": "ስም",
+    "givenName": "ስም",
+    "fatherName": "የአባት ስም",
+    "grandfatherName": "የአያት ስም",
+    "sectionId": "የዕድሜ ክፍል",
+    "gender": "ጾታ",
+    "birthDate": "የትውልድ ቀን",
+    "birthDatePrecision": "ከትውልድ ቀኑ የሚታወቀው",
+    "age": "ዕድሜ",
+    "baptismalName": "የክርስትና ስም",
+    "placeOfBirth": "የትውልድ ቦታ",
+    "phones": "ስልኮች",
+    "subCity": "ክፍለ ከተማ",
+    "woreda": "ወረዳ",
+    "kebele": "ቀበሌ",
+    "houseNumber": "የቤት ቁጥር",
+    "landmark": "መለያ ምልክት",
+    "emergencyName": "የአደጋ ጊዜ ተጠሪ ስም",
+    "emergencyPhone": "የአደጋ ጊዜ ተጠሪ ስልክ",
+    "educationLevelId": "የትምህርት ደረጃ",
+    "fieldOfStudy": "የትምህርት መስክ",
+    "occupationId": "ሙያ",
+    "employmentId": "የሥራ ሁኔታ",
+    "skillIds": "ክህሎቶች"
+  },
+  "audit": {
+    "learner_registered": "ተማሪ ተመዝግቧል",
+    "child_details_viewed": "የልጅ የግል መረጃ ታይቷል"
+  },
+  "records": {
+    "person": "ሰው"
+  },
+  "errors": {
+    "person_not_found": "ይህ ሰው በመዝገቡ ውስጥ የለም።",
+    "birth_date_in_future": "የትውልድ ቀኑ ገና ያልደረሰ ነው። ያረጋግጡት።",
+    "too_young_for_section": "ይህ ሰው ለዕድሜ ክፍል ገና ነው። ያለ ክፍል ይመዝግቡት።"
+  }
+}

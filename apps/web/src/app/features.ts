@@ -8,6 +8,10 @@ const features = Object.values(
 export const pages = features.flatMap((feature) => feature.routes ?? []);
 export const publicRoutes = features.flatMap((feature) => feature.publicRoutes ?? []);
 
+export const profileTabs = features
+  .flatMap((feature) => feature.profileTabs ?? [])
+  .sort((a, b) => a.order - b.order);
+
 const items = features
   .flatMap((feature) => feature.navigation ?? [])
   .sort((a, b) => a.order - b.order)

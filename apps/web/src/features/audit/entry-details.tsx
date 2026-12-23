@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import type { AuditEntry } from '@wbssms/shared/audit';
-import { type ReactNode, useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { useDates } from '../../dates.ts';
+import { Facts } from '../../ui/facts.tsx';
 import { Failure } from '../../ui/failure.tsx';
 import { Table } from '../../ui/table.tsx';
 import { addressOf, entryQuery, useAuditLogAddress, useAuditTexts } from './audit-log.ts';
@@ -124,23 +125,5 @@ function Entry({ entry }: { entry: AuditEntry }) {
         </ul>
       </section>
     </>
-  );
-}
-
-type Fact = [name: string, value: ReactNode];
-
-function Facts({ facts }: { facts: (Fact | null | undefined | '')[] }) {
-  return (
-    <dl className={styles.facts}>
-      {facts.map(
-        (fact) =>
-          fact && (
-            <div key={fact[0]}>
-              <dt>{fact[0]}</dt>
-              <dd>{fact[1]}</dd>
-            </div>
-          ),
-      )}
-    </dl>
   );
 }
