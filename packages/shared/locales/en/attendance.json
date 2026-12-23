@@ -52,6 +52,9 @@
   "session": {
     "title": "Session",
     "notOpenYet": "Nobody can be checked in before the Session is open.",
+    "opensLater": "The Session can be opened from {{from}} until {{until}}.",
+    "neverOpened": "The Session was not opened. That could be done until {{until}}.",
+    "over": "Attendance could be taken until {{until}}. The Session is still open, but nobody can be checked in.",
     "open": "Open the Session",
     "counts": "How many have come",
     "missing": "Not here yet",
@@ -60,7 +63,7 @@
     "number": "Member Number",
     "statusAt": "{{status}}, {{time}}",
     "byName": "By name: {{reason}} ({{username}})",
-    "namesWithheld": "You see the names only while the Session is open.",
+    "namesWithheld": "You see the names only while attendance is being taken.",
     "otherSections_one": "{{count}} person of another Section is not named here.",
     "otherSections_other": "{{count}} people of other Sections are not named here."
   },
@@ -74,11 +77,11 @@
     "found_other": "{{count}} people found. Choose one to check them in.",
     "more": "The first {{count}} people. Enter more of the name to see others.",
     "about": "{{number}}, {{section}}",
-    "already": "Already recorded at {{time}}",
+    "already": "Already recorded on {{time}}",
     "why": "Why is {{name}} checked in without a card?",
     "cancel": "Choose someone else",
     "done": "{{name}}: {{status}}, {{time}}",
-    "repeat": "{{name}} was already recorded at {{time}} and is not counted again."
+    "repeat": "{{name}} was already recorded on {{time}} and is not counted again."
   },
   "states": {
     "scheduled": "Scheduled",

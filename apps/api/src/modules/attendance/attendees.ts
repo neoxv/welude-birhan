@@ -71,8 +71,7 @@ export class Attendees {
     const isTaking =
       session.state === 'open' && windowOf(session, this.clock.now()).timing === 'during';
     const mayName = (person: PersonOnDay) =>
-      access.may('basic_details.view', person) ||
-      (isTaking && access.may('sessions.run', person));
+      access.may('basic_details.view', person) || (isTaking && access.may('sessions.run', person));
     const everyone = [...roster, ...others.values()];
     const visible = everyone.filter(mayName);
     return {

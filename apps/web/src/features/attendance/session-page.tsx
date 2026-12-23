@@ -34,11 +34,17 @@ export function SessionPage() {
   );
 }
 
+/** Whether people can be checked in now. */
+const takesAttendance = ({ state, attendance }: SessionDetails) =>
+  state === 'open' && attendance.timing === 'during';
+
 function Session({ session }: { session: SessionDetails }) {
   const { t } = useTranslation();
   const { showMoment } = useDates();
   const audienceOf = useAudience();
   const queryClient = useQueryClient();
+  const { from, until, timing } = session.attendance;
+  const times = { from: showMoment(from), until: showMoment(until) };
   const people = useQuery(sessionPeopleQuery(session.id));
   const open = useMutation({
     mutationFn: () => request(SessionDetails, 'POST', `/attendance/sessions/${session.id}/open`),
@@ -62,7 +68,17 @@ function Session({ session }: { session: SessionDetails }) {
           ]}
         />
       </div>
-      {session.state === 'scheduled' && (
+      {session.state === 'scheduled' && timing !== 'during' && (
+        <p>
+          {timing === 'before'
+            ? t('attendance:session.opensLater', times)
+            : t('attendance:session.neverOpened', times)}
+        </p>
+      )}
+      {session.state === 'open' && timing !== 'during' && (
+        <p>{t('attendance:session.over', times)}</p>
+      )}
+      {session.state === 'scheduled' && timing === 'during' && (
         <div className={styles.part}>
           <p>{t('attendance:session.notOpenYet')}</p>
           <div>
@@ -88,7 +104,7 @@ function Session({ session }: { session: SessionDetails }) {
             ),
         )}
       </dl>
-      {session.state === 'open' && (
+      {takesAttendance(session) && (
         <CheckInByName sessionId={session.id} people={people.data?.items ?? []} />
       )}
       {people.error && <Failure error={people.error} onRetry={() => void people.refetch()} />}
@@ -100,7 +116,7 @@ function Session({ session }: { session: SessionDetails }) {
 
 function PeopleAt({ session, people }: { session: SessionDetails; people: SessionPeople }) {
   const { t } = useTranslation();
-  const { showTime } = useDates();
+  const { showMoment } = useDates();
   const access = useAccess();
   const sectionName = useSectionNames();
   const { items, withheld } = people;
@@ -128,7 +144,7 @@ function PeopleAt({ session, people }: { session: SessionDetails; people: Sessio
     <>
       {withheld > 0 && (
         <p>
-          {session.state === 'open' || access.mayAnywhere('basic_details.view')
+          {takesAttendance(session) || access.mayAnywhere('basic_details.view')
             ? t('attendance:session.otherSections', { count: withheld })
             : t('attendance:session.namesWithheld')}
         </p>
@@ -149,7 +165,7 @@ function PeopleAt({ session, people }: { session: SessionDetails; people: Sessio
                 cell: ({ record }) =>
                   t('attendance:session.statusAt', {
                     status: t(`attendance:statuses.${record!.status}`),
-                    time: showTime(record!.recordedAt),
+                    time: showMoment(record!.recordedAt),
                   }),
               },
               number,
