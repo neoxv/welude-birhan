@@ -184,13 +184,13 @@ export class Decisions {
 type Said = Omit<typeof decisionTable.$inferSelect, 'id' | 'membershipId' | 'recordedAt'>;
 
 /** The decision in the columns of its row. */
-const contentsOf = ({ kind: _, ...said }: StatusDecision | CategoryDecision): Said => ({
-  ...{
-    status: null,
-    category: null,
-    endsOn: null,
-    terminationReasonId: null,
-    letterReference: null,
-  },
-  ...said,
+const contentsOf = (decision: StatusDecision | CategoryDecision): Said => ({
+  status: decision.kind === 'status' ? decision.status : null,
+  category: decision.kind === 'category' ? decision.category : null,
+  startsOn: decision.startsOn,
+  endsOn: 'endsOn' in decision ? decision.endsOn : null,
+  terminationReasonId: 'terminationReasonId' in decision ? decision.terminationReasonId : null,
+  reason: decision.reason,
+  decisionReference: decision.decisionReference,
+  letterReference: 'letterReference' in decision ? decision.letterReference : null,
 });

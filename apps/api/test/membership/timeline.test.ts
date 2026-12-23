@@ -67,7 +67,7 @@ const plain = { isReplaced: false, isAutomatic: false, form: null, decision: nul
 test('it shows Status, Category and Section with reasons and references, the latest first', async () => {
   const items = await timelineOf(head, hana);
 
-  expect(items.map(({ id: _, ...item }: { id: string }) => item)).toEqual([
+  expect(items.map((item: object) => ({ ...item, id: undefined }))).toEqual([
     {
       ...{ ...plain, kind: 'status', value: 'active', startsOn: '2027-01-09', endsOn: null },
       isAutomatic: true,
