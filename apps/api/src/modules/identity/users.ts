@@ -9,6 +9,7 @@ import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
 import { AuditTrail, changesBetween, RecordNames, SENSITIVE } from '../audit/index.ts';
 import { Sections } from '../settings/index.ts';
+import { lockAccount, userNotFound } from './account-row.ts';
 import { Sessions } from './sessions.ts';
 import { account, roleGrant } from './tables.ts';
 
@@ -64,8 +65,8 @@ export class Users {
   async setActive(id: string, active: boolean): Promise<UserAccount> {
     return this.database.transaction(async () => {
       if (!active) await this.#lockAdministrators();
-      const before = await this.#lock(id);
-      if (before.active === active) return this.find(id);
+      const wasActive = !(await lockAccount(this.database, id)).deactivatedAt;
+      if (wasActive === active) return this.find(id);
 
       await this.database.connection
         .update(account)
@@ -79,7 +80,7 @@ export class Users {
         action: active ? 'identity.account_activated' : 'identity.account_deactivated',
         recordType: 'identity.account',
         recordId: id,
-        changes: changesBetween({ active: before.active }, { active }, { sensitive: [] }),
+        changes: changesBetween({ active: wasActive }, { active }, { sensitive: [] }),
       });
       return this.find(id);
     });
@@ -114,7 +115,7 @@ export class Users {
     }
 
     return this.database.transaction(async () => {
-      await this.#lock(accountId);
+      await lockAccount(this.database, accountId);
       if (sectionId) await this.sections.require(sectionId);
       const sameTime = await this.database.connection.$count(
         roleGrant,
@@ -155,7 +156,7 @@ export class Users {
   async withdraw(accountId: string, grantId: string): Promise<void> {
     await this.database.transaction(async () => {
       await this.#lockAdministrators();
-      await this.#lock(accountId);
+      await lockAccount(this.database, accountId);
       const [withdrawn] = await this.database.connection
         .update(roleGrant)
         .set({ withdrawnAt: this.clock.now() })
@@ -215,6 +216,8 @@ export class Users {
         id: found.id,
         username: found.username,
         active: !found.deactivatedAt,
+        locked: found.lockedAt !== null,
+        twoStep: found.twoStepSecret !== null,
         createdAt: found.createdAt.toISOString(),
         grants: [],
       };
@@ -222,17 +225,6 @@ export class Users {
       users.set(found.id, user);
     }
     return [...users.values()];
-  }
-
-  /** Makes other changes to the same account wait until this transaction ends. */
-  async #lock(id: string): Promise<{ active: boolean }> {
-    const [found] = await this.database.connection
-      .select({ deactivatedAt: account.deactivatedAt })
-      .from(account)
-      .where(eq(account.id, id))
-      .for('update');
-    if (!found) throw userNotFound();
-    return { active: !found.deactivatedAt };
   }
 
   /** Changes that could leave no System Administrator wait for each other. Lock this first. */
@@ -275,6 +267,3 @@ const grantColumns = {
   startsOn: roleGrant.startsOn,
   endsOn: roleGrant.endsOn,
 } satisfies Record<keyof RoleGrant, unknown>;
-
-const userNotFound = () =>
-  new ApiError(HttpStatus.NOT_FOUND, 'identity.user_not_found', 'There is no such user');

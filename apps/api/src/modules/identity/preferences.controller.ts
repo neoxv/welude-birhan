@@ -17,7 +17,7 @@ export class PreferencesController {
   ) {}
 
   /** Changes the language, the calendar or both, for the signed-in user. */
-  @AnyUser()
+  @AnyUser({ beforeTwoStep: true })
   @Patch()
   @Returns(Preferences)
   @Refuses(HttpStatus.UNAUTHORIZED, 'Nobody is signed in')

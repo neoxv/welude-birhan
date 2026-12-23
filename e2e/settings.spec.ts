@@ -119,7 +119,10 @@ test('a list item is added, renamed and retired, and an Auditor sees who did it'
   page,
   browser,
   baseURL,
+  system,
 }) => {
+  // Later than the other tests of the worker, so that the newest entry in the log is of this one.
+  await system.setClock('2026-12-21T09:00:00Z');
   const [first, second] = [uniqueName('Weaver'), uniqueName('Tailor')];
   await signIn(page);
   await open(page, 'Lists');
@@ -213,6 +216,8 @@ test('names that the school began with are shown in Amharic', async ({ page, sys
   await signIn(page, user);
   await openMenu(page);
   await page.getByRole('radio', { name: amharicPreferences.languageName }).click();
+  // Leaving the page before the choice is saved would cancel it.
+  await expect(page.locator('html')).toHaveAttribute('lang', 'am');
 
   await page.goto('/admin/sections');
   await expect(

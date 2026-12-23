@@ -6,11 +6,67 @@
     "usernameMissing": "Enter your username",
     "passwordMissing": "Enter your password",
     "submit": "Sign in",
-    "help": "If you cannot sign in, ask a System Administrator for help."
+    "help": "If you cannot sign in, ask a System Administrator for help.",
+    "idle": "You were signed out because you had not used the system for a while. Sign in to go on."
+  },
+  "signInCode": {
+    "title": "Enter your code",
+    "explanation": "Open the authenticator app on your phone and enter the code it shows for {{username}}.",
+    "code": "Code",
+    "hint": "The 6 digits from the app, or one of your recovery codes",
+    "missing": "Enter the code",
+    "back": "Back to the username and password",
+    "help": "If you have neither your phone nor a recovery code, ask a System Administrator for help."
   },
   "signOut": {
     "action": "Sign out",
     "failed": "Not signed out. Try again"
+  },
+  "account": {
+    "title": "Your account",
+    "link": "Your account, {{username}}"
+  },
+  "passwordChange": {
+    "title": "Change your password",
+    "current": "Present password",
+    "currentMissing": "Enter your present password",
+    "new": "New password",
+    "newHint": "At least 12 characters. Your other sessions will end.",
+    "submit": "Change the password",
+    "done": "Password changed. Your other sessions have ended."
+  },
+  "twoStep": {
+    "title": "Two-step sign-in",
+    "explanation": "Signing in then takes a code from an app on your phone as well as your password. A stolen password alone is not enough.",
+    "on": "Two-step sign-in is on.",
+    "off": "Two-step sign-in is off.",
+    "required": "System Administrators need it, so it cannot be turned off.",
+    "codesLeft_one": "You have {{count}} recovery code left.",
+    "codesLeft_other": "You have {{count}} recovery codes left.",
+    "setUp": "Set it up",
+    "setUpAgain": "Set it up on another phone",
+    "renewCodes": "Make new recovery codes",
+    "turnOff": "Turn it off",
+    "turnedOff": "Two-step sign-in is now off.",
+    "password": "Your password",
+    "cancel": "Cancel"
+  },
+  "twoStepSetup": {
+    "scan": "Install an authenticator app on your phone, such as Google Authenticator or Aegis, and scan this code with it.",
+    "qr": "QR code for the authenticator app",
+    "type": "If you cannot scan it, type this key into the app:",
+    "code": "Code from the app",
+    "codeHint": "The 6 digits that it shows now",
+    "submit": "Turn on two-step sign-in"
+  },
+  "recoveryCodes": {
+    "title": "Your recovery codes",
+    "explanation": "Each code signs you in once when you do not have your phone. Write them down or print them now, and keep them away from this computer. They will not be shown again, and older ones no longer work.",
+    "kept": "I have kept them safe"
+  },
+  "twoStepRequired": {
+    "title": "Set up two-step sign-in",
+    "explanation": "You are a System Administrator, and can go on once your account has this second protection. You need your phone."
   },
   "roles": {
     "system_administrator": "System Administrator",
@@ -45,7 +101,23 @@
     "deactivate": "Deactivate",
     "activate": "Activate again",
     "deactivated": "The user can no longer sign in.",
-    "activated": "The user can sign in again."
+    "activated": "The user can sign in again.",
+    "locked": "Locked",
+    "lockedLong": "This user is locked after too many failed attempts and cannot sign in.",
+    "unlock": "Unlock",
+    "unlocked": "The user is unlocked and can try again."
+  },
+  "userProtection": {
+    "title": "Password and two-step sign-in",
+    "own": "Change your own password and two-step sign-in under Your account.",
+    "password": "New password",
+    "passwordHint": "At least 12 characters. Tell it to the user in person. This unlocks the user and ends their sessions.",
+    "reset": "Reset the password",
+    "resetDone": "Password reset. The user must sign in with the new one.",
+    "twoStepOn": "The user signs in with a code as well. Turn this off only if they lost both their phone and their recovery codes, and you are sure who is asking.",
+    "twoStepOff": "The user signs in without a code.",
+    "turnOff": "Turn off two-step sign-in",
+    "turnedOff": "Two-step sign-in is off for this user."
   },
   "newUser": {
     "title": "Add a user",
@@ -94,7 +166,16 @@
     "signed_in": "Signed in",
     "signed_out": "Signed out",
     "sign_in_failed": "Sign-in failed",
-    "access_refused": "Access refused"
+    "access_refused": "Access refused",
+    "account_locked": "User locked",
+    "account_unlocked": "User unlocked",
+    "password_changed": "Own password changed",
+    "password_reset": "Password reset",
+    "two_step_turned_on": "Two-step sign-in turned on",
+    "two_step_moved": "Two-step sign-in moved to another phone",
+    "two_step_turned_off": "Two-step sign-in turned off",
+    "two_step_reset": "Two-step sign-in turned off by an administrator",
+    "recovery_codes_renewed": "New recovery codes made"
   },
   "records": {
     "account": "User"
@@ -111,19 +192,27 @@
     "reason": "Reason",
     "method": "Kind of request",
     "path": "Address asked for",
-    "needed": "Permission needed"
+    "needed": "Permission needed",
+    "locked": "Locked",
+    "twoStep": "Two-step sign-in",
+    "authenticator": "Authenticator app",
+    "recoveryCodes": "Recovery codes",
+    "secondStep": "Second step"
   },
   "values": {
     "role": "$t(identity:roles.{{value}})",
-    "reason": "$t(identity:signInFailures.{{value}})"
+    "reason": "$t(identity:signInFailures.{{value}})",
+    "secondStep": "$t(identity:secondSteps.{{value}})"
   },
   "signInFailures": {
     "unknown_username": "There is no such username",
     "wrong_password": "Wrong password",
-    "deactivated": "The user is deactivated"
+    "deactivated": "The user is deactivated",
+    "locked": "The user is locked",
+    "wrong_code": "Right password, wrong code"
   },
   "errors": {
-    "invalid_credentials": "The username or password is wrong. Try again.",
+    "invalid_credentials": "The username or password is wrong, or the account is locked. After several failed attempts, only a System Administrator can unlock it.",
     "not_signed_in": "You are not signed in.",
     "username_taken": "This username is taken. Choose another.",
     "user_not_found": "This user does not exist.",
@@ -132,6 +221,19 @@
     "section_not_possible": "This role is always for the whole school.",
     "ends_before_start": "The last day is before the first day.",
     "role_already_granted": "The user already has this role at that time.",
-    "last_administrator": "The system needs at least one System Administrator whose role has no end. Give someone else the role first."
+    "last_administrator": "The system needs at least one System Administrator whose role has no end. Give someone else the role first.",
+    "code_required": "Enter the code from your authenticator app as well.",
+    "invalid_code": "This code is wrong or has been used already. Wait for the next one and try again.",
+    "session_idle": "You were signed out because you had not used the system for a while.",
+    "wrong_password": "The password is wrong. Too many failed attempts lock your account.",
+    "account_locked": "Your account is locked after too many failed attempts. Ask a System Administrator to unlock it.",
+    "own_account": "This is your own account. Change it under Your account.",
+    "two_step_needed": "Set up two-step sign-in first. System Administrators need it.",
+    "two_step_not_begun": "Begin setting up two-step sign-in again.",
+    "two_step_off": "Two-step sign-in is not on."
+  },
+  "secondSteps": {
+    "app": "Code from the app",
+    "recovery_code": "Recovery code"
   }
 }
