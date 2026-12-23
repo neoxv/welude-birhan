@@ -104,7 +104,7 @@
   },
   "errors": {
     "guardian_required": "Someone under 18 needs a primary guardian.",
-    "guardian_too_young": "A guardian must be 18 or older.",
+    "guardian_too_young": "A parent or guardian must be 18 or older.",
     "phone_missing": "One phone is needed, of the person or of the primary guardian.",
     "own_relative": "Nobody can be their own family member.",
     "already_tied": "These two are already connected as family. Two people cannot be each other's guardian.",

@@ -177,6 +177,16 @@ for (const { how, end } of [
         .first()
         .click(),
   },
+  {
+    how: 'because the session was ended elsewhere',
+    end: async (page: Page) => {
+      await page.context().clearCookies();
+      await page
+        .getByRole('link', { name: /^Abel / })
+        .first()
+        .click();
+    },
+  },
 ]) {
   test(`after a page has hidden ${how}, the next user sees nothing of the last one`, async ({
     page,
@@ -226,6 +236,42 @@ for (const { how, end } of [
     await expect(person).toBeVisible();
   });
 }
+
+test('when someone else signs in from another tab, this one forgets the user before', async ({
+  page,
+}) => {
+  const first = await newUser(page, 'first', { role: 'records_officer' });
+  const second = await newUser(page, 'second', { role: 'records_officer' });
+  const { fatherName } = uniquePerson('Abel');
+  await signIn(page, first);
+  const registered = await page.request.post('/api/people', {
+    data: {
+      ...{ givenName: 'Abel', fatherName, grandfatherName: 'Bekele' },
+      personal: { gender: 'male', birthDate: { date: '2000-09-12', precision: 'day' } },
+      contact: { phones: ['0911 23 45 67'] },
+    },
+  });
+  await page.goto(`/members/${(await registered.json()).id}/contact`);
+  const phone = page.getByRole('link', { name: '+251911234567' });
+  await expect(phone).toBeVisible();
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  await page.route('**/api/people/*', async (route) => {
+    await answered;
+    await route.continue();
+  });
+
+  // The two tabs share the cookie, so this ends the first user's part in this one.
+  await page.request.post('/api/session', { data: second });
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+
+  await openMenu(page);
+  await expect(page.getByRole('link', { name: `Your account, ${second.username}` })).toBeVisible();
+  await expect(phone).toBeHidden();
+  await expect(page.getByText(fatherName)).toBeHidden();
+  answer();
+  await expect(phone).toBeVisible();
+});
 
 test('a page that cannot reach the server hides itself all the same', async ({ page, system }) => {
   const eden = await newUser(page, 'eden');

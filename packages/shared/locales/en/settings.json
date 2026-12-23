@@ -190,7 +190,7 @@
     "retire": "Retire",
     "retireItem": "Retire {{name}}",
     "restore": "Offer again",
-    "restoreItem": "Offer {{name}} again",
+    "restoreItem": "Offer again: {{name}}",
     "fixed": "A rule depends on it",
     "add": "Add an item",
     "name": "Name",

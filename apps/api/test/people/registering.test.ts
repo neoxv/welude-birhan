@@ -246,6 +246,36 @@ test('only what the lists offer can be chosen', async ({ system }) => {
   expect((await officer.get('/api/people')).body.total).toBe(0);
 });
 
+test('a person keeps what was chosen from a list after it is retired', async ({ system }) => {
+  const almaz = await system.signInAsAdministrator();
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const { lists } = (await officer.get('/api/lists')).body;
+  const work = {
+    educationLevelId: lists.education_levels[0].id,
+    fieldOfStudy: null,
+    occupationId: lists.occupations[0].id,
+    employmentId: lists.employment[0].id,
+    skillIds: [lists.skills[0].id, lists.skills[1].id],
+  };
+  const id = await register(officer, { ...YONAS, work });
+
+  for (const [list, itemId] of [
+    ['education_levels', work.educationLevelId],
+    ['occupations', work.occupationId],
+    ['employment', work.employmentId],
+    ['skills', work.skillIds[0]],
+  ]) {
+    const answer = await almaz.patch(`/api/lists/${list}/items/${itemId}`, { retired: true });
+    expect(answer.status).toBe(200);
+  }
+
+  expect((await officer.get(`/api/people/${id}`)).body.work).toEqual(work);
+  // It still has a name to show, but is offered to nobody else.
+  const after = (await officer.get('/api/lists')).body.lists;
+  expect(after.skills[0]).toMatchObject({ id: work.skillIds[0], retired: true });
+  expect((await officer.post('/api/people', { ...YONAS, work })).status).toBe(400);
+});
+
 test('a registration is logged without any personal value', async ({ system }) => {
   const officer = await signInWith(system, { role: 'records_officer' });
   const { user } = (await officer.get('/api/session')).body;
@@ -272,4 +302,49 @@ test('a registration is logged without any personal value', async ({ system }) =
     phones: hidden,
     sectionId: { old: null, new: YOUTH },
   });
+});
+
+test('invisible characters and impossible dates are refused, not sent to the database', async ({
+  system,
+}) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const almaz = await system.signInAsAdministrator();
+  // NUL, a line break, a control character of Unicode, and half of a character.
+  for (const text of ['Ada\u0000ma', 'Ada\nma', 'Ada\u0085ma', 'Adama\ud800']) {
+    const address = { subCity: text, woreda: text, kebele: text, houseNumber: text };
+    const { status, body } = await officer.post('/api/people', {
+      ...YONAS,
+      givenName: text.replace('\n', '\u0001'),
+      personal: { ...YONAS.personal, baptismalName: `${text}\u0000`, placeOfBirth: text },
+      contact: {
+        phones: ['0911234567\u0000'],
+        address: { ...address, landmark: text },
+        emergencyContact: { name: `${text}\u0000`, phone: '0911234567\u0000' },
+      },
+      work: { fieldOfStudy: text },
+    });
+    expect(status).toBe(400);
+    expect(body.fields.map(({ path }: { path: string }) => path).toSorted()).toEqual([
+      'contact.address.houseNumber',
+      'contact.address.kebele',
+      'contact.address.landmark',
+      'contact.address.subCity',
+      'contact.address.woreda',
+      'contact.emergencyContact.name',
+      'contact.emergencyContact.phone',
+      'contact.phones.0',
+      'givenName',
+      'personal.baptismalName',
+      'personal.placeOfBirth',
+      'work.fieldOfStudy',
+    ]);
+    expect((await almaz.post('/api/lists/skills/items', { name: text })).status).toBe(400);
+    const signIn = { username: `almaz${text}`, password: 'made-up-passphrase' };
+    expect((await system.client().post('/api/session', signIn)).status).toBe(400);
+  }
+  for (const date of ['0000-01-01', '0001-01-01', '1850-01-01', '2026-02-30']) {
+    const { status, body } = await officer.post('/api/people', bornOn(YONAS, date));
+    expect([status, body.code]).toEqual([400, 'app.invalid_request']);
+  }
+  expect((await officer.get('/api/people')).body.total).toBe(0);
 });

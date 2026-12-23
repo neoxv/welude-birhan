@@ -144,6 +144,8 @@ test('a list item is added, renamed and retired, and an Auditor sees who did it'
   await page.getByRole('button', { name: `Retire ${second}` }).click();
   await expect(page.getByRole('status')).toHaveText('The item is retired.');
   await expect(table.getByRole('row', { name: new RegExp(`${second} Retired`) })).toBeVisible();
+  // Now with a retired item, which has a button of its own.
+  await expectAccessible(page);
 
   await page.getByRole('button', { name: 'Termination reasons' }).click();
   await expect(page.getByRole('row', { name: /^Death/ })).toContainText('A rule depends on it');

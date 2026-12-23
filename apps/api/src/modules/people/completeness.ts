@@ -1,5 +1,5 @@
-import { type IsoDate, yearsBefore } from '@wbssms/shared/calendar';
-import { ADULT_AGE, isMinor, type MissingDetail } from '@wbssms/shared/people';
+import { type IsoDate, isMinor, minorsBornFrom } from '@wbssms/shared/calendar';
+import type { MissingDetail } from '@wbssms/shared/people';
 import { getTableColumns, is, type SQL, sql } from 'drizzle-orm';
 import { PgColumn } from 'drizzle-orm/pg-core';
 import { birthDateOf } from './person-details.ts';
@@ -48,9 +48,19 @@ export function missingDetails(known: Known, day: IsoDate): MissingDetail[] {
     .map(([detail]) => detail);
 }
 
-/** The same as a condition on `person`, to select or to filter by: whether anything is missing. */
+/** `isMinor` as a condition on `person`, for someone with a birth date. */
+function isMinorOn(day: IsoDate): SQL {
+  const cases = minorsBornFrom(day).map(
+    ({ precision, ending, from }) =>
+      sql`WHEN ${person}.birth_date_precision = ${precision}
+        AND to_char(${person}.birth_date, 'YYYY-MM-DD') LIKE ${`%${ending}`} THEN ${from}::date`,
+  );
+  return sql`${person}.birth_date >= CASE ${sql.join(cases, sql` `)} END`;
+}
+
+/** `missingDetails` as a condition on `person`, to select or to filter by: whether there are any. */
 export function isIncomplete(day: IsoDate): SQL<boolean> {
-  const minor = sql`${person}.birth_date > ${yearsBefore(day, ADULT_AGE)}`;
+  const minor = isMinorOn(day);
   const missing = rules.map(([, { anyOf, onlyOfMinors }]) => {
     const known = anyOf.map((field) => {
       const column = knownColumns[field];

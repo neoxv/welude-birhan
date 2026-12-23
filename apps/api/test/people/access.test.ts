@@ -99,7 +99,7 @@ describe('each role', () => {
       expect([status, body.code]).toEqual(refused);
       expect((await auditEntries(system, 'identity.access_refused')).at(-1)).toMatchObject({
         person_id: id,
-        details: { path: `/api/people/${id}`, needed: ['basic_details.view'] },
+        details: { path: '/api/people/:id', needed: ['basic_details.view'] },
       });
     }
     expect((await browser.post('/api/people', HANA)).status).toBe(403);
@@ -130,6 +130,49 @@ describe('each role', () => {
 
     expect(Object.keys((await browser.get(`/api/people/${yonas}`)).body).sort()).toEqual(personal);
     expect(Object.keys((await browser.get(`/api/people/${hana}`)).body).sort()).toEqual(basic);
+  });
+
+  test('two roles in different Sections each open only their own', async () => {
+    const browser = await signInWith(
+      system,
+      { role: 'section_head', sectionId: CHILDREN },
+      { role: 'records_officer', sectionId: YOUTH },
+    );
+    const junior = await register(await signInAs('records_officer'), {
+      ...HANA,
+      givenName: 'Ruth',
+      sectionId: JUNIORS,
+    });
+
+    const { items, total } = (await browser.get('/api/people')).body;
+    expect(new Set(items.map((item: { sectionId: string }) => item.sectionId))).toEqual(
+      new Set([CHILDREN, YOUTH]),
+    );
+    expect(total).toBe(items.length);
+    for (const id of [hana, yonas]) {
+      const { body } = await browser.get(`/api/people/${id}`);
+      expect(Object.keys(body).sort()).toEqual(personal);
+    }
+    for (const id of [junior, marta]) {
+      expect((await browser.get(`/api/people/${id}`)).status).toBe(403);
+    }
+    // The Section Head's part does not register, not even in that Section.
+    expect((await browser.post('/api/people', YONAS)).status).toBe(201);
+    for (const other of [HANA, { ...HANA, sectionId: JUNIORS }]) {
+      expect((await browser.post('/api/people', other)).status).toBe(403);
+    }
+  });
+
+  test('someone limited to a Section cannot find out who else exists', async () => {
+    const browser = await signInAs('section_head', CHILDREN);
+    const refusals = async () => (await auditEntries(system, 'identity.access_refused')).length;
+    const before = await refusals();
+
+    const elsewhere = await browser.get(`/api/people/${yonas}`);
+    const nobody = await browser.get(`/api/people/${crypto.randomUUID()}`);
+
+    expect([nobody.status, nobody.body]).toEqual([elsewhere.status, elsewhere.body]);
+    expect(await refusals()).toBe(before + 2);
   });
 
   test('an unknown person is not found', async () => {
@@ -192,3 +235,22 @@ testAlone(
     expect(await viewAt('2026-12-20T21:00:00Z')).toHaveLength(1);
   },
 );
+
+testAlone('a view is logged for as long as the person may be under 18', async ({ system }) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  // 2001 E.C., which ended on 10 September 2009. The estimate is 18 in March 2027.
+  const id = await register(officer, bornOn(HANA, '2009-03-10', 'year'));
+  const views = async (now: string) => {
+    system.clock.set(now);
+    const viewer = await signInWith(system, { role: 'hr_head' });
+    await viewer.get(`/api/people/${id}`);
+    await viewer.get(`/api/people/${id}/family`);
+    return [
+      (await auditEntries(system, 'people.child_details_viewed')).length,
+      (await auditEntries(system, 'family.guardian_viewed')).length,
+    ];
+  };
+
+  expect(await views('2027-09-09T09:00:00Z')).toEqual([1, 1]);
+  expect(await views('2027-09-10T09:00:00Z')).toEqual([1, 1]);
+});
