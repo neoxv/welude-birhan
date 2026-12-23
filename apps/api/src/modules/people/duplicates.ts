@@ -44,12 +44,27 @@ const isPrimaryTie = and(
 /** Finds people who may be on record already, and remembers what was decided about them. */
 @Injectable()
 export class Duplicates {
+  /** Ends when the last of those who wait in `recording` has had their turn. */
+  #lastTurn: Promise<unknown> = Promise.resolve();
+
   constructor(
     @Inject(Database) private readonly database: Database,
     @Inject(Clock) private readonly clock: Clock,
     @Inject(AuditTrail) private readonly audit: AuditTrail,
     @Inject(People) private readonly people: People,
   ) {}
+
+  /**
+   * Runs work that records people, in a transaction. Only one can do so at a time, because each has
+   * to be compared with those before. The others wait here without a database connection, so that
+   * there are enough left for everything else, such as scans.
+   */
+  recording<T>(work: () => Promise<T>): Promise<T> {
+    if (this.database.inTransaction) return this.database.transaction(work);
+    const turn = this.#lastTurn.then(() => this.database.transaction(work));
+    this.#lastTurn = turn.catch(() => {});
+    return turn;
+  }
 
   /**
    * Everyone on record, to compare others with. In a transaction, nobody else can record anyone

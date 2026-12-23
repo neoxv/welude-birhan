@@ -1,3 +1,4 @@
+import { setTimeout } from 'node:timers/promises';
 import pg from 'pg';
 import { expect, onTestFinished, vi } from 'vitest';
 import { auditEntries, whileChangesWait } from '../support/audit.ts';
@@ -304,7 +305,8 @@ test('two officers who register the same person at the same moment', async ({ sy
     await signInWith(system, { role: 'hr_officer' }),
   ];
 
-  const answers = await whileChangesWait(system, 2, () => [
+  // One waits to be saved, and the other for its turn.
+  const answers = await whileChangesWait(system, 1, () => [
     one.post('/api/people', YONAS),
     two.post('/api/people', { ...YONAS, fatherName: 'Tesfay' }),
   ]);
@@ -312,7 +314,7 @@ test('two officers who register the same person at the same moment', async ({ sy
   expect(await total(one)).toBe(1);
 
   // Two sisters whose guardian is new to both officers.
-  const sisters = await whileChangesWait(system, 2, () => [
+  const sisters = await whileChangesWait(system, 1, () => [
     one.post('/api/people', HANA),
     two.post('/api/people', { ...HANA, givenName: 'Liya' }),
   ]);
@@ -325,7 +327,7 @@ test('two officers who register the same person at the same moment', async ({ sy
     ({ givenName }: typeof YONAS) => givenName === 'Yonas',
   ).id;
   const relationshipId = await relationship(one, 'Sibling');
-  const relatives = await whileChangesWait(system, 2, () => [
+  const relatives = await whileChangesWait(system, 1, () => [
     one.post(`/api/people/${yonas}/family`, {
       relationshipId,
       relative: { kind: 'new', ...guardian },
@@ -333,6 +335,40 @@ test('two officers who register the same person at the same moment', async ({ sy
     two.post('/api/people', { ...HANA, givenName: 'Ruth', ...guardedBy(guardian) }),
   ]);
   expect(relatives.map(({ status }) => status).filter((status) => status === 409)).toHaveLength(1);
+});
+
+test('others are served while many officers register at once', async ({ system }) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const yonas = await register(officer, YONAS);
+  const relationshipId = await relationship(officer, 'Sibling');
+  const owner = new pg.Client({ connectionString: system.database.ownerUrl });
+  await owner.connect();
+  // Whoever registers first cannot finish, and everyone after them has to wait.
+  await owner.query('BEGIN; LOCK TABLE audit.entry IN SHARE MODE');
+
+  const letters = [...'abcdefg'];
+  const saving = letters.flatMap((letter) => [
+    officer.post('/api/people', { ...YONAS, givenName: `Learner${letter}` }),
+    officer.post('/api/members', { ...YONAS, givenName: `Member${letter}`, form: TRANSFER }),
+    officer.post(`/api/people/${yonas}/family`, {
+      relationshipId,
+      relative: { kind: 'new', ...SARA, givenName: `Relative${letter}` },
+    }),
+  ]);
+  try {
+    for (let count = 0; count < 10; count++) {
+      const started = performance.now();
+      const answer = await Promise.race([officer.get('/api/people'), setTimeout(1000)]);
+      expect(answer?.status, 'an answer within a second').toBe(200);
+      await setTimeout(Math.max(0, 100 - (performance.now() - started)));
+    }
+  } finally {
+    // Which lets go of the lock.
+    await owner.end();
+  }
+
+  const statuses = (await Promise.all(saving)).map(({ status }) => status);
+  expect(statuses).toEqual(letters.flatMap(() => [201, 201, 204]));
 });
 
 test('a newcomer who files a Form at once is asked about in the same way', async ({ system }) => {

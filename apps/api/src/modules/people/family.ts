@@ -198,11 +198,18 @@ export class Family {
   /** Connects a relative to a person whom the user may edit. */
   async add(personId: string, tie: NewFamilyTie, access: Access): Promise<void> {
     const { relative } = tie;
-    await this.database.transaction(async () => {
-      const known = relative.kind === 'new' ? await this.duplicates.known() : undefined;
+    const connect = async () => {
       const relativeId = await this.#connect(personId, tie, access);
       await this.requireEssentials(personId);
-      if (!known || relative.kind !== 'new') return;
+      return relativeId;
+    };
+    if (relative.kind !== 'new') {
+      await this.database.transaction(connect);
+      return;
+    }
+    await this.duplicates.recording(async () => {
+      const known = await this.duplicates.known();
+      const relativeId = await connect();
       await this.duplicates.requireDecisions(known, [
         this.newRelative(relativeId, relative, 'relative', access),
       ]);

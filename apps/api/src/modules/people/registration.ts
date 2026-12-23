@@ -55,7 +55,7 @@ export class Registration {
       ...newcomer,
       personal: { ...newcomer.personal, birthDate },
     });
-    return this.database.transaction(async () => {
+    return this.duplicates.recording(async () => {
       const others = known ?? (await this.duplicates.known());
       await this.database.connection
         .insert(person)
