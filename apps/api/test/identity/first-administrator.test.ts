@@ -1,0 +1,57 @@
+import { expect } from 'vitest';
+import { runSetup } from '../support/setup-command.ts';
+import { ADMINISTRATOR, startTestSystem } from '../support/system.ts';
+import { test as base } from 'vitest';
+import type { TestSystem } from '../support/system.ts';
+
+const test = base.extend<{ system: TestSystem }>({
+  // eslint-disable-next-line no-empty-pattern
+  system: async ({}, use) => {
+    const system = await startTestSystem({ administrator: false });
+    await use(system);
+    await system.stop();
+  },
+});
+
+test('the setup command creates a System Administrator who can sign in', async ({ system }) => {
+  const { exitCode, output } = await runSetup(system.database, ADMINISTRATOR);
+
+  expect(output).toContain('almaz');
+  expect(exitCode).toBe(0);
+  const browser = await system.signIn(ADMINISTRATOR);
+  expect((await browser.get('/api/session')).body.user.roles).toEqual(['system_administrator']);
+});
+
+test('the setup command refuses to run again', async ({ system }) => {
+  await runSetup(system.database, ADMINISTRATOR);
+  const second = { username: 'bekele', password: 'another-passphrase' };
+
+  const { exitCode, output } = await runSetup(system.database, second);
+
+  expect(exitCode).toBe(1);
+  expect(output).toContain('already has a System Administrator');
+  expect((await system.client().post('/api/session', second)).status).toBe(401);
+});
+
+test('two setup commands at the same moment create one System Administrator', async ({
+  system,
+}) => {
+  const people = ['almaz', 'bekele', 'chaltu'].map((username) => ({
+    username,
+    password: 'made-up-passphrase',
+  }));
+
+  const results = await Promise.all(people.map((person) => runSetup(system.database, person)));
+
+  expect(results.map(({ exitCode }) => exitCode).sort()).toEqual([0, 1, 1]);
+});
+
+test('the setup command explains a weak password or an unusable username', async ({ system }) => {
+  const weak = await runSetup(system.database, { username: 'almaz', password: 'short' });
+  const unusable = await runSetup(system.database, { ...ADMINISTRATOR, username: 'a b' });
+
+  expect(weak.exitCode).toBe(1);
+  expect(weak.output).toContain('at least 12 characters');
+  expect(unusable.exitCode).toBe(1);
+  expect(unusable.output).toContain('3 to 50');
+});
