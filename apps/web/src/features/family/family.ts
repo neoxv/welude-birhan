@@ -15,7 +15,7 @@ export const familyQuery = (personId: string) =>
 export const relativesQuery = (name: string) =>
   queryOptions({
     queryKey: [...peopleKey, 'relatives', name],
-    queryFn: () => request(Relatives, 'GET', `/relatives?name=${encodeURIComponent(name)}`),
+    queryFn: () => request(Relatives, 'POST', '/relatives/search', { name }),
     enabled: name !== '',
   });
 

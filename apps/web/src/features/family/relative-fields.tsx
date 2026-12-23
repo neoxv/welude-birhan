@@ -138,7 +138,7 @@ function PersonSearch({ name, isWrong }: { name: string; isWrong: boolean }) {
               <span>
                 {fullName(person)}
                 <small>
-                  {[person.sectionId && sectionName(person.sectionId), ...(person.phones ?? [])]
+                  {[person.sectionId && sectionName(person.sectionId), ...person.phones]
                     .filter(Boolean)
                     .join(' · ')}
                 </small>

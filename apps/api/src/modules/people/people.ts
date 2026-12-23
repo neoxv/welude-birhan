@@ -19,6 +19,13 @@ export interface PersonOnDay extends PersonSummary {
   birthDate: RecordedDate | null;
 }
 
+/** Whom to read, as they are on a day: conditions on `person`, `sectionPeriod` and `standing`. */
+interface Wanted {
+  where: SQL | undefined;
+  order: SQL[];
+  day: IsoDate;
+}
+
 const PAGE_SIZE = 50;
 
 /** Reads people. Except in `requireFor`, the caller decides what the user may see. */
@@ -85,21 +92,25 @@ export class People {
     return found;
   }
 
-  /** One page of the register, of the whole school or of some Sections. */
-  async page(sections: 'all' | readonly string[], page: number): Promise<PeoplePage> {
-    const day = this.clock.today();
-    const within = sections === 'all' ? undefined : inArray(sectionPeriod.sectionId, [...sections]);
+  /** One page of everyone of whom `where` holds. For `PeopleFinder`, which knows who may see whom. */
+  async page({ where, order, page, day }: Wanted & { page: number }): Promise<PeoplePage> {
     const items = await this.#onDay(day, { isIncomplete: isIncomplete(day) })
-      .where(within)
-      .orderBy(...byName)
+      .where(where)
+      .orderBy(...order)
       .limit(PAGE_SIZE)
       .offset((page - 1) * PAGE_SIZE);
     const [counted] = await this.database.connection
       .select({ total: count() })
-      .from(person)
-      .leftJoin(sectionPeriod, and(eq(sectionPeriod.personId, person.id), covers(day)))
-      .where(within);
+      .from(this.#onDay(day).where(where).as('wanted'));
     return { items: items.map(personOnDay), total: counted!.total, pageSize: PAGE_SIZE };
+  }
+
+  /** Everyone of whom `where` holds. For `PeopleFinder` too. */
+  async all({ where, order, day }: Wanted): Promise<PersonOnDay[]> {
+    const found = await this.#onDay(day)
+      .where(where)
+      .orderBy(...order);
+    return found.map(personOnDay);
   }
 
   /** Everything that is recorded about a person, for a route that leaves out restricted fields. */

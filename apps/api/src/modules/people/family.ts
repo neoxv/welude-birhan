@@ -21,6 +21,7 @@ import { AuditTrail, changesBetween } from '../audit/index.ts';
 import { Lists } from '../settings/index.ts';
 import { knownColumns, missingDetails } from './completeness.ts';
 import { Duplicates, type Reach } from './duplicates.ts';
+import { NameSearch } from './name-search.ts';
 import { byName, People } from './people.ts';
 import { changesOf, columnsOfRelative } from './person-details.ts';
 import { covers } from './section-periods.ts';
@@ -44,6 +45,7 @@ export class Family {
     @Inject(Lists) private readonly lists: Lists,
     @Inject(People) private readonly people: People,
     @Inject(Duplicates) private readonly duplicates: Duplicates,
+    @Inject(NameSearch) private readonly names: NameSearch,
   ) {}
 
   /**
@@ -138,32 +140,32 @@ export class Family {
   }
 
   /**
-   * People with this name whom the user may choose as a relative, ordered by name. Showing the phone
-   * of a child's guardian is logged, like any view of one.
+   * People with this name whom the user may choose as a relative, the best matches first. Of the
+   * parents and guardians outside the user's Sections it tells only names and phones, as a family
+   * does. Showing the phone of a child's guardian is logged, like any view of one.
    */
   async candidates(name: string, access: Access): Promise<Relatives> {
     const day = this.clock.today();
-    const words = name.split(/\s+/).map(
-      (word) => sql`(starts_with(lower(${person.givenName}), lower(${word}))
-        OR starts_with(lower(${person.fatherName}), lower(${word}))
-        OR starts_with(lower(${person.grandfatherName}), lower(${word})))`,
-    );
+    const named = await this.names.find(name);
+    if (!named) return { items: [] };
     const found = await this.database.connection
       .select({ id: person.id, phones: person.phones })
       .from(person)
       .leftJoin(sectionPeriod, and(eq(sectionPeriod.personId, person.id), covers(day)))
-      .where(and(...words, await this.#withinReach(access)))
-      .orderBy(...byName)
+      .where(and(named.matches, await this.#withinReach(access)))
+      .orderBy(named.distance, ...byName)
       .limit(OFFERED);
     const people = await this.people.byIds(found.map(({ id }) => id));
     const items = found.map(({ id, phones }) => {
-      const summary = people.get(id)!;
-      return { ...summary, phones: isMinor(summary.birthDate, day) ? [] : phones };
+      const { givenName, fatherName, grandfatherName, sectionId, birthDate } = people.get(id)!;
+      return {
+        ...{ id, givenName, fatherName, grandfatherName },
+        sectionId: access.may('basic_details.view', { sectionId }) ? sectionId : null,
+        phones: isMinor(birthDate, day) ? [] : phones,
+      };
     });
-    for (const item of items) {
-      if (item.phones.length > 0 && access.may('personal_details.view', item)) {
-        await this.recordGuardianView(item.id, 'as guardian');
-      }
+    for (const { id, phones: shown } of items) {
+      if (shown.length > 0) await this.recordGuardianView(id, 'as guardian');
     }
     return { items };
   }
