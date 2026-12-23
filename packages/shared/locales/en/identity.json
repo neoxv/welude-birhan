@@ -176,7 +176,9 @@
     "two_step_moved": "Two-step sign-in moved to another phone",
     "two_step_turned_off": "Two-step sign-in turned off",
     "two_step_reset": "Two-step sign-in turned off by an administrator",
-    "recovery_codes_renewed": "New recovery codes made"
+    "recovery_codes_renewed": "New recovery codes made",
+    "person_linked": "User linked to a Person",
+    "person_unlinked": "User no longer linked to a Person"
   },
   "records": {
     "account": "User"
@@ -233,7 +235,8 @@
     "own_account": "This is your own account. Change it under Your account.",
     "two_step_needed": "Set up two-step sign-in first. System Administrators need it.",
     "two_step_not_begun": "Begin setting up two-step sign-in again.",
-    "two_step_off": "Two-step sign-in is not on."
+    "two_step_off": "Two-step sign-in is not on.",
+    "own_link": "This is your own account. Another System Administrator has to say who you are."
   },
   "secondSteps": {
     "app": "Code from the app",

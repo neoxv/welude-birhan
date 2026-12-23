@@ -51,6 +51,15 @@ export const roleGrant = identity.table('role_grant', {
   withdrawnAt: instant('withdrawn_at'),
 });
 
+export const linkedPerson = identity.table('linked_person', {
+  id: uuid('id').primaryKey(),
+  accountId: uuid('account_id').notNull(),
+  personId: uuid('person_id').notNull(),
+  linkedAt: instant('linked_at').notNull(),
+  /** Null while the link holds. */
+  endedAt: instant('ended_at'),
+});
+
 export const session = identity.table('session', {
   id: uuid('id').primaryKey(),
   accountId: uuid('account_id').notNull(),
