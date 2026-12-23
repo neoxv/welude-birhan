@@ -1,0 +1,84 @@
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-6);
+}
+
+.preview {
+  position: sticky;
+  top: var(--space-4);
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.preview figcaption {
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+/* In the proportions of the printed card. */
+.card {
+  display: grid;
+  grid-template: 'school school' auto 'says code' 1fr / minmax(0, 1fr) 6.5rem;
+  gap: var(--space-3);
+  width: 20rem;
+  max-width: 100%;
+  aspect-ratio: 85.6 / 54;
+  padding: var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.school {
+  display: flex;
+  grid-area: school;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--green-700);
+}
+
+.says {
+  display: flex;
+  grid-area: says;
+  flex-direction: column;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.number {
+  margin-top: auto;
+  color: var(--green-700);
+  font-size: var(--text-large);
+}
+
+.code {
+  display: grid;
+  grid-area: code;
+  place-items: center;
+  align-self: end;
+  aspect-ratio: 1;
+  border: 1px dashed var(--line-strong);
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+@media (max-width: 48rem) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .preview {
+    position: static;
+    order: -1;
+  }
+}

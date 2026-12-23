@@ -36,6 +36,18 @@ export async function command(method: Method, path: string, body?: unknown): Pro
   await send(method, path, body);
 }
 
+/** For a request whose answer is a file. It ends up among the user's downloads. */
+export async function saveFile(method: Method, path: string, body?: unknown): Promise<void> {
+  const response = await send(method, path, body);
+  const disposition = response.headers.get('content-disposition') ?? '';
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(await response.blob());
+  link.download = /filename="([^"]+)"/.exec(disposition)?.[1] ?? '';
+  link.click();
+  // The browser has begun to save the file by then, and the memory it takes can be given back.
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
+
 async function send(method: Method, path: string, body?: unknown): Promise<Response> {
   // A change comes from the user even if nothing was touched, such as a card held to the camera.
   if (method !== 'GET') noteActivity();
