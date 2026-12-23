@@ -95,6 +95,42 @@ test('a child also needs the consent and the phone of a guardian', async ({ syst
   expect(await missingIn(again, abel.child)).toEqual([]);
 });
 
+test('the needs of a child last until they are certainly 18', async ({ system }) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const { personal, contact, work } = await everythingOptional(officer);
+  const people = [
+    // Each with the day from which they are certainly 18.
+    ['day', '2008-12-30', '2026-12-30'],
+    ['month', '2008-12-24', '2027-01-08'], // Tahsas 2001
+    ['month', '2009-09-08', '2027-09-10'], // Pagume 2001
+    ['month', '2009-02-15', '2027-02-28'], // February 2009
+    ['year', '2009-03-10', '2027-09-10'], // 2001 E.C.
+    ['year', '2009-07-01', '2028-01-01'], // 2009 G.C., which ended on 22 Tahsas 2002
+    ['age', '2009-06-21', '2027-12-21'], // 17 on 20 December 2026
+  ] as const;
+  const ids: string[] = [];
+  for (const [precision, date] of people) {
+    const child = bornOn(HANA, date, precision);
+    const id = await register(officer, {
+      ...child,
+      personal: { ...child.personal, ...personal },
+      contact: { ...HANA.contact, ...contact },
+      work,
+    });
+    ids.push(id);
+  }
+
+  for (const [index, [precision, date, adultFrom]] of people.entries()) {
+    const about = `${precision} ${date}`;
+    system.clock.set(new Date(Date.parse(`${adultFrom}T09:00:00Z`) - 86_400_000).toISOString());
+    const dayBefore = await signInWith(system, { role: 'hr_head' });
+    expect(await missingIn(dayBefore, ids[index]!), about).toEqual(['consent']);
+    system.clock.set(`${adultFrom}T09:00:00Z`);
+    const onTheDay = await signInWith(system, { role: 'hr_head' });
+    expect(await missingIn(onTheDay, ids[index]!), about).toEqual([]);
+  }
+});
+
 test('only who may see personal details learns whether a profile is complete', async ({
   system,
 }) => {

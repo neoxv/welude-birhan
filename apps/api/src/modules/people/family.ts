@@ -63,8 +63,10 @@ export class Family {
     const people = await this.people.byIds(others);
     const phones = await this.#phonesOf(others);
 
+    // A birth date that is corrected can turn a parent on record into a child.
     const isResponsible = (tie: Tie) =>
-      tie.isPrimaryGuardian || responsible.includes(tie.relationshipId);
+      (tie.isPrimaryGuardian || responsible.includes(tie.relationshipId)) &&
+      !isMinor(people.get(tie.relativeId)!.birthDate, this.clock.today());
     const namesOf = (id: string) => {
       const { givenName, fatherName, grandfatherName } = people.get(id)!;
       return { givenName, fatherName, grandfatherName };
@@ -132,7 +134,10 @@ export class Family {
     }
   }
 
-  /** People with this name whom the user may choose as a relative, ordered by name. */
+  /**
+   * People with this name whom the user may choose as a relative, ordered by name. Showing the phone
+   * of a child's guardian is logged, like any view of one.
+   */
   async candidates(name: string, access: Access): Promise<Relatives> {
     const day = this.clock.today();
     const words = name.split(/\s+/).map(
@@ -148,12 +153,16 @@ export class Family {
       .orderBy(...byName)
       .limit(OFFERED);
     const people = await this.people.byIds(found.map(({ id }) => id));
-    return {
-      items: found.map(({ id, phones }) => {
-        const summary = people.get(id)!;
-        return { ...summary, phones: isMinor(summary.birthDate, day) ? [] : phones };
-      }),
-    };
+    const items = found.map(({ id, phones }) => {
+      const summary = people.get(id)!;
+      return { ...summary, phones: isMinor(summary.birthDate, day) ? [] : phones };
+    });
+    for (const item of items) {
+      if (item.phones.length > 0 && access.may('personal_details.view', item)) {
+        await this.recordGuardianView(item.id, 'as guardian');
+      }
+    }
+    return { items };
   }
 
   /** Records the family of a newcomer. Call it in the transaction that records them. */
@@ -222,6 +231,7 @@ export class Family {
           'Only a parent or guardian can give consent',
         );
       }
+      await this.#requireAdult(tie.relativeId);
       await this.#saveConsent(personId, tie.relativeId, given);
     });
   }
@@ -268,8 +278,10 @@ export class Family {
         ? await this.#addPerson(relative)
         : await this.#choose(relative.id, personId, access);
     await this.#lock(personId, relativeId);
-    const { guardian } = await this.#relationships();
-    if (isPrimaryGuardian || relationshipId === guardian) await this.#requireAdult(relativeId);
+    const { responsible } = await this.#relationships();
+    if (isPrimaryGuardian || responsible.includes(relationshipId)) {
+      await this.#requireAdult(relativeId);
+    }
     if (isPrimaryGuardian) await this.#replacePrimaryGuardian(personId);
     await this.#save({ personId, relativeId, relationshipId, isPrimaryGuardian });
     return relativeId;
@@ -284,7 +296,8 @@ export class Family {
         'Nobody can be their own relative',
       );
     }
-    await this.people.require(id);
+    if (access.sections('personal_details.view') === 'all')
+      return (await this.people.require(id)).id;
     const [reached] = await this.database.connection
       .select({ id: person.id })
       .from(person)
@@ -293,7 +306,11 @@ export class Family {
         and(eq(sectionPeriod.personId, person.id), covers(this.clock.today())),
       )
       .where(and(eq(person.id, id), await this.#withinReach(access)));
-    if (!reached) throw new NoAccess(['personal_details.view'], id);
+    if (!reached) {
+      // The same answer whether or not there is such a person. The log knows.
+      const isReal = (await this.people.byIds([id])).has(id);
+      throw new NoAccess(['personal_details.view'], isReal ? id : undefined);
+    }
     return id;
   }
 
@@ -385,7 +402,7 @@ export class Family {
       throw new ApiError(
         HttpStatus.BAD_REQUEST,
         'family.guardian_too_young',
-        'A guardian must be 18 or older',
+        'A parent or guardian must be 18 or older',
       );
     }
   }

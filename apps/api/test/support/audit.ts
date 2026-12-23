@@ -37,13 +37,16 @@ export async function whileChangesWait<T>(
   const owner = new pg.Client({ connectionString: system.database.ownerUrl });
   await owner.connect();
   try {
-    // Every change writes an audit entry before it is saved, and this makes that wait.
+    // Every change writes an audit entry before it is saved, and this makes that wait. Others wait
+    // for the rows that it has changed.
     await owner.query('BEGIN; LOCK TABLE audit.entry IN SHARE MODE');
     const changes = start();
     for (let waiting = 0; waiting < count;) {
       const { rows } = await owner.query<{ waiting: number }>(
-        `SELECT count(*)::int AS waiting FROM pg_locks JOIN pg_database d ON d.oid = database
-         WHERE NOT granted AND d.datname = current_database()`,
+        // A wait for a row names no database, but whoever waits has locks that do.
+        `SELECT count(DISTINCT pid)::int AS waiting FROM pg_locks WHERE NOT granted AND pid IN (
+           SELECT pid FROM pg_locks JOIN pg_database d ON d.oid = database
+           WHERE d.datname = current_database())`,
       );
       waiting = rows[0]!.waiting;
     }

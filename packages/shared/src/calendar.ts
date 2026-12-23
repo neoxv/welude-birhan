@@ -172,13 +172,45 @@ export function recordBirth(recorded: RecordedDate, today: IsoDate): RecordedDat
 export const isMinor = (birthDate: RecordedDate | null, on: IsoDate): boolean =>
   birthDate !== null && spanOf(birthDate).last > yearsBefore(on, 18);
 
+/**
+ * `isMinor` for a query: a minor is someone born on or after `from`. It depends on how the birth date
+ * is known, so take the first of these whose precision is the same and whose `ending` the date has.
+ */
+export function minorsBornFrom(
+  on: IsoDate,
+): { precision: Precision; ending: string; from: IsoDate }[] {
+  const dayNumber = dayNumberOf(yearsBefore(on, 18)) + 1;
+  const day = dateOf(dayNumber);
+  return [
+    { precision: 'day', ending: '', from: day },
+    { precision: 'age', ending: '', from: dateOf(dayNumber - HALF_A_YEAR) },
+    ...(['month', 'year'] as const).flatMap((precision) => [
+      {
+        precision,
+        ending: gregorianMiddle[precision],
+        from: around(day, 'gregorian', precision).first,
+      },
+      { precision, ending: '', from: around(day, 'ethiopian', precision).first },
+    ]),
+  ];
+}
+
 /** The first and the last day that a recorded date may stand for. */
 function spanOf({ date, precision }: RecordedDate): { first: IsoDate; last: IsoDate } {
   if (precision === 'day') return { first: date, last: date };
   if (precision === 'age') return { first: date, last: dateOf(dayNumberOf(date) + HALF_A_YEAR) };
-  // The estimate tells which calendar it was typed in: the middles never fall on the same day.
-  const isMiddleOfGregorian = date.endsWith(precision === 'year' ? '-07-01' : '-15');
-  const calendar = isMiddleOfGregorian ? 'gregorian' : 'ethiopian';
+  const isGregorian = date.endsWith(gregorianMiddle[precision]);
+  return around(date, isGregorian ? 'gregorian' : 'ethiopian', precision);
+}
+
+/**
+ * How the estimate for a Gregorian month or year ends. It tells which calendar a date was typed in,
+ * because the middles of the two never fall on the same day.
+ */
+const gregorianMiddle = { month: '-15', year: '-07-01' };
+
+/** The first and the last day of the month or year that a day is in. */
+function around(date: IsoDate, calendar: Calendar, precision: 'month' | 'year') {
   const { year, month } = toCalendar(calendar, date);
   const [from, to] = precision === 'year' ? [1, monthsIn(calendar)] : [month, month];
   return {

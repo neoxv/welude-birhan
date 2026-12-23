@@ -244,9 +244,13 @@ testAlone('a view is logged for as long as the person may be under 18', async ({
     system.clock.set(now);
     const viewer = await signInWith(system, { role: 'hr_head' });
     await viewer.get(`/api/people/${id}`);
-    return (await auditEntries(system, 'people.child_details_viewed')).length;
+    await viewer.get(`/api/people/${id}/family`);
+    return [
+      (await auditEntries(system, 'people.child_details_viewed')).length,
+      (await auditEntries(system, 'family.guardian_viewed')).length,
+    ];
   };
 
-  expect(await views('2027-09-09T09:00:00Z')).toBe(1);
-  expect(await views('2027-09-10T09:00:00Z')).toBe(1);
+  expect(await views('2027-09-09T09:00:00Z')).toEqual([1, 1]);
+  expect(await views('2027-09-10T09:00:00Z')).toEqual([1, 1]);
 });
