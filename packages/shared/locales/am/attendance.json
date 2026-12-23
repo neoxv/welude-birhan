@@ -1,0 +1,143 @@
+{
+  "programs": {
+    "title": "መርሐ ግብሮች",
+    "explanation": "ክትትል የሚደረግባቸው በየጊዜው የሚደገሙ ጉባኤዎች።",
+    "empty": "እስካሁን መርሐ ግብር የለም። የመጀመሪያውን ከታች ይፍጠሩ።",
+    "audience": "ለማን እንደሆነ",
+    "open": "ለሁሉም ክፍት",
+    "chosen": "ለተመረጡ የዕድሜ ክፍሎች",
+    "openHint": "ማንኛውም ሰው መምጣት ይችላል። የሚጠበቅ ሰው ስለሌለ ቀሪ የሚባል የለም።",
+    "chosenHint": "የእነዚህ የዕድሜ ክፍሎች ተማሪዎችና አባላት በእያንዳንዱ ክፍለ ጊዜ ይጠበቃሉ።",
+    "sectionsMissing": "ቢያንስ አንድ የዕድሜ ክፍል ይምረጡ",
+    "nameHint": "በእንግሊዝኛ፣ ለምሳሌ Sunday liturgy።",
+    "add": "መርሐ ግብር ፍጠር",
+    "submit": "መርሐ ግብሩን ፍጠር",
+    "added": "{{name}} ተፈጥሯል።"
+  },
+  "sessions": {
+    "title": "ክፍለ ጊዜዎች",
+    "all": "ሁሉም ክፍለ ጊዜዎች",
+    "add": "ክፍለ ጊዜዎችን አዘጋጅ",
+    "weeks": "ሳምንታት",
+    "previous": "ያለፈው ሳምንት",
+    "thisWeek": "ይህ ሳምንት",
+    "next": "ቀጣዩ ሳምንት",
+    "week": "ከ{{from}} እስከ {{to}}",
+    "allPrograms": "ሁሉም መርሐ ግብሮች",
+    "allStates": "ሁሉም ሁኔታዎች",
+    "empty": "በዚህ ሳምንት እንዲህ ያለ ክፍለ ጊዜ የለም።",
+    "count_one": "{{count}} ክፍለ ጊዜ",
+    "count_other": "{{count}} ክፍለ ጊዜዎች",
+    "came": "የመጡ",
+    "created_one": "{{count}} ክፍለ ጊዜ ተዘጋጅቷል።",
+    "created_other": "{{count}} ክፍለ ጊዜዎች ተዘጋጅተዋል።",
+    "choose": "ይምረጡ",
+    "noProgram": "ክፍለ ጊዜ ሊያዘጋጁለት የሚችሉት መርሐ ግብር የለም።",
+    "programMissing": "መርሐ ግብር ይምረጡ",
+    "day": "ቀን",
+    "firstDay": "የመጀመሪያ ቀን",
+    "dayMissing": "ቀኑን ያስገቡ",
+    "lastDay": "የመጨረሻ ቀን",
+    "lastDayHint": "እስከዚህ ቀን ድረስ በየሰባት ቀኑ አንድ ክፍለ ጊዜ ይኖራል።",
+    "lastDayMissing": "የመጨረሻውን ቀን ያስገቡ",
+    "time": "ሰዓት",
+    "timeHint": "የሚጀምርበት ሰዓት፣ በትምህርት ቤቱ የሰዓት ክልል። በኢትዮጵያ አቆጣጠር ከጠዋቱ 3 ሰዓት 09:00 ነው።",
+    "timeMissing": "የሚጀምርበትን ሰዓት ያስገቡ",
+    "locationWrong": "ቦታውን በእንግሊዝኛ፣ ቢበዛ በ100 ፊደላት ያስገቡ",
+    "howOften": "በየስንት ጊዜው",
+    "once": "አንድ ጊዜ",
+    "weekly": "በየሳምንቱ",
+    "submit": "አዘጋጅ"
+  },
+  "session": {
+    "title": "ክፍለ ጊዜ",
+    "notOpenYet": "ክፍለ ጊዜው ከመከፈቱ በፊት ማንንም መመዝገብ አይቻልም።",
+    "open": "ክፍለ ጊዜውን ክፈት",
+    "counts": "ስንት ሰው እንደመጣ",
+    "missing": "ገና ያልመጡ",
+    "here": "የመጡ",
+    "nobodyHere": "እስካሁን የተመዘገበ ሰው የለም።",
+    "number": "የአባልነት ቁጥር",
+    "statusAt": "{{status}}፣ {{time}}",
+    "byName": "በስም፦ {{reason}} ({{username}})",
+    "namesWithheld": "ስሞቹን የሚያዩት ክፍለ ጊዜው ክፍት ሲሆን ብቻ ነው።",
+    "otherSections_one": "የሌላ የዕድሜ ክፍል {{count}} ሰው እዚህ በስም አልተጠቀሰም።",
+    "otherSections_other": "የሌሎች የዕድሜ ክፍሎች {{count}} ሰዎች እዚህ በስም አልተጠቀሱም።"
+  },
+  "checkIn": {
+    "title": "በስም መዝግብ",
+    "nameHint": "ከስሙ ማንኛውም ክፍል፣ በእንግሊዝኛ ፊደላት።",
+    "tooShort": "ቢያንስ 2 ፊደላት ያስገቡ",
+    "search": "ፈልግ",
+    "nobody": "ይህ ስም ያለው ሰው የለም። ሌላውን የስሙን ክፍል ወይም ሌላ አጻጻፍ ይሞክሩ።",
+    "found_one": "{{count}} ሰው ተገኝቷል። ለመመዝገብ ይምረጡት።",
+    "found_other": "{{count}} ሰዎች ተገኝተዋል። ለመመዝገብ አንዱን ይምረጡ።",
+    "more": "የመጀመሪያዎቹ {{count}} ሰዎች። ሌሎችን ለማየት ስሙን ጨምረው ያስገቡ።",
+    "about": "{{number}}፣ {{section}}",
+    "already": "በ{{time}} ተመዝግቧል",
+    "why": "{{name}} ያለ ካርድ የሚመዘገቡት ለምንድን ነው?",
+    "cancel": "ሌላ ሰው ምረጥ",
+    "done": "{{name}}፦ {{status}}፣ {{time}}",
+    "repeat": "{{name}} በ{{time}} ተመዝግበዋል፤ ድጋሚ አይቆጠሩም።"
+  },
+  "states": {
+    "scheduled": "የታቀደ",
+    "open": "ክፍት",
+    "closed": "የተዘጋ"
+  },
+  "statuses": {
+    "present": "ተገኝቷል",
+    "late": "ዘግይቷል",
+    "excused": "በፈቃድ ቀርቷል",
+    "absent": "ቀርቷል"
+  },
+  "methods": {
+    "name": "በስም"
+  },
+  "reasons": {
+    "forgotten": "ካርዱን ረስቷል",
+    "lost": "ካርዱ ጠፍቷል",
+    "no_card": "ገና ካርድ የለውም",
+    "not_readable": "ካርዱ ሊነበብ አይችልም"
+  },
+  "fields": {
+    "name": "ስም",
+    "sectionIds": "የዕድሜ ክፍሎች",
+    "programId": "መርሐ ግብር",
+    "startsAt": "የሚጀምርበት",
+    "location": "ቦታ",
+    "state": "ሁኔታ",
+    "sessionId": "ክፍለ ጊዜ",
+    "status": "ክትትል",
+    "method": "እንዴት",
+    "reason": "ምክንያት"
+  },
+  "audit": {
+    "program_created": "መርሐ ግብር ተፈጥሯል",
+    "session_created": "ክፍለ ጊዜ ተዘጋጅቷል",
+    "session_opened": "ክፍለ ጊዜ ተከፍቷል",
+    "person_checked_in": "ሰው ተመዝግቧል"
+  },
+  "records": {
+    "program": "መርሐ ግብር",
+    "session": "ክፍለ ጊዜ",
+    "record": "የክትትል መዝገብ"
+  },
+  "values": {
+    "status": "$t(attendance:statuses.{{value}})",
+    "method": "$t(attendance:methods.{{value}})",
+    "reason": "$t(attendance:reasons.{{value}})"
+  },
+  "errors": {
+    "program_not_found": "ይህ መርሐ ግብር የለም።",
+    "program_name_taken": "ሌላ መርሐ ግብር ይህ ስም አለው። ሌላ ይምረጡ።",
+    "session_not_found": "ይህ ክፍለ ጊዜ የለም።",
+    "session_in_past": "የዛሬን ወይም ከዚያ በኋላ ያለ ቀን ይምረጡ።",
+    "session_exists": "መርሐ ግብሩ ከእነዚህ ሰዓቶች በአንዱ ክፍለ ጊዜ አለው። ምንም አልተዘጋጀም።",
+    "series_ends_before_start": "የመጨረሻው ቀን ከመጀመሪያው ቀን በፊት ነው።",
+    "series_too_long": "ተከታታይ ክፍለ ጊዜዎች ቢበዛ ለአንድ ዓመት ናቸው። ቀደም ያለ የመጨረሻ ቀን ይምረጡ።",
+    "session_not_scheduled": "ክፍለ ጊዜው አስቀድሞ ተከፍቷል።",
+    "session_not_open": "ክፍለ ጊዜው ክፍት ስላልሆነ ማንንም መፈለግ ወይም መመዝገብ አይቻልም።",
+    "member_terminated": "የዚህ ሰው አባልነት ተቋርጧል፤ ስለዚህ መመዝገብ አይቻልም። የሰው ኃይል ሠራተኛን እንዲያነጋግሩ ይንገሯቸው።"
+  }
+}

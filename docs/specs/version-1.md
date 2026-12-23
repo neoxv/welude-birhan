@@ -256,7 +256,7 @@ Permissions combine role, scope, action and field group. The API enforces them a
 ### Cards and attendance
 
 - A card's code is a random token with no personal data. It is stored hashed for lookup and encrypted for reprinting.
-- A Program is either open or for chosen Sections. Only Section Programs have a Roster, made of Learners and Members in those Sections on the Session date, excluding Terminated Members.
+- A Program is either open or for chosen Sections. Only Section Programs have a Roster, made of Learners and Members in those Sections on the Session date, excluding Terminated, Special Regular and Honorary Members. Special Regular and Honorary Members are never marked Absent, and can still be checked in if they come.
 - A Session moves from Scheduled to Open to Closed to Locked. Locking happens after a configurable number of days, seven by default.
 - Attendance is Present, Late, Excused or Absent. Late applies after a configurable grace period, 15 minutes by default.
 - On closing, people on the Roster with no record become Excused if they are On Leave that day, and otherwise Absent.
@@ -351,6 +351,10 @@ These were not discussed, so correct any that are wrong:
 - A Suspended Member can still be checked in, and the operator sees the Suspended notice.
 - The age-18 change happens automatically, except for approximate birth dates.
 - Guardian consent is recorded but does not block registration, until the legal wording is settled.
+
+Decided by the owner since:
+
+- Special Regular and Honorary Members are not on the Roster (24 December 2026). The bylaw keeps Special Regular Members from regular programs, so they would have been marked Absent every time, and Honorary Members have a similar problem.
 
 ### Before real data is entered
 

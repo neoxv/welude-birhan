@@ -168,6 +168,7 @@ The people module owns everyone in the register: names, details, and the Section
 const person = await this.people.require(id); // today, or 404 people.person_not_found
 const people = await this.people.byIds(ids, day); // a Map by id, as they were on that day
 const roster = await this.people.inSections(sectionIds, day); // ordered by name
+const found = await this.people.withName('haile', { day, sections: 'all', limit: 20 });
 
 await this.registration.registerLearner(newPerson, access); // { id }, joins your transaction
 ```
@@ -264,6 +265,24 @@ await this.memberships.file(personId, form, access, { joinedOn }); // for an imp
 - When a count is used up, `issue` refuses with `membership.numbers_used_up` until more digits are allowed.
 
 In API tests, `support/membership.ts` has a complete Form of each type, `registerMember(officer, HANA, CHILD_FORM)` and `fileForm`.
+
+## Attendance
+
+The attendance module owns Programs, Sessions and the records of who came. Its parts:
+
+| File           | What it decides                                                                                                                                                          |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `attendees.ts` | The Roster: `isExpected` is the whole rule. Also whose names a user sees, and the name search                                                                            |
+| `check-in.ts`  | `checkIn` is the only way in which someone is recorded as having come. It judges who is Late, and refuses Terminated Members, and answers a repeat with the first record |
+| `sessions.ts`  | The states of a Session. `whileOpen` runs work that is allowed only while it is open, and that holds up its closing until the work is done                               |
+| `programs.ts`  | `coversProgram`: someone limited to Sections runs a Program only if every Section of it is theirs, and never an open one. `requireProgram` refuses the rest              |
+
+- A Session is on the day in Addis Ababa on which it begins: `dayOf(session)`. The Section, Category and Status of that day decide who is on the Roster, whom a Section Head meets and who is refused as Terminated, also when the Session is read later. So ask the people module with `dayOf(session)`.
+- Someone with `sessions.run` but without `basic_details.view` gets names only while the Session is open. The API then counts the others in `withheld`.
+- To close a Session, update its row in a transaction. That waits for the check-ins under way, and those that come later are refused.
+- For a time at the school, use `momentAt('2026-12-27', '09:30')`, and `daysAfter` and `startOfWeek` to count days. On a page, `useDates().showTime` shows only the time.
+
+In API tests, `support/attendance.ts` has `createProgram`, `createSession`, `openSession` and `checkIn`.
 
 ## Audit trail
 
