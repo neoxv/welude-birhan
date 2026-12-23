@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { IsoDate } from './calendar.ts';
+import { Preferences } from './preferences.ts';
 
 export const Role = z.enum(['system_administrator']);
 export type Role = z.infer<typeof Role>;
@@ -27,7 +29,10 @@ export const CurrentSession = z.object({
     id: z.uuid(),
     username: z.string(),
     roles: z.array(Role),
+    preferences: Preferences,
   }),
   signedInAt: z.iso.datetime(),
+  /** The date at the school, by the server's clock. A phone's own clock may be wrong. */
+  today: IsoDate,
 });
 export type CurrentSession = z.infer<typeof CurrentSession>;

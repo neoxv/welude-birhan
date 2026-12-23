@@ -30,6 +30,8 @@ export class Sessions {
       .select({
         id: account.id,
         username: account.username,
+        language: account.language,
+        calendar: account.calendar,
         signedInAt: session.signedInAt,
         role: roleGrant.role,
       })
@@ -41,8 +43,14 @@ export class Sessions {
     if (!first) return undefined;
     const roles = new Set(rows.flatMap(({ role }) => role ?? []));
     return {
-      user: { id: first.id, username: first.username, roles: [...roles] },
+      user: {
+        id: first.id,
+        username: first.username,
+        roles: [...roles],
+        preferences: { language: first.language, calendar: first.calendar },
+      },
       signedInAt: first.signedInAt.toISOString(),
+      today: this.clock.today(),
     };
   }
 
