@@ -68,6 +68,12 @@ export function PeoplePage() {
           })}
         </p>
       )}
+      {(sectionList.error ?? lists.error) && (
+        <Failure
+          error={sectionList.error ?? lists.error}
+          onRetry={() => void Promise.all([sectionList.refetch(), lists.refetch()])}
+        />
+      )}
       {choices && (
         <div ref={results} className={styles.results} onKeyDown={move}>
           <SearchForm search={search} choices={choices} textField={textField} />

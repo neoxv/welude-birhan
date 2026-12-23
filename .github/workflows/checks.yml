@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [lint, typecheck, 'check:boundaries', 'test:web', 'test:api']
+        check: [lint, typecheck, 'check:boundaries', 'test:web']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,6 +26,26 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run ${{ matrix.check }}
+
+  api:
+    name: test:api ${{ matrix.part }}/3
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    env:
+      # These machines have few cores; more workers only make tests run out of time.
+      TEST_WORKERS: 2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run test:api -- --shard=${{ matrix.part }}/3
 
   browser:
     name: test:browser

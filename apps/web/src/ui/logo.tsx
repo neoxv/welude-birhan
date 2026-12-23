@@ -1,4 +1,4 @@
-import logo from '../assets/logo.jpg';
+import logo from '../../../../packages/shared/assets/logo.jpg';
 import styles from './logo.module.css';
 
 interface Props {

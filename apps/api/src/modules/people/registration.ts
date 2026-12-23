@@ -13,6 +13,7 @@ import { AuditTrail, changesBetween } from '../audit/index.ts';
 import { Lists, Sections } from '../settings/index.ts';
 import { Duplicates } from './duplicates.ts';
 import { Family } from './family.ts';
+import { Newcomers } from './newcomers.ts';
 import { People, type PersonOnDay } from './people.ts';
 import type { KnownPeople } from './known-people.ts';
 import {
@@ -36,6 +37,7 @@ export class Registration {
     @Inject(Lists) private readonly lists: Lists,
     @Inject(SectionPeriods) private readonly sectionPeriods: SectionPeriods,
     @Inject(Family) private readonly family: Family,
+    @Inject(Newcomers) private readonly newcomers: Newcomers,
     @Inject(Duplicates) private readonly duplicates: Duplicates,
     @Inject(People) private readonly people: People,
   ) {}
@@ -103,6 +105,7 @@ export class Registration {
         guardianId,
         access,
       );
+      await this.newcomers.registered(id);
       return { id };
     });
   }

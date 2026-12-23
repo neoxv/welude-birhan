@@ -2,6 +2,7 @@
 export { PeopleModule as default } from './people.module.ts';
 export { People, type PersonOnDay } from './people.ts';
 export { PeopleFinder } from './people-finder.ts';
+export { Newcomers } from './newcomers.ts';
 export { Standings } from './standings.ts';
 export { Registration } from './registration.ts';
 export { Duplicates } from './duplicates.ts';

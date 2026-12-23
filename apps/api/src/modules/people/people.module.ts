@@ -5,6 +5,7 @@ import { Duplicates } from './duplicates.ts';
 import { FamilyController } from './family.controller.ts';
 import { Family } from './family.ts';
 import { NameSearch } from './name-search.ts';
+import { Newcomers } from './newcomers.ts';
 import { PeopleController } from './people.controller.ts';
 import { PeopleFinder } from './people-finder.ts';
 import { People } from './people.ts';
@@ -19,6 +20,7 @@ import { Standings } from './standings.ts';
   providers: [
     People,
     Standings,
+    Newcomers,
     Registration,
     SectionPeriods,
     Family,
@@ -26,6 +28,6 @@ import { Standings } from './standings.ts';
     NameSearch,
     PeopleFinder,
   ],
-  exports: [People, PeopleFinder, Standings, Registration, Duplicates],
+  exports: [People, PeopleFinder, Standings, Newcomers, Registration, Duplicates],
 })
 export class PeopleModule {}

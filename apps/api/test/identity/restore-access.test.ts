@@ -59,25 +59,30 @@ test('it works and warns when the key is the trial key, and not the one before',
   await system.signIn(RESTORED);
 });
 
-test('the command helps nobody who could ask a System Administrator', async ({ system }) => {
-  system.clock.set(new Date().toISOString());
-  const almaz = await system.signInAsAdministrator();
-  const { id, credentials } = await createUser(almaz, 'bekele', [{ role: 'auditor' }]);
-  const former = await createUser(almaz, 'chaltu', [{ role: 'system_administrator' }]);
-  await almaz.patch(`/api/users/${former.id}`, { active: false });
+// Starts three processes, one after the other, which takes long on a slow machine.
+test(
+  'the command helps nobody who could ask a System Administrator',
+  { timeout: 60_000 },
+  async ({ system }) => {
+    system.clock.set(new Date().toISOString());
+    const almaz = await system.signInAsAdministrator();
+    const { id, credentials } = await createUser(almaz, 'bekele', [{ role: 'auditor' }]);
+    const former = await createUser(almaz, 'chaltu', [{ role: 'system_administrator' }]);
+    await almaz.patch(`/api/users/${former.id}`, { active: false });
 
-  for (const username of ['bekele', 'chaltu', 'nobody']) {
-    const { exitCode, output } = await runCommand('restore-access', system.database, {
-      username,
-      password: RESTORED.password,
-    });
-    expect(exitCode).toBe(1);
-    expect(output).toContain('not an active System Administrator');
-  }
+    for (const username of ['bekele', 'chaltu', 'nobody']) {
+      const { exitCode, output } = await runCommand('restore-access', system.database, {
+        username,
+        password: RESTORED.password,
+      });
+      expect(exitCode).toBe(1);
+      expect(output).toContain('not an active System Administrator');
+    }
 
-  expect((await almaz.get(`/api/users/${id}`)).status).toBe(200);
-  await system.signIn(credentials);
-});
+    expect((await almaz.get(`/api/users/${id}`)).status).toBe(200);
+    await system.signIn(credentials);
+  },
+);
 
 test('the command refuses a weak password and changes nothing', async ({ system }) => {
   const { exitCode, output } = await runCommand('restore-access', system.database, {
