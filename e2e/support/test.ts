@@ -8,7 +8,7 @@ import { ADMINISTRATOR } from './administrator.ts';
 
 const repository = join(import.meta.dirname, '../..');
 
-export { ADMINISTRATOR };
+export { ADMINISTRATOR, type Page };
 
 interface System {
   url: string;
@@ -96,3 +96,6 @@ export async function expectAccessible(page: Page): Promise<void> {
 }
 
 export { expect };
+
+/** A name no other test uses, because the tests of a worker share one system. */
+export const uniqueName = (name: string) => `${name}-${crypto.randomUUID().slice(0, 8)}`;

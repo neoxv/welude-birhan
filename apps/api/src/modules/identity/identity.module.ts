@@ -1,14 +1,23 @@
 import { Module } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { AccessGuard } from './access.guard.ts';
 import { Accounts } from './accounts.ts';
+import { NoAccessFilter } from './no-access.filter.ts';
 import { PreferencesController } from './preferences.controller.ts';
 import { SessionController } from './session.controller.ts';
-import { SessionGuard } from './session.guard.ts';
 import { Sessions } from './sessions.ts';
+import { UsersController } from './users.controller.ts';
+import { Users } from './users.ts';
 
 @Module({
-  controllers: [SessionController, PreferencesController],
-  providers: [Accounts, Sessions, { provide: APP_GUARD, useClass: SessionGuard }],
+  controllers: [SessionController, PreferencesController, UsersController],
+  providers: [
+    Accounts,
+    Sessions,
+    Users,
+    { provide: APP_GUARD, useClass: AccessGuard },
+    { provide: APP_FILTER, useClass: NoAccessFilter },
+  ],
   exports: [Accounts],
 })
 export class IdentityModule {}

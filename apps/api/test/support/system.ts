@@ -1,3 +1,4 @@
+import type { Type } from '@nestjs/common';
 import { createApp } from '../../src/create-app.ts';
 import { Accounts } from '../../src/modules/identity/index.ts';
 import { TestClient } from './client.ts';
@@ -12,6 +13,8 @@ interface Options {
   now?: string;
   /** False leaves the system as it is before the setup command has run. */
   administrator?: boolean;
+  /** Nest modules added to the real ones, such as the example in example-module.ts. */
+  modules?: Type[];
 }
 
 /** The real API on a free port, with a database of its own and a clock the test controls. */
@@ -29,10 +32,11 @@ export interface TestSystem {
 export async function startTestSystem({
   now = '2026-12-20T09:00:00Z',
   administrator = true,
+  modules = [],
 }: Options = {}): Promise<TestSystem> {
   const clock = new SettableClock(now);
   const database = await createDatabase();
-  const app = await createApp({ databaseUrl: database.applicationUrl, port: 0 }, clock);
+  const app = await createApp({ databaseUrl: database.applicationUrl, port: 0 }, clock, modules);
   // The setup command itself is tested in first-administrator.test.ts; starting it here for every
   // test would take longer than most tests do.
   if (administrator) await app.get(Accounts).createFirstSystemAdministrator(ADMINISTRATOR);

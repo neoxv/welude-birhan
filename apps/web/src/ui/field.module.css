@@ -26,3 +26,8 @@
   color: var(--red-700);
   font-size: var(--text-small);
 }
+
+.hint {
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}

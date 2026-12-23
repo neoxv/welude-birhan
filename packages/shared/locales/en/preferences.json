@@ -6,5 +6,8 @@
     "ethiopian": "Ethiopian",
     "gregorian": "Gregorian"
   },
-  "failed": "Your choice was not saved. Try again."
+  "failed": "Your choice was not saved. Try again.",
+  "audit": {
+    "changed": "Language or calendar changed"
+  }
 }

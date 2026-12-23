@@ -2,5 +2,6 @@
   "title": "Home",
   "welcome": "Welcome, {{username}}",
   "today": "Today: {{date}}",
-  "signedInAs": "You are signed in as {{roles}}."
+  "signedInAs": "You are signed in as {{roles}}.",
+  "noRoles": "You have no role yet, so there is nothing for you to open. Ask a System Administrator."
 }

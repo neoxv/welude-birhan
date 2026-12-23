@@ -38,6 +38,8 @@ interface Props {
   onChange: (value: DateFieldValue) => void;
   /** Also accepts a month, a year or an estimated age. Without it only a full date will do. */
   approximate?: boolean;
+  /** Help beside the field's own, such as what leaving it empty means. */
+  hint?: string | undefined;
   /** What the page has against the value. The field itself explains a date that cannot exist. */
   error?: string | undefined;
   ref?: React.Ref<DateFieldHandle>;
@@ -49,6 +51,7 @@ export function DateField({
   defaultValue,
   onChange,
   approximate = false,
+  hint,
   error,
   ref,
 }: Props) {
@@ -191,6 +194,7 @@ export function DateField({
       <p id={`${id}-hint`} className={styles.hint}>
         {typed.precision !== 'age' && t(`calendar:field.typedIn.${typed.calendar}`)}
         {typed.precision !== 'day' && ` ${t('calendar:field.approximate')}`}
+        {hint && ` ${hint}`}
       </p>
       {explanation && (
         <p id={`${id}-error`} className={styles.error}>

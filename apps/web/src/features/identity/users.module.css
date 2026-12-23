@@ -1,0 +1,16 @@
+.form {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
+  max-width: 28rem;
+}
+
+.form > div,
+.form > fieldset {
+  width: 100%;
+}
+
+.section {
+  display: grid;
+  gap: var(--space-4);
+}

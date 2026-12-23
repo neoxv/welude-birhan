@@ -1,7 +1,7 @@
 import { Controller, Get, Inject } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { sql } from 'drizzle-orm';
-import { Public } from './modules/identity/index.ts';
+import { Public } from './platform/access.ts';
 import { Database } from './platform/database/database.ts';
 
 /** Tells Docker whether the API can do its work, which it cannot without its database. */

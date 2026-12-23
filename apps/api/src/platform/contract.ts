@@ -1,7 +1,15 @@
-import { applyDecorators, HttpCode, HttpStatus, SerializeOptions } from '@nestjs/common';
+import {
+  applyDecorators,
+  HttpCode,
+  HttpStatus,
+  SerializeOptions,
+  SetMetadata,
+} from '@nestjs/common';
 import { ApiResponse } from '@nestjs/swagger';
 import { ApiErrorBody } from '@wbssms/shared/errors';
 import type { ZodType } from 'zod';
+
+export const RESPONSE_SCHEMA = 'contract.response';
 
 /**
  * What a route answers with. The schema is published in the OpenAPI description and also applied to
@@ -11,6 +19,7 @@ export function Returns(schema: ZodType, status: HttpStatus = HttpStatus.OK): Me
   return applyDecorators(
     HttpCode(status),
     SerializeOptions({ schema }),
+    SetMetadata(RESPONSE_SCHEMA, schema),
     ApiResponse({ status, description: 'Done', standardSchema: schema }),
     describeParameters,
   );

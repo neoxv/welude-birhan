@@ -18,6 +18,15 @@ test('a System Administrator signs in with a username and password', async ({ sy
       username: 'almaz',
       roles: ['system_administrator'],
       preferences: { language: 'en', calendar: 'ethiopian' },
+      grants: [
+        {
+          id: expect.any(String),
+          role: 'system_administrator',
+          sectionId: null,
+          startsOn: '2026-12-20',
+          endsOn: null,
+        },
+      ],
     },
     signedInAt: '2026-12-20T06:30:00.000Z',
     today: '2026-12-20',

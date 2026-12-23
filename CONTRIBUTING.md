@@ -50,7 +50,7 @@ Modules, features, translation files and migrations are **found by their folder*
 
 Copy `identity/session.controller.ts`. In short:
 
-- Every route needs a signed-in user unless marked `@Public()`. Get the user with `@CurrentUser() user: User`.
+- Every route says who may use it; see [Access](#access). Get the user with `@CurrentUser() user: User`.
 - Take input with `@Body({ schema })`, `@Query({ schema })` or `@Param({ schema })`. Describe the answer with `@Returns(schema)` or `@ReturnsNothing()`, and refusals with `@Refuses(...)`. This validates, publishes the OpenAPI description, and removes every field that the schema does not have. Answer with an object such as `{ items: [...] }`, not a bare array.
 - Refuse with `new ApiError(status, 'area.reason', 'for developers')`. The user reads the text at `area:errors.reason`; a missing one fails `test:web`.
 - Inject with an explicit token: `@Inject(Accounts) private readonly accounts: Accounts`. Without it Nest cannot tell what to inject, because no type metadata is emitted.
@@ -59,7 +59,84 @@ Copy `identity/session.controller.ts`. In short:
 
 - Query through `database.connection`. Wrap a change and everything that belongs to it in `database.transaction(async () => ...)`; other modules called inside join the same transaction.
 - Drizzle wraps database errors: the PostgreSQL code is in `error.cause.code` (`23505` duplicate, `23P01` overlap).
-- Never use the database's `now()`; pass `clock.now()`.
+- Never use the database's `now()`; pass `clock.now()`. The day at the school is `clock.today()`: until 03:00 in Addis Ababa, the UTC date is still yesterday.
+
+## Access
+
+`packages/shared/src/access.ts` holds the spec's access table: which role has which permission, such as `personal_details.view`. The API and the web application both use it. A role can do nothing that is not listed there. If a ticket needs a permission that is missing, add it there and to `access-table.test.ts`.
+
+A user's `Access` combines all grants that apply today. A grant may be limited to one Section, stored as a UUID; a Section Head's always is.
+
+**1. State it on the route or controller**, from `platform/access.ts`. A route that states nothing fails.
+
+| Decorator                     | Admits                                                                          |
+| ----------------------------- | ------------------------------------------------------------------------------- |
+| `@Allow('cards.manage')`      | Users with the permission for the whole school. With several, any one is enough |
+| `@AllowInSection('people.…')` | Also users who have it only in some Sections. The handler must do step 2        |
+| `@AnyUser()`                  | Everyone who is signed in, for things such as their own settings                |
+| `@Public()`                   | Everyone                                                                        |
+
+**2. Keep to the Sections**, with `@CurrentAccess() access: Access`:
+
+```ts
+const sections = access.sections('basic_details.view'); // 'all', or the UUIDs to filter a list by
+requireAccess(access, 'basic_details.view', { sectionId: person.sectionId, personId: person.id }); // one record
+access.may('sessions.run', { sectionId }); // true or false; without a Section: for the whole school
+```
+
+`sectionId: null` means that the person has no Section, which only whole-school access covers. To refuse for another reason that depends on who the user is, throw `new NoAccess([permission], personId)`. Every refusal answers 403 `app.no_access` and is logged by itself.
+
+**3. Mark restricted fields in the contract:**
+
+```ts
+export const PersonProfile = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  phones: inFieldGroup('personal_details', z.array(z.string())),
+  confessor: inFieldGroup('spiritual_details', z.string().nullable()),
+});
+```
+
+The field becomes optional, and the API leaves it out for anyone without `<group>.view` in that person's Section. For this the handler must return `sectionId` in the same object as the field, also where the contract does not have it; otherwise the request fails. This works inside objects, arrays, records and unions. It protects answers made with `@Returns` only: a file, such as an export, must ask `access.may` itself.
+
+**In the web application**, give the page in `feature.tsx` its `needs: ['users.manage']`. Other users get the no-access page, and no menu item. Within a page, `useAccess()` answers the same questions as above. It only decides what to show.
+
+## Audit trail
+
+Inject `AuditTrail` from `modules/audit/index.ts`; no import into your Nest module is needed. The user and the time are added by themselves.
+
+**A change** is recorded in its own transaction, so that both are saved or neither. Outside one, `recordChange` throws.
+
+```ts
+await this.database.transaction(async () => {
+  // ... save the change, then:
+  await this.audit.recordChange({
+    action: 'people.details_changed',
+    recordType: 'people.person',
+    recordId: person.id,
+    personId: person.id,
+    changes: changesBetween(before, after, { sensitive: ['phone'] }),
+  });
+});
+```
+
+**Anything else** that must be logged, such as a view of sensitive details or an export, uses `recordEvent` with the same fields except `changes`. It also works in a request that only reads. Wait for it before answering, and record a view only if the user may see the details:
+
+```ts
+if (access.may('spiritual_details.view', person)) {
+  await this.audit.recordEvent({
+    action: 'people.spiritual_details_viewed',
+    recordType: 'people.person',
+    recordId: person.id,
+    personId: person.id,
+  });
+}
+```
+
+- `personId` is the Person whom the entry is about. Set it whenever there is one, also when the record is a card or a Session. If there are several, write an entry for each.
+- `sensitive` names the fields whose values must not be stored; the log then shows only that they changed. Use `'all'` for a record whose every field is personal, or `SENSITIVE` for a single value. `details` and `recordId` are stored as they are, so never put a name, a phone number or free text in them.
+- Every `action` has a text at `<area>:audit.<what_happened>` and every `recordType` at `<area>:records.<kind>`. `test:web` finds missing ones, if you write them as plain strings.
+- Sign-ins, sign-outs and refusals are already logged.
 
 ## Adding a migration
 
@@ -95,7 +172,7 @@ test('a session starts at the time of signing in', async ({ system }) => {
 });
 ```
 
-Each test gets a `system` of its own: the real API, a clone of a migrated database, and the first System Administrator. That takes about a tenth of a second. For many small cases on the same data, such as the access table, start one with `startTestSystem()` in `beforeAll` and stop it in `afterAll`. Put helpers that prepare data in `test/support/`, one file per module, and let them work through the API. `queryAsOwner` is only for what must be true of the stored data itself, such as a hash or a refused deletion.
+Each test gets a `system` of its own: the real API, a clone of a migrated database, and the first System Administrator. That takes about a tenth of a second. For many small cases on the same data, such as the access table, start one with `startTestSystem()` in `beforeAll` and stop it in `afterAll`. Put helpers that prepare data in `test/support/`, one file per module, and let them work through the API. `signInWith(system, { role: 'section_head', sectionId: YOUTH })` in `support/users.ts` gives you a user with any roles, and `auditEntries(system, action)` in `support/audit.ts` what was logged. `whileChangesWait` makes changes meet that must not overlap. `queryAsOwner` is only for what must be true of the stored data itself, such as a hash or a refused deletion.
 
 ### The clock
 
@@ -103,7 +180,7 @@ Each test gets a `system` of its own: the real API, a clone of a migrated databa
 
 ### Browser test
 
-Import `test`, `expect` and helpers from `e2e/support/test.ts`. Every test runs on a computer and a phone screen. A worker's tests share one system, so create what you need under names of your own. `system.setClock('...')` moves the clock. Call `expectAccessible(page)` on every new screen. A page error or a missing translation fails the test. Keep these to complete journeys: rules belong in API tests.
+Import `test`, `expect` and helpers from `e2e/support/test.ts`. Every test runs on a computer and a phone screen. A worker's tests share one system, so create what you need under names of your own. `system.setClock('...')` moves the clock. Make names with `uniqueName('bekele')`. Call `expectAccessible(page)` on every new screen. A page error or a missing translation fails the test. Keep these to complete journeys: rules belong in API tests.
 
 ## Dates
 
@@ -158,7 +235,7 @@ const [birthDate, setBirthDate] = useState<DateFieldValue>(person?.birthDate);
 />;
 ```
 
-The value is a `RecordedDate`, `undefined` while the field is empty, or `'invalid'` while it holds something that is not a date. Send neither of the last two: call `field.current?.focus()`, which also makes the field explain itself. A field for full dates gives the precision `day`; send its `date`. A stored date stays exactly as it was until the user types, whichever calendar it is shown in. `apps/web/gallery/main.tsx` has a complete form.
+The value is a `RecordedDate`, `undefined` while the field is empty, or `'invalid'` while it holds something that is not a date. Send neither of the last two: call `field.current?.focus()`, which also makes the field explain itself. A field for full dates gives the precision `day`; send its `date`. Say with `hint` what an empty field means, if that is allowed. A stored date stays exactly as it was until the user types, whichever calendar it is shown in. `apps/web/gallery/main.tsx` has a complete form.
 
 In a browser test, find the field with `page.getByRole('group', { name: 'Birth date' })`, and in it `getByLabel('Day')`, `'Month'` (options such as `2 – Tikimt`), `'Year'`, `'Age in years'` and `'How much is known'`.
 
@@ -172,9 +249,10 @@ In a browser test, find the field with `page.getByRole('group', { name: 'Birth d
 
 ## Screens
 
-- `features/<feature>/feature.tsx` exports the routes and menu items of a feature; see `features/home`. Menu groups and their order are in `app/feature.ts`.
+- `features/<feature>/feature.tsx` exports the routes and menu items of a feature; see `features/identity`. State who may open a page with `needs`. Menu groups and their order are in `app/feature.ts`.
 - Wrap each page in `<Page title actions>`. Talk to the API with `request(schema, 'GET', '/path')` or `command(...)` from `api.ts` inside TanStack Query, and show errors with `<Failure error>`. When a session ends, the application goes to the sign-in page by itself.
 - A component with rules of its own can be shown and tested before any page uses it, in `apps/web/gallery/`: at `/gallery/` under `npm run dev`, and in browser tests as in `e2e/date-field.spec.ts`. The gallery is not part of the application that is shipped.
+- Say what has just been done with `<Notice>`. List things with `<Table>`. Build new kinds of input on `<Field>`, which gives them their label, hint and error.
 - Look in `ui/` before making a component, and put a new one there when a second feature needs it. Each has a CSS module beside it.
 - Take colours, spacing and type sizes from `styles/tokens.css`, never as literal values. Green carries the interface, gold only edges a green area, and red means an error and nothing else: mark warnings another way.
 - Anything to tap is at least `var(--touch)` high. The one layout breakpoint is `48rem`.

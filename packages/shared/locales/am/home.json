@@ -2,5 +2,6 @@
   "title": "መነሻ",
   "welcome": "እንኳን ደህና መጡ፣ {{username}}",
   "today": "ዛሬ {{date}} ነው።",
-  "signedInAs": "የገቡት እንደ {{roles}} ነው።"
+  "signedInAs": "የገቡት እንደ {{roles}} ነው።",
+  "noRoles": "እስካሁን ኃላፊነት ስላልተሰጠዎት የሚከፍቱት ገጽ የለም። የሥርዓት አስተዳዳሪን ይጠይቁ።"
 }

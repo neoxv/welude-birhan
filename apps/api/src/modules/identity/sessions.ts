@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { CurrentSession } from '@wbssms/shared/identity';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, gte, isNull, lte, or } from 'drizzle-orm';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
 import { account, roleGrant, session } from './tables.ts';
@@ -26,6 +26,7 @@ export class Sessions {
   }
 
   async find(token: string): Promise<CurrentSession | undefined> {
+    const today = this.clock.today();
     const rows = await this.database.connection
       .select({
         id: account.id,
@@ -33,20 +34,43 @@ export class Sessions {
         language: account.language,
         calendar: account.calendar,
         signedInAt: session.signedInAt,
-        role: roleGrant.role,
+        grant: {
+          id: roleGrant.id,
+          role: roleGrant.role,
+          sectionId: roleGrant.sectionId,
+          startsOn: roleGrant.startsOn,
+          endsOn: roleGrant.endsOn,
+        },
       })
       .from(session)
       .innerJoin(account, eq(account.id, session.accountId))
-      .leftJoin(roleGrant, eq(roleGrant.accountId, account.id))
-      .where(and(eq(session.tokenHash, hashToken(token)), isNull(session.endedAt)));
+      .leftJoin(
+        roleGrant,
+        and(
+          eq(roleGrant.accountId, account.id),
+          isNull(roleGrant.withdrawnAt),
+          lte(roleGrant.startsOn, today),
+          or(isNull(roleGrant.endsOn), gte(roleGrant.endsOn, today)),
+        ),
+      )
+      .where(
+        and(
+          eq(session.tokenHash, hashToken(token)),
+          isNull(session.endedAt),
+          isNull(account.deactivatedAt),
+        ),
+      )
+      .orderBy(roleGrant.grantedAt, roleGrant.id);
     const [first] = rows;
     if (!first) return undefined;
-    const roles = new Set(rows.flatMap(({ role }) => role ?? []));
+    const grants = rows.flatMap(({ grant }) => grant ?? []);
+    const roles = [...new Set(grants.map(({ role }) => role))];
     return {
       user: {
         id: first.id,
         username: first.username,
-        roles: [...roles],
+        roles: roles,
+        grants,
         preferences: { language: first.language, calendar: first.calendar },
       },
       signedInAt: first.signedInAt.toISOString(),
@@ -54,12 +78,24 @@ export class Sessions {
     };
   }
 
-  /** From now on the token opens nothing, wherever a copy of it may be. */
-  async end(token: string): Promise<void> {
+  /**
+   * From now on the token opens nothing, wherever a copy of it may be. Answers with the account
+   * whose session it was, or undefined if there was none.
+   */
+  async end(token: string): Promise<string | undefined> {
+    const [ended] = await this.database.connection
+      .update(session)
+      .set({ endedAt: this.clock.now() })
+      .where(and(eq(session.tokenHash, hashToken(token)), isNull(session.endedAt)))
+      .returning({ accountId: session.accountId });
+    return ended?.accountId;
+  }
+
+  async endAllOf(accountId: string): Promise<void> {
     await this.database.connection
       .update(session)
       .set({ endedAt: this.clock.now() })
-      .where(and(eq(session.tokenHash, hashToken(token)), isNull(session.endedAt)));
+      .where(and(eq(session.accountId, accountId), isNull(session.endedAt)));
   }
 }
 
