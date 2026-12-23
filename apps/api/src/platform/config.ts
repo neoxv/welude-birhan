@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+/** The default in compose.yaml. Everyone can read it there, so it protects nothing. */
+const TRIAL_ENCRYPTION_KEY = Buffer.alloc(32, 'local-trial-only');
+
 const Environment = z.object({
   DATABASE_URL: z.url(),
   /** `openssl rand -base64 32` makes one. */
@@ -24,4 +27,8 @@ export function readConfig(environment: NodeJS.ProcessEnv = process.env): Config
     encryptionKey: values.ENCRYPTION_KEY,
     port: values.PORT,
   };
+}
+
+export function usesTrialKey({ encryptionKey }: Config): boolean {
+  return encryptionKey.equals(TRIAL_ENCRYPTION_KEY);
 }

@@ -6,18 +6,19 @@ The language of the domain is in `GLOSSARY.md`, what to build in `docs/specs/ver
 
 Needs Node 24.12 or later, and Docker. Run `npm ci` once.
 
-| Command                           | What it does                                                                                                                   |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `docker compose up --detach`      | Starts the whole system at https://localhost. Settings: `.env.example`                                                         |
-| `docker compose run --rm setup`   | Creates the first System Administrator. Refuses once one exists                                                                |
-| `npm run dev`                     | A throwaway system with an administrator, for looking at screens. Restart it after changing the API. `PORT` sets the web port  |
-| `npm run lint` / `npm run format` | ESLint and Prettier / rewrites files in the agreed format                                                                      |
-| `npm run typecheck`               | TypeScript for every package                                                                                                   |
-| `npm run check:boundaries`        | Which module uses what (see below)                                                                                             |
-| `npm run test:web`                | Quick tests without a database: shared package, translations, repository checks                                                |
-| `npm run test:api`                | API tests. One file: `npm run test:api -- sign-in`. A part: `-- --shard=1/2`                                                   |
-| `npm run test:browser`            | Builds the web application and runs the browser tests. If a browser is missing: `npx playwright install --only-shell chromium` |
-| `npm run check:compose`           | Starts the Compose system from nothing on free ports, checks it over HTTPS and removes it                                      |
+| Command                                  | What it does                                                                                                                   |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `docker compose up --detach`             | Starts the whole system at https://localhost. Settings: `.env.example`                                                         |
+| `docker compose run --rm setup`          | Creates the first System Administrator. Refuses once one exists                                                                |
+| `docker compose run --rm restore-access` | Gives a System Administrator a new password when none can sign in. They must set up two-step sign-in again                     |
+| `npm run dev`                            | A throwaway system with an administrator, for looking at screens. Restart it after changing the API. `PORT` sets the web port  |
+| `npm run lint` / `npm run format`        | ESLint and Prettier / rewrites files in the agreed format                                                                      |
+| `npm run typecheck`                      | TypeScript for every package                                                                                                   |
+| `npm run check:boundaries`               | Which module uses what (see below)                                                                                             |
+| `npm run test:web`                       | Quick tests without a database: shared package, translations, repository checks                                                |
+| `npm run test:api`                       | API tests. One file: `npm run test:api -- sign-in`. A part: `-- --shard=1/2`                                                   |
+| `npm run test:browser`                   | Builds the web application and runs the browser tests. If a browser is missing: `npx playwright install --only-shell chromium` |
+| `npm run check:compose`                  | Starts the Compose system from nothing on free ports, checks it over HTTPS and removes it                                      |
 
 All checks can run at the same time, in any number of worktrees: each test run starts its own PostgreSQL on a free port and removes it. `TEST_WORKERS` (4 by default) caps the workers of a run; browser tests use half as many. Two runs of `test:browser` in the _same_ worktree share `apps/web/dist`, so run those one after the other. Every push runs all of them (`.github/workflows/checks.yml`).
 
@@ -126,7 +127,7 @@ const details = JSON.parse(this.encryption.decrypt(stored, place));
 
 - `place` ties a value to its field and record. Decrypting with another one fails, so a value cannot be moved to another record in the database. When records are merged, decrypt and encrypt again.
 - The same value looks different each time, so it cannot be searched or compared. To look something up, store a hash beside it, as for sessions and recovery codes. SHA-256 is enough only for long random values.
-- The key is `ENCRYPTION_KEY`, 32 bytes in base64 (`openssl rand -base64 32`), and the API does not start without it. Whoever loses or changes it can never read the values again, so it must be kept apart from the backups of the database.
+- The key is `ENCRYPTION_KEY`, 32 bytes in base64 (`openssl rand -base64 32`), and the API does not start without it. Compose has a public trial key as its default, and the API warns while that is used. Whoever loses or changes it can never read the values again, so it must be kept apart from the backups of the database.
 
 ## Sections, lists and thresholds
 
