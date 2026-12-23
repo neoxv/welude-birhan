@@ -67,7 +67,9 @@ test('there is no way to reset a password without signing in', async ({ system }
   expect((await system.client().put('/api/password', change)).status).toBe(401);
 });
 
-test('users change their own password, which ends their other sessions only', async ({ system }) => {
+test('users change their own password, which ends their other sessions only', async ({
+  system,
+}) => {
   const almaz = await system.signInAsAdministrator();
   const { credentials } = await createUser(almaz, 'bekele', [{ role: 'auditor' }]);
   const computer = await system.signIn(credentials);

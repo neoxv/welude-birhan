@@ -77,17 +77,20 @@ test.for([
   { path: 'cast', code: '22P02' },
   { path: 'duplicate', code: '23505' },
   { path: 'wrapped', code: '22P02' },
-])('a failed query ($path) is logged without its values', async ({ path, code }, { system, log }) => {
-  expect((await system.client().get(`/api/failing/${path}`)).status).toBe(500);
+])(
+  'a failed query ($path) is logged without its values',
+  async ({ path, code }, { system, log }) => {
+    expect((await system.client().get(`/api/failing/${path}`)).status).toBe(500);
 
-  // What a developer needs is there: the reason, the query and the place in the code.
-  expect(log()).toContain(code);
-  expect(log()).toMatch(/SELECT \$1/);
-  expect(log()).toContain('server-log.test.ts');
-  for (const value of ['Hana', 'Addis:1:1', ADMINISTRATOR.username]) {
-    expect(log()).not.toContain(value);
-  }
-});
+    // What a developer needs is there: the reason, the query and the place in the code.
+    expect(log()).toContain(code);
+    expect(log()).toMatch(/SELECT \$1/);
+    expect(log()).toContain('server-log.test.ts');
+    for (const value of ['Hana', 'Addis:1:1', ADMINISTRATOR.username]) {
+      expect(log()).not.toContain(value);
+    }
+  },
+);
 
 test('other errors are logged as they are', async ({ system, log }) => {
   expect((await system.client().get('/api/failing/own-mistake')).status).toBe(500);
@@ -97,7 +100,7 @@ test('other errors are logged as they are', async ({ system, log }) => {
 });
 
 test('a command that fails keeps the values to itself as well', async ({ system }) => {
-  await queryAsOwner(system.database, 'UPDATE identity.role_grant SET role = \'auditor\'');
+  await queryAsOwner(system.database, "UPDATE identity.role_grant SET role = 'auditor'");
   await queryAsOwner(system.database, 'REVOKE INSERT ON identity.account FROM wbssms_app');
 
   const { exitCode, output } = await runCommand('setup', system.database, {

@@ -13,7 +13,7 @@ export class PasswordController {
   constructor(@Inject(Accounts) private readonly accounts: Accounts) {}
 
   /** Changes the signed-in user's own password, which ends their other sessions. */
-  @AnyUser()
+  @AnyUser({ beforeTwoStep: true })
   @Put()
   @ReturnsNothing()
   @Refuses(HttpStatus.BAD_REQUEST, 'The present password is wrong, which counts as an attempt')

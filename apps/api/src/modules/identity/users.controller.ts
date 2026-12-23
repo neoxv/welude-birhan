@@ -24,6 +24,7 @@ import { Allow, CurrentUser, type User } from '../../platform/access.ts';
 import { ApiError } from '../../platform/api-error.ts';
 import { Refuses, Returns, ReturnsNothing } from '../../platform/contract.ts';
 import { Accounts } from './accounts.ts';
+import { TwoStep } from './two-step.ts';
 import { Users } from './users.ts';
 
 const UserPath = z.object({ id: z.uuid() });
@@ -36,6 +37,7 @@ export class UsersController {
   constructor(
     @Inject(Users) private readonly users: Users,
     @Inject(Accounts) private readonly accounts: Accounts,
+    @Inject(TwoStep) private readonly twoStep: TwoStep,
   ) {}
 
   /** Lists every account by username. */
@@ -94,6 +96,22 @@ export class UsersController {
   ) {
     refuseOwnAccount(user, id);
     await this.accounts.resetPassword(id, password);
+  }
+
+  /**
+   * Turns off two-step sign-in for another user who lost both the phone and the recovery codes. It
+   * ends their sessions.
+   */
+  @Delete(':id/two-step')
+  @ReturnsNothing()
+  @Refuses(HttpStatus.NOT_FOUND, 'There is no such user')
+  @Refuses(HttpStatus.CONFLICT, 'It is your own account, for which the present password is needed')
+  async resetTwoStep(
+    @Param({ schema: UserPath }) { id }: z.infer<typeof UserPath>,
+    @CurrentUser() user: User,
+  ) {
+    refuseOwnAccount(user, id);
+    await this.twoStep.reset(id);
   }
 
   /** Grants a role, which ends the user's sessions. */

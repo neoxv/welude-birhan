@@ -17,9 +17,8 @@ export class AccountProtection {
     return Promise.resolve(30);
   }
 
-  /**
-   * Whoever holds one of these roles can do nothing without two-step sign-in. No setting changes it.
-   * Only test systems empty it, see `requireTwoStep` in test/support/system.ts.
-   */
-  twoStepRoles: readonly Role[] = ['system_administrator'];
+  /** Whether someone with these roles can do nothing without two-step sign-in. No setting changes it. */
+  needsTwoStep(roles: readonly Role[]): boolean {
+    return roles.includes('system_administrator');
+  }
 }

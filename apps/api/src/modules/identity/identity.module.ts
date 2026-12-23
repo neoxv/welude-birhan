@@ -8,19 +8,28 @@ import { PasswordController } from './password.controller.ts';
 import { PreferencesController } from './preferences.controller.ts';
 import { SessionController } from './session.controller.ts';
 import { Sessions } from './sessions.ts';
+import { TwoStepController } from './two-step.controller.ts';
+import { TwoStep } from './two-step.ts';
 import { UsersController } from './users.controller.ts';
 import { Users } from './users.ts';
 
 @Module({
-  controllers: [SessionController, PasswordController, PreferencesController, UsersController],
+  controllers: [
+    SessionController,
+    PasswordController,
+    TwoStepController,
+    PreferencesController,
+    UsersController,
+  ],
   providers: [
     AccountProtection,
     Accounts,
     Sessions,
+    TwoStep,
     Users,
     { provide: APP_GUARD, useClass: AccessGuard },
     { provide: APP_FILTER, useClass: NoAccessFilter },
   ],
-  exports: [Accounts],
+  exports: [AccountProtection, Accounts],
 })
 export class IdentityModule {}

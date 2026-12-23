@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { hash, verify } from '@node-rs/argon2';
 import type { PasswordChange } from '@wbssms/shared/identity';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, gte, isNull, lte, or, sql } from 'drizzle-orm';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import type { Actor } from '../../platform/current-actor.ts';
@@ -12,6 +12,7 @@ import { AccountProtection } from './account-protection.ts';
 import { type AccountRow, lockAccount, userNotFound } from './account-row.ts';
 import { Sessions } from './sessions.ts';
 import { account, roleGrant } from './tables.ts';
+import { type SecondStep, TwoStep } from './two-step.ts';
 
 @Injectable()
 export class Accounts {
@@ -24,6 +25,7 @@ export class Accounts {
     @Inject(AuditTrail) private readonly audit: AuditTrail,
     @Inject(AccountProtection) private readonly protection: AccountProtection,
     @Inject(Sessions) private readonly sessions: Sessions,
+    @Inject(TwoStep) private readonly twoStep: TwoStep,
   ) {}
 
   /** Answers false, and changes nothing, if the system already has a System Administrator. */
@@ -68,6 +70,34 @@ export class Accounts {
   }
 
   /**
+   * For the command that whoever runs the server uses when no System Administrator can sign in.
+   * Answers false, and changes nothing, if the username is not that of an active one.
+   */
+  async restoreSystemAdministrator({ username, password }: Credentials): Promise<boolean> {
+    const today = this.clock.today();
+    return this.database.transaction(async () => {
+      const [found] = await this.database.connection
+        .select({ id: account.id })
+        .from(account)
+        .innerJoin(roleGrant, eq(roleGrant.accountId, account.id))
+        .where(
+          and(
+            eq(account.username, username),
+            isNull(account.deactivatedAt),
+            eq(roleGrant.role, 'system_administrator'),
+            isNull(roleGrant.withdrawnAt),
+            lte(roleGrant.startsOn, today),
+            or(isNull(roleGrant.endsOn), gte(roleGrant.endsOn, today)),
+          ),
+        );
+      if (!found) return false;
+      await this.resetPassword(found.id, password);
+      await this.twoStep.reset(found.id);
+      return true;
+    });
+  }
+
+  /**
    * Compares the password with the stored one, which is slow on purpose. It decides nothing: hand
    * the result to `admit`, in the transaction that starts the session.
    */
@@ -86,7 +116,7 @@ export class Accounts {
    * judged one after another, however many arrive at once, and none after the account has locked.
    * The account stays as it is until the transaction ends, so start the session in the same one.
    */
-  async admit(checked: CheckedPassword): Promise<Admitted> {
+  async admit(checked: CheckedPassword, code: string | undefined): Promise<Admitted> {
     if (!checked.found) return this.#refuse('unknown_username');
     const row = await lockAccount(this.database, checked.found.id);
     if (row.lockedAt) return this.#refuse('locked', row);
@@ -96,8 +126,19 @@ export class Accounts {
       return { refused: 'wrong_password' };
     }
     if (row.deactivatedAt) return this.#refuse('deactivated', row);
+    let secondStep: SecondStep | undefined;
+    if (row.twoStepSecret) {
+      // Neither a failure nor a success: a right password alone must not clear the count.
+      if (code === undefined) return { refused: 'no_code' };
+      secondStep = await this.twoStep.accept(row, code);
+      if (!secondStep) {
+        await this.#refuse('wrong_code', row);
+        await this.#countFailure(row);
+        return { refused: 'wrong_code' };
+      }
+    }
     if (row.failedAttempts > 0) await this.#update(row.id, { failedAttempts: 0 });
-    return { user: { id: row.id, username: row.username } };
+    return { user: { id: row.id, username: row.username }, secondStep };
   }
 
   /**
@@ -123,7 +164,11 @@ export class Accounts {
       throw new ApiError(HttpStatus.CONFLICT, 'identity.account_locked', 'The account is locked');
     }
     if (problem) {
-      throw new ApiError(HttpStatus.BAD_REQUEST, 'identity.wrong_password', 'The password is wrong');
+      throw new ApiError(
+        HttpStatus.BAD_REQUEST,
+        'identity.wrong_password',
+        'The password is wrong',
+      );
     }
   }
 
@@ -228,7 +273,8 @@ interface CheckedPassword {
   matches: boolean;
 }
 
-/** For the audit log. The person signing in must not learn which it was. */
-type Refusal = 'unknown_username' | 'wrong_password' | 'locked' | 'deactivated';
+/** For the audit log. The person signing in may learn only of a wrong code, see SessionController. */
+type Refusal = 'unknown_username' | 'wrong_password' | 'locked' | 'deactivated' | 'wrong_code';
 
-type Admitted = { user: Actor } | { refused: Refusal };
+type Admitted =
+  { user: Actor; secondStep: SecondStep | undefined } | { refused: Refusal | 'no_code' };

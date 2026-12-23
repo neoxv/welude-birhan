@@ -42,14 +42,19 @@ test('two setup commands at the same moment create one System Administrator', as
     password: 'made-up-passphrase',
   }));
 
-  const results = await Promise.all(people.map((person) => runCommand('setup', system.database, person)));
+  const results = await Promise.all(
+    people.map((person) => runCommand('setup', system.database, person)),
+  );
 
   expect(results.map(({ exitCode }) => exitCode).sort()).toEqual([0, 1, 1]);
 });
 
 test('the setup command explains a weak password or an unusable username', async ({ system }) => {
   const weak = await runCommand('setup', system.database, { username: 'almaz', password: 'short' });
-  const unusable = await runCommand('setup', system.database, { ...ADMINISTRATOR, username: 'a b' });
+  const unusable = await runCommand('setup', system.database, {
+    ...ADMINISTRATOR,
+    username: 'a b',
+  });
 
   expect(weak.exitCode).toBe(1);
   expect(weak.output).toContain('at least 12 characters');

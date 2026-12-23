@@ -17,6 +17,8 @@ test('a System Administrator creates an account, which starts without any role',
     id: expect.any(String),
     username: 'bekele',
     active: true,
+    locked: false,
+    twoStep: false,
     createdAt: '2026-12-20T09:00:00.000Z',
     grants: [],
   });

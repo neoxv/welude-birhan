@@ -34,6 +34,13 @@ export const SignInRequest = z.object({
 });
 export type SignInRequest = z.infer<typeof SignInRequest>;
 
+/**
+ * How many seconds ago the user last did something, sent by the web application with each request.
+ * So a request that a page makes by itself does not keep an unattended session alive. Without it,
+ * the request counts as something the user did.
+ */
+export const IDLE_SECONDS_HEADER = 'x-idle-seconds';
+
 /** One role held by one user. Days are in the time of Addis Ababa, and both are included. */
 export const RoleGrant = z.object({
   id: z.uuid(),

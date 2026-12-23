@@ -184,7 +184,6 @@ test('a sign-in that meets a role change comes after it, or is ended by it', asy
   const log = (await auditEntries(system))
     .filter(({ record_id }) => record_id === id)
     .map(({ action }) => action);
-  const signedInFirst =
-    log.indexOf('identity.signed_in') < log.indexOf('identity.role_granted');
+  const signedInFirst = log.indexOf('identity.signed_in') < log.indexOf('identity.role_granted');
   expect((await browser.get('/api/session')).status).toBe(signedInFirst ? 401 : 200);
 });

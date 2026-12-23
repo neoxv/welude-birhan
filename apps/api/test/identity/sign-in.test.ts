@@ -29,6 +29,8 @@ test('a System Administrator signs in with a username and password', async ({ sy
       ],
     },
     signedInAt: '2026-12-20T06:30:00.000Z',
+    idleMinutes: expect.any(Number),
+    mustSetUpTwoStep: false,
     today: '2026-12-20',
   });
 });
