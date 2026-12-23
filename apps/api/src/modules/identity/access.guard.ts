@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Access } from '@wbssms/shared/access';
+import { IDLE_SECONDS_HEADER } from '@wbssms/shared/identity';
 import {
   type AuthenticatedRequest,
   NoAccess,
@@ -42,7 +43,15 @@ export class AccessGuard implements CanActivate {
 
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const token = sessionTokenOf(request);
-    const session = token ? await this.sessions.find(token) : undefined;
+    const idleSeconds = idleSecondsOf(request);
+    const session = token ? await this.sessions.find(token, { idleSeconds }) : undefined;
+    if (session === 'idle') {
+      throw new ApiError(
+        HttpStatus.UNAUTHORIZED,
+        'identity.session_idle',
+        'The session ended because the user did nothing for too long',
+      );
+    }
     if (!session) {
       throw new ApiError(HttpStatus.UNAUTHORIZED, 'identity.not_signed_in', 'Nobody is signed in');
     }
@@ -51,6 +60,13 @@ export class AccessGuard implements CanActivate {
     request.access = access;
     this.actor.set(session.user);
 
+    if (session.mustSetUpTwoStep && !(route.to === 'signed-in' && route.beforeTwoStep)) {
+      throw new ApiError(
+        HttpStatus.FORBIDDEN,
+        'identity.two_step_needed',
+        'A System Administrator must set up two-step sign-in first',
+      );
+    }
     if (route.to === 'permitted') {
       const isAllowed = route.anyOf.some((permission) =>
         route.inSection ? access.mayAnywhere(permission) : access.may(permission),
@@ -59,4 +75,10 @@ export class AccessGuard implements CanActivate {
     }
     return true;
   }
+}
+
+/** Anything but a number of seconds counts as none, as if the user had just done something. */
+function idleSecondsOf(request: AuthenticatedRequest): number {
+  const sent = request.get(IDLE_SECONDS_HEADER) ?? '';
+  return /^\d{1,9}$/.test(sent) ? Number(sent) : 0;
 }

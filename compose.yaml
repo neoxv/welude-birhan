@@ -7,10 +7,14 @@ x-api: &api # Built once, by the api service below.
   pull_policy: never
   environment: &api-environment
     DATABASE_URL: postgres://wbssms_app:${DATABASE_APP_PASSWORD:-local-trial-only}@db:5432/wbssms
+    # The default is public, for trials only. The API warns at every start while it is used.
+    ENCRYPTION_KEY: ${ENCRYPTION_KEY:-bG9jYWwtdHJpYWwtb25seWxvY2FsLXRyaWFsLW9ubHk=}
 
 services:
   db:
     image: postgres:18-alpine
+    # Terse, because the details of an error repeat what was in the row, such as names.
+    command: postgres -c log_error_verbosity=terse
     environment:
       POSTGRES_USER: wbssms_owner
       POSTGRES_PASSWORD: ${DATABASE_OWNER_PASSWORD:-local-trial-only}
@@ -83,6 +87,14 @@ services:
     <<: *api
     profiles: [setup]
     entrypoint: node dist/commands/setup.js
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  # Lets a System Administrator back in when none can sign in: docker compose run --rm restore-access
+  restore-access:
+    <<: *api
+    profiles: [setup]
+    entrypoint: node dist/commands/restore-access.js
     depends_on:
       migrate: { condition: service_completed_successfully }
 

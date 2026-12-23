@@ -16,10 +16,17 @@ test('the description says what each request needs and what comes back', async (
   const signIn = body.paths['/api/session'].post;
 
   const request = signIn.requestBody.content['application/json'].schema;
-  expect(Object.keys(request.properties)).toEqual(['username', 'password']);
+  expect(Object.keys(request.properties)).toEqual(['username', 'password', 'code']);
+  expect(request.required).toEqual(['username', 'password']);
 
   const response = signIn.responses['201'].content['application/json'].schema;
-  expect(Object.keys(response.properties)).toEqual(['user', 'signedInAt', 'today']);
+  expect(Object.keys(response.properties)).toEqual([
+    'user',
+    'signedInAt',
+    'idleMinutes',
+    'mustSetUpTwoStep',
+    'today',
+  ]);
   expect(signIn.responses['401'].content['application/json'].schema.properties).toHaveProperty(
     'code',
   );

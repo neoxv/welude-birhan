@@ -1,0 +1,293 @@
+import { codeAt } from '../apps/api/test/support/authenticator.ts';
+import {
+  ADMINISTRATOR,
+  expect,
+  expectAccessible,
+  openMenu,
+  signIn,
+  test,
+  uniqueName,
+  type Page,
+} from './support/test.ts';
+import { uniquePerson } from './support/people.ts';
+
+const NOW = '2026-12-20T09:00:00Z';
+const PASSWORD = 'made-up-passphrase';
+
+test.beforeEach(({ system }) => system.setClock(NOW));
+test.afterEach(({ system }) => system.protectAccounts(false));
+
+/** Creates a user the quick way, with the administrator's own requests. */
+async function newUser(page: Page, name: string, grant?: { role: string; endsOn?: string }) {
+  await page.request.post('/api/session', { data: ADMINISTRATOR });
+  const credentials = { username: uniqueName(name), password: PASSWORD };
+  const { id } = await (await page.request.post('/api/users', { data: credentials })).json();
+  if (grant) await page.request.post(`/api/users/${id}/grants`, { data: grant });
+  await page.request.delete('/api/session');
+  return { ...credentials, id };
+}
+
+async function fillIn(page: Page, { username, password }: { username: string; password: string }) {
+  await page.getByLabel('Username').fill(username);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+}
+
+/** Goes through the setup on the page as someone with a phone would, and gives what they keep. */
+async function connectApp(page: Page) {
+  await expect(page.getByRole('img', { name: 'QR code for the authenticator app' })).toBeVisible();
+  await expectAccessible(page);
+  const secret = (await page.locator('code').innerText()).replaceAll(' ', '');
+  await page.getByLabel('Code from the app').fill(codeAt(secret, NOW));
+  await page.getByLabel('Your password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Turn on two-step sign-in' }).click();
+  const codes = page.getByRole('list', { name: 'Your recovery codes' }).getByRole('listitem');
+  await expect(codes).toHaveCount(10);
+  await expectAccessible(page);
+  return { secret, recoveryCodes: await codes.allInnerTexts() };
+}
+
+test('a user turns on two-step sign-in and then signs in with a code', async ({ page, system }) => {
+  const bekele = await newUser(page, 'bekele');
+  await signIn(page, bekele);
+  await openMenu(page);
+  await page.getByRole('link', { name: `Your account, ${bekele.username}` }).click();
+  await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible();
+  await expect(page.getByRole('main')).toContainText('Two-step sign-in is off.');
+  await expectAccessible(page);
+
+  await page.getByRole('button', { name: 'Set it up' }).click();
+  const { secret, recoveryCodes } = await connectApp(page);
+  await page.getByRole('button', { name: 'I have kept them safe' }).click();
+  await expect(page.getByRole('main')).toContainText('You have 10 recovery codes left.');
+
+  await page.request.delete('/api/session');
+  await page.goto('/login');
+  await fillIn(page, bekele);
+  await expect(page.getByRole('heading', { name: 'Enter your code' })).toBeVisible();
+  await expect(page.getByRole('alert')).toBeHidden();
+  await expect(page.getByLabel('Code')).toBeFocused();
+  await expectAccessible(page);
+  await page.getByLabel('Code').fill('not-a-code');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('alert')).toContainText('This code is wrong');
+  await expect(page.getByLabel('Code')).toHaveValue('');
+
+  const later = '2026-12-20T09:01:00Z';
+  await system.setClock(later);
+  await page.getByLabel('Code').fill(codeAt(secret, later));
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: `Welcome, ${bekele.username}` })).toBeVisible();
+
+  await page.request.delete('/api/session');
+  await page.goto('/login');
+  await fillIn(page, bekele);
+  await page.getByLabel('Code').fill(recoveryCodes[0]!);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: `Welcome, ${bekele.username}` })).toBeVisible();
+
+  await page.goto('/account');
+  await expect(page.getByRole('main')).toContainText('You have 9 recovery codes left.');
+  await page.getByRole('button', { name: 'Turn it off' }).click();
+  await expect(page.getByLabel('Your password')).toBeFocused();
+  await page.getByLabel('Your password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Turn it off' }).click();
+  await expect(page.getByRole('main')).toContainText('Two-step sign-in is off.');
+});
+
+test('a System Administrator gets no further than setting it up', async ({ page, system }) => {
+  // With an end, because other tests rely on almaz being the only one for good.
+  const chaltu = await newUser(page, 'chaltu', {
+    role: 'system_administrator',
+    endsOn: '2026-12-31',
+  });
+  await system.protectAccounts(true);
+  await signIn(page, chaltu);
+
+  await expect(page.getByRole('heading', { name: 'Set up two-step sign-in' })).toBeVisible();
+  await expect(page.getByRole('navigation')).toHaveCount(0);
+  await expectAccessible(page);
+  await page.goto('/admin/users');
+  await page.getByRole('button', { name: 'Set it up' }).click();
+  await connectApp(page);
+  // The session may be read again at any time, which must not take the codes away.
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByRole('heading', { name: 'Your recovery codes' })).toBeVisible();
+  await page.getByRole('button', { name: 'I have kept them safe' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Users', exact: true })).toBeVisible();
+  await page.goto('/account');
+  await expect(page.getByRole('main')).toContainText('so it cannot be turned off');
+  await expect(page.getByRole('button', { name: 'Turn it off' })).toBeHidden();
+});
+
+test('an unattended page is taken off the screen, and the sign-in page says why', async ({
+  page,
+  system,
+}) => {
+  const dawit = await newUser(page, 'dawit');
+  await system.protectAccounts(true);
+  await page.clock.install();
+  await signIn(page, dawit);
+  await page.goto('/account');
+  await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible();
+
+  // Working without sending anything, such as on a long form, is not being idle.
+  for (const now of ['2026-12-20T09:20:00Z', '2026-12-20T09:40:00Z']) {
+    await system.setClock(now);
+    await page.clock.runFor('19:00');
+    await page.getByLabel('Present password').press('a');
+    const told = page.waitForResponse('**/api/session');
+    await page.clock.runFor('01:00');
+    expect((await told).status()).toBe(200);
+  }
+
+  await system.setClock('2026-12-20T10:11:00Z');
+  await page.clock.runFor('31:00');
+
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText(
+    'You were signed out because you had not used the system for a while. Sign in to go on.',
+  );
+  await expect(page.getByRole('main')).not.toContainText('Your account');
+  await expectAccessible(page);
+
+  await fillIn(page, dawit);
+  await expect(page.getByRole('heading', { name: 'Your account' })).toBeVisible();
+});
+
+for (const { how, end } of [
+  {
+    how: 'by itself',
+    end: (page: Page) => page.clock.runFor('31:00'),
+  },
+  {
+    how: 'without reaching the server',
+    end: async (page: Page) => {
+      await page.route('**/api/**', (route) => route.abort());
+      await page.clock.runFor('31:00');
+      await page.unroute('**/api/**');
+    },
+  },
+  {
+    how: 'when a request finds the session idle',
+    end: (page: Page) =>
+      page
+        .getByRole('link', { name: /^Abel / })
+        .first()
+        .click(),
+  },
+]) {
+  test(`after a page has hidden ${how}, the next user sees nothing of the last one`, async ({
+    page,
+    system,
+  }) => {
+    const first = await newUser(page, 'first', { role: 'records_officer' });
+    const second = await newUser(page, 'second', { role: 'records_officer' });
+    const { fatherName } = uniquePerson('Abel');
+    await page.clock.install();
+    await signIn(page, first);
+    const registered = await page.request.post('/api/people', {
+      data: {
+        ...{ givenName: 'Abel', fatherName, grandfatherName: 'Bekele' },
+        personal: { gender: 'male', birthDate: { date: '2000-09-12', precision: 'day' } },
+        contact: { phones: ['0911 23 45 67'] },
+      },
+    });
+    expect(registered.status()).toBe(201);
+    await system.protectAccounts(true);
+    await page.goto('/members');
+    const person = page.getByRole('row', { name: new RegExp(fatherName) });
+    await expect(person).toBeVisible();
+
+    await system.setClock('2026-12-20T09:31:00Z');
+    await end(page);
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    await expect(page.getByText(fatherName)).toBeHidden();
+
+    // Whatever the page still remembers would show while the server has not answered yet.
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    await page.route('**/api/people?*', async (route) => {
+      await answered;
+      await route.continue();
+    });
+    const asked = page.waitForRequest('**/api/people?*');
+    await fillIn(page, second);
+    if (page.url().endsWith('/login')) await page.waitForURL((url) => url.pathname !== '/login');
+    if (!page.url().endsWith('/members')) {
+      await (await openMenu(page)).getByRole('link', { name: 'Register of people' }).click();
+    }
+    await asked;
+    await expect(page.getByRole('heading', { name: 'Register of people' })).toBeVisible();
+    await expect(page.getByText(fatherName)).toBeHidden();
+
+    answer();
+    await expect(person).toBeVisible();
+  });
+}
+
+test('a page that cannot reach the server hides itself all the same', async ({ page, system }) => {
+  const eden = await newUser(page, 'eden');
+  await system.protectAccounts(true);
+  await page.clock.install();
+  await signIn(page, eden);
+  await expect(page.getByRole('heading', { name: /Welcome/ })).toBeVisible();
+
+  await page.route('**/api/**', (route) => route.abort());
+  await page.clock.runFor('31:00');
+
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+});
+
+test('a System Administrator unlocks a user and resets the password', async ({ page }) => {
+  const fikir = await newUser(page, 'fikir');
+  for (let count = 0; count < 5; count++) {
+    await page.request.post('/api/session', { data: { ...fikir, password: 'forgotten' } });
+  }
+  await signIn(page);
+  await page.goto('/admin/users');
+  const row = page.getByRole('row', { name: new RegExp(fikir.username) });
+  await expect(row).toContainText('Locked');
+  await row.getByRole('link').click();
+  await expect(page.getByRole('main')).toContainText('locked after too many failed attempts');
+  await expectAccessible(page);
+
+  await page.getByRole('button', { name: 'Unlock' }).click();
+  await expect(page.getByRole('status')).toHaveText('The user is unlocked and can try again.');
+  await expect(page.getByRole('main')).toContainText('This user can sign in.');
+
+  await page.getByRole('button', { name: 'Reset the password' }).click();
+  await expect(page.getByLabel('New password')).toHaveAccessibleDescription(
+    /Use at least 12 characters/,
+  );
+  await page.getByLabel('New password').fill('a-better-passphrase');
+  await page.getByRole('button', { name: 'Reset the password' }).click();
+  await expect(page.getByRole('status')).toHaveText(
+    'Password reset. The user must sign in with the new one.',
+  );
+  const again = await page.request.post('/api/session', {
+    data: { ...fikir, password: 'a-better-passphrase' },
+  });
+  expect(again.status()).toBe(201);
+});
+
+test('a user changes their own password', async ({ page }) => {
+  const genet = await newUser(page, 'genet');
+  await signIn(page, genet);
+  await page.goto('/account');
+
+  await page.getByLabel('Present password').fill('guess');
+  await page.getByLabel('New password').fill('a-better-passphrase');
+  await page.getByRole('button', { name: 'Change the password' }).click();
+  await expect(page.getByRole('alert')).toContainText('The password is wrong');
+  await page.getByLabel('Present password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Change the password' }).click();
+
+  await expect(page.getByRole('status').first()).toHaveText(
+    'Password changed. Your other sessions have ended.',
+  );
+  await expect(page.getByLabel('New password')).toHaveValue('');
+  const old = await page.request.post('/api/session', { data: genet });
+  expect(old.status()).toBe(401);
+});

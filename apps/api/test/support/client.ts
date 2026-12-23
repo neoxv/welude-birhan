@@ -15,7 +15,8 @@ export class TestClient {
     this.#url = url;
   }
 
-  get = (path: string) => this.request('GET', path);
+  get = (path: string, headers?: Record<string, string>) =>
+    this.request('GET', path, undefined, headers);
   post = (path: string, body?: unknown) => this.request('POST', path, body);
   put = (path: string, body?: unknown) => this.request('PUT', path, body);
   patch = (path: string, body?: unknown) => this.request('PATCH', path, body);
@@ -28,8 +29,13 @@ export class TestClient {
     return copy;
   }
 
-  async request(method: string, path: string, body?: unknown): Promise<TestResponse> {
-    const headers = new Headers();
+  async request(
+    method: string,
+    path: string,
+    body?: unknown,
+    extraHeaders?: Record<string, string>,
+  ): Promise<TestResponse> {
+    const headers = new Headers(extraHeaders);
     if (this.#cookies.size > 0) {
       headers.set('cookie', [...this.#cookies].map((cookie) => cookie.join('=')).join('; '));
     }

@@ -15,7 +15,7 @@ import { ApiError } from './api-error.ts';
 /** Who may use a route. The identity module's guard enforces it. */
 export type RouteAccess =
   | { to: 'everyone' }
-  | { to: 'signed-in' }
+  | { to: 'signed-in'; beforeTwoStep: boolean }
   | { to: 'permitted'; anyOf: Permission[]; inSection: boolean };
 
 export const ROUTE_ACCESS = 'access.route';
@@ -24,8 +24,13 @@ const stateAccess = (access: RouteAccess) => SetMetadata(ROUTE_ACCESS, access);
 /** Opens a route to people who have not signed in. */
 export const Public = () => stateAccess({ to: 'everyone' });
 
-/** For a route that serves any signed-in user, whatever their roles, such as their own settings. */
-export const AnyUser = () => stateAccess({ to: 'signed-in' });
+/**
+ * For a route that serves any signed-in user, whatever their roles, such as their own settings.
+ * `beforeTwoStep` opens it also to a System Administrator who has yet to set up two-step sign-in,
+ * which only the routes on the way there need.
+ */
+export const AnyUser = ({ beforeTwoStep = false } = {}) =>
+  stateAccess({ to: 'signed-in', beforeTwoStep });
 
 /** Admits users who have one of these permissions for the whole school. */
 export const Allow = (...anyOf: Permission[]) =>
