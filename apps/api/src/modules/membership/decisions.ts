@@ -2,11 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { Access } from '@wbssms/shared/access';
 import type { IsoDate } from '@wbssms/shared/calendar';
-import type {
-  CategoryDecision,
-  NewDecision,
-  PossibleDecisions,
-  StatusDecision,
+import {
+  type CategoryDecision,
+  type NewDecision,
+  type PossibleDecisions,
+  referencesFor,
+  type StatusDecision,
 } from '@wbssms/shared/decisions';
 import { Category, Status } from '@wbssms/shared/standing';
 import { NoAccess, type User } from '../../platform/access.ts';
@@ -151,14 +152,8 @@ export class Decisions {
       );
     }
     if (decision.status !== 'terminated') return;
-    const { terminationReasonId, decisionReference, letterReference } = decision;
-    const { code } = await this.lists.require('termination_reasons', terminationReasonId);
-    const missing = [
-      ...(code !== 'death' && code !== 'withdrawal' && !decisionReference
-        ? ['decisionReference']
-        : []),
-      ...(code === 'transfer_out' && !letterReference ? ['letterReference'] : []),
-    ];
+    const { code } = await this.lists.require('termination_reasons', decision.terminationReasonId);
+    const missing = referencesFor(code).filter((reference) => !decision[reference]);
     if (missing.length === 0) return;
     throw new ApiError(
       HttpStatus.BAD_REQUEST,

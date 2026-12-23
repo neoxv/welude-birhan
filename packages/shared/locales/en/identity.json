@@ -107,6 +107,16 @@
     "unlock": "Unlock",
     "unlocked": "The user is unlocked and can try again."
   },
+  "userPerson": {
+    "title": "Who this is",
+    "none": "Not linked to anyone in the register.",
+    "explanation": "An HR Head has to be linked before they can record decisions, and can never record one about a person they were linked to. Check that it is the right person.",
+    "own": "This is your own account. Another System Administrator says who you are.",
+    "link": "Link",
+    "linked": "The user is linked to this person.",
+    "unlink": "Remove the link",
+    "unlinked": "The user is no longer linked to anyone."
+  },
   "userProtection": {
     "title": "Password and two-step sign-in",
     "own": "Change your own password and two-step sign-in under Your account.",

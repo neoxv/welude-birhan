@@ -60,6 +60,74 @@
     "none": "No Form can be filed for this person now.",
     "done": "The Form is filed. The Member Number is {{memberNumber}}."
   },
+  "decisions": {
+    "title": "Record a decision",
+    "explanation": "Record what was decided on paper. It cannot be removed, only followed by another decision.",
+    "startsOnHint": "The day from which the decision counts. It may have passed.",
+    "startsOnMissing": "Enter the first day",
+    "which": "Decision",
+    "whichMissing": "Choose what was decided",
+    "choices": {
+      "probation": "Readmission",
+      "active": "Return to Active",
+      "on_leave": "Leave",
+      "suspended": "Suspension",
+      "terminated": "Termination",
+      "special_regular": "Special Regular",
+      "section": "Move to another Section"
+    },
+    "meaning": {
+      "probation": "The Member comes back on Probation and keeps the Member Number.",
+      "active": "What the Member is on now ends on the day before.",
+      "on_leave": "The Member stays away for a while with the agreement of the school.",
+      "suspended": "The Member may not take part for a while.",
+      "terminated": "The Membership ends. The record is kept.",
+      "special_regular": "The Member no longer has to attend the regular programs.",
+      "section": "The Member Number does not change."
+    },
+    "section": "New Section",
+    "sectionMissing": "Choose the Section",
+    "endsOnHint": {
+      "on_leave": "The Member is Active again on the next day. Leave it empty if the end is not known.",
+      "suspended": "The Member is Active again on the next day.",
+      "probation": "The Member is Active again on the next day, except a Candidate, who needs a Permanent Form. Leave it empty if the end is not known."
+    },
+    "endsOnWrong": "Enter the last day. It cannot be before the first day.",
+    "reasonHint": "In English. Only HR can read it.",
+    "reasonWrong": "Enter it in English, in at most 500 letters",
+    "optional": "{{hint}} Leave it empty if there is none.",
+    "terminationReasonMissing": "Choose the reason",
+    "replaces": "A change recorded for {{date}} will be replaced.",
+    "earliest": {
+      "status": "The Status can change from {{date}} on.",
+      "category": "The Category can change from {{date}} on.",
+      "section": "The Section can change from {{date}} on."
+    },
+    "regularYears_one": "{{count}} completed year as a Regular Member is on record. Special Regular takes more than {{needed}}.",
+    "regularYears_other": "{{count}} completed years as a Regular Member are on record. Special Regular takes more than {{needed}}.",
+    "blocked": {
+      "own_record": "This is your own record. Another HR Head records decisions about you.",
+      "user_unknown": "You cannot record decisions yet. A System Administrator has to link your account to you in the register first."
+    },
+    "submit": "Record the decision",
+    "done": "The decision is recorded."
+  },
+  "timeline": {
+    "title": "Timeline",
+    "empty": "Nothing is recorded yet.",
+    "what": "What",
+    "why": "What led to it",
+    "kinds": {
+      "status": "Status",
+      "category": "Category",
+      "section": "Section"
+    },
+    "open": "No end yet",
+    "replaced": "Never applied: another change took its place",
+    "automatic": "By itself, when the time before it ended",
+    "registration": "Registration",
+    "decision": "Decision"
+  },
   "registered": "The Member is registered. The Member Number is {{memberNumber}}.",
   "filed": "Filed Forms",
   "whichForm": "Form",

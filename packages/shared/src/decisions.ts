@@ -62,6 +62,14 @@ export const StatusDecision = z.discriminatedUnion('status', [
 ]);
 export type StatusDecision = z.infer<typeof StatusDecision>;
 
+/** Which references a termination needs, by the code of its reason. */
+export function referencesFor(
+  code: string | null | undefined,
+): readonly ('decisionReference' | 'letterReference')[] {
+  if (code === 'death' || code === 'withdrawal') return [];
+  return code === 'transfer_out' ? ['decisionReference', 'letterReference'] : ['decisionReference'];
+}
+
 export const CategoryDecision = z.object({
   kind: z.literal('category'),
   category: z.literal('special_regular'),

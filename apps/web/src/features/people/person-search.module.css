@@ -1,0 +1,38 @@
+.search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.found {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.found legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.found label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--touch);
+}
+
+.found input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--green-700);
+}
+
+.found small {
+  display: block;
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
