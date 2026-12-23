@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { auditEntries } from '../support/audit.ts';
 import type { TestClient } from '../support/client.ts';
-import { ExampleMembersModule } from '../support/example-members.ts';
 import { ExampleModule, HANA, YONAS } from '../support/example-module.ts';
+import { queryAsOwner } from '../support/postgres.ts';
 import { startTestSystem, type TestSystem } from '../support/system.ts';
 import { test as testWithSystem } from '../support/test.ts';
 import { createUser, signInWith, type TestUser, YOUTH } from '../support/users.ts';
@@ -22,7 +22,14 @@ let almazId: string;
 let bekele: TestUser;
 
 beforeAll(async () => {
-  system = await startTestSystem({ modules: [ExampleModule, ExampleMembersModule] });
+  system = await startTestSystem({ modules: [ExampleModule] });
+  // The people of the example are not in the register, so their numbers cannot come from a Form.
+  await queryAsOwner(
+    system.database,
+    `INSERT INTO membership.membership (id, person_id, joined_on, member_number) VALUES
+       (gen_random_uuid(), '${HANA.id}', '2026-12-20', 'C190001'),
+       (gen_random_uuid(), '${YONAS.id}', '2026-12-20', 'Y190002')`,
+  );
   const almaz = await system.signInAsAdministrator();
   almazId = (await almaz.get('/api/session')).body.user.id;
   const dawit = await createUser(almaz, 'dawit', [{ role: 'auditor' }]);

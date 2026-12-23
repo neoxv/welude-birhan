@@ -1,0 +1,121 @@
+import { HttpStatus } from '@nestjs/common';
+import { ageOn, daysAfter, type IsoDate, monthsAfter } from '@wbssms/shared/calendar';
+import { type FormType, MEMBERSHIP_AGE } from '@wbssms/shared/membership';
+import { isMinor } from '@wbssms/shared/people';
+import type { Category, Status } from '@wbssms/shared/standing';
+import { ApiError } from '../../platform/api-error.ts';
+import type { PersonOnDay } from '../people/index.ts';
+import type { FormToFile } from './memberships.ts';
+import type { NewStatuses } from './periods.ts';
+
+/** How long the fixed Probations last. */
+const TRANSFER_MONTHS = 3;
+const CLERGY_MONTHS = 6;
+
+/**
+ * Why this person cannot file such a Form on that day, or undefined if they can. The age is that of
+ * the estimate if the birth date is approximate, except that someone counts as a child until they
+ * are certainly 18.
+ */
+export function objectionTo(
+  type: FormType,
+  { birthDate, isLearner, category, status }: PersonOnDay,
+  day: IsoDate,
+): ApiError | undefined {
+  if (!birthDate || !(isLearner || category)) {
+    return new ApiError(
+      HttpStatus.CONFLICT,
+      'membership.not_registered',
+      'The person is on record only for someone else, without a gender and birth date',
+    );
+  }
+  if (category) {
+    if (status === 'terminated') {
+      return new ApiError(
+        HttpStatus.CONFLICT,
+        'membership.terminated',
+        'Whoever left the school returns through a readmission, not a Form',
+      );
+    }
+    if (type !== 'permanent') {
+      return new ApiError(HttpStatus.CONFLICT, 'membership.already_member', 'Already a Member');
+    }
+    if (category !== 'child' && category !== 'candidate') {
+      return new ApiError(
+        HttpStatus.CONFLICT,
+        'membership.form_not_needed',
+        'Only a Child or a Candidate becomes Regular with a Permanent Form',
+      );
+    }
+  }
+  if (day < birthDate.date || ageOn(birthDate.date, day) < MEMBERSHIP_AGE) {
+    return new ApiError(
+      HttpStatus.BAD_REQUEST,
+      'membership.too_young',
+      `Nobody becomes a Member before the age of ${MEMBERSHIP_AGE}`,
+    );
+  }
+  if (type === 'child' && !isMinor(birthDate, day)) {
+    return new ApiError(
+      HttpStatus.BAD_REQUEST,
+      'membership.child_form_of_adult',
+      'A Child Form is only for someone under 18',
+    );
+  }
+  if (type === 'permanent' && isMinor(birthDate, day)) {
+    return new ApiError(
+      HttpStatus.BAD_REQUEST,
+      'membership.permanent_form_of_child',
+      'A Permanent Form is only for someone who is 18 or older',
+    );
+  }
+  return undefined;
+}
+
+export const categoryFrom: Record<FormType, Category> = {
+  child: 'child',
+  temporary: 'candidate',
+  permanent: 'regular',
+  honorary: 'honorary',
+};
+
+/** The Status, or several that follow each other, of someone who files this as their first Form. */
+export function statusesFrom(form: FormToFile, startsOn: IsoDate): NewStatuses {
+  switch (form.type) {
+    case 'temporary': {
+      // Nobody becomes Active without a Permanent Form, so even a fixed Probation has no end yet.
+      const isTransfer = form.basis === 'transfer';
+      const probationEndsOn = isTransfer ? lastDayOf(startsOn, TRANSFER_MONTHS) : null;
+      return [{ status: 'probation', startsOn, probationEndsOn }];
+    }
+    case 'permanent': {
+      if (!form.clergy) return [{ status: 'active', startsOn }];
+      const endsOn = lastDayOf(startsOn, CLERGY_MONTHS);
+      return [
+        { status: 'probation', startsOn, endsOn, probationEndsOn: endsOn },
+        { status: 'active', startsOn: daysAfter(endsOn, 1) },
+      ];
+    }
+    case 'child':
+    case 'honorary':
+      return [{ status: 'active', startsOn }];
+  }
+}
+
+/** The same for a Child or Candidate who files a Permanent Form. Undefined if nothing changes. */
+export function statusesAfterPermanentForm(
+  form: Extract<FormToFile, { type: 'permanent' }>,
+  present: { status: Status; endsOn: IsoDate | null; probationEndsOn: IsoDate | null },
+  day: IsoDate,
+): NewStatuses | undefined {
+  // Only a Probation ends with it. Whoever is Active stays so, and a leave goes on.
+  if (present.status !== 'probation') return undefined;
+  if (form.clergy) return statusesFrom(form, day);
+  if (present.endsOn) return undefined;
+  const { probationEndsOn } = present;
+  const isOver = !probationEndsOn || probationEndsOn < day;
+  return [{ status: 'active', startsOn: isOver ? day : daysAfter(probationEndsOn, 1) }];
+}
+
+const lastDayOf = (startsOn: IsoDate, months: number): IsoDate =>
+  daysAfter(monthsAfter(startsOn, months), -1);

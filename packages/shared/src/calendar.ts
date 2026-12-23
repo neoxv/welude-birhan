@@ -102,6 +102,24 @@ export function yearsBefore(date: IsoDate, years: number): IsoDate {
   });
 }
 
+/**
+ * The same Ethiopian day some months later, for a term such as three months. A year has twelve of
+ * them: the few days of Pagume count as the end of the month before.
+ */
+export function monthsAfter(date: IsoDate, months: number): IsoDate {
+  const { year, month, day } = toEthiopian(date);
+  const isPagume = month === 13;
+  const later = year * 12 + (isPagume ? 12 : month) - 1 + months;
+  return toGregorian({
+    year: Math.floor(later / 12),
+    month: (later % 12) + 1,
+    day: isPagume ? 30 : day,
+  });
+}
+
+/** The date some days later. */
+export const daysAfter = (date: IsoDate, days: number): IsoDate => dateOf(dayNumberOf(date) + days);
+
 export const isApproximate = ({ precision }: RecordedDate): boolean => precision !== 'day';
 
 /**

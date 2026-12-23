@@ -1,0 +1,109 @@
+{
+  "title": "አባልነት",
+  "notYet": "ገና አባል አይደለም። ቅጽ ሲሞላ የአባልነት ቁጥር፣ የአባልነት ዓይነት እና ሁኔታ ይሰጠዋል።",
+  "categories": {
+    "child": "ሕጻን",
+    "candidate": "እጩ",
+    "regular": "መደበኛ",
+    "special_regular": "ልዩ መደበኛ",
+    "honorary": "የክብር"
+  },
+  "statuses": {
+    "probation": "በሙከራ ላይ",
+    "active": "ንቁ",
+    "on_leave": "በፈቃድ ላይ",
+    "suspended": "የታገደ",
+    "terminated": "የተቋረጠ"
+  },
+  "since": "{{standing}}፣ ከ{{date}} ጀምሮ",
+  "sinceUntil": "{{standing}}፣ ከ{{from}} እስከ {{to}}",
+  "stillPermanentForm": "{{date}}። ቋሚ ቅጽ እስኪሞላ ድረስ ሙከራው ይቀጥላል።",
+  "forms": {
+    "child": "የሕጻናት ቅጽ",
+    "temporary": "ጊዜያዊ ቅጽ",
+    "permanent": "ቋሚ ቅጽ",
+    "honorary": "የክብር አባልነት ቅጽ"
+  },
+  "rules": {
+    "child": "ከ4 እስከ 17 ዓመት ለሆነና አሳዳጊ ላለው። የሕጻን አባል እና ንቁ ይሆናል።",
+    "temporary": "የአንደኛ ዓመት የመጀመሪያውን መንፈቅ ላጠናቀቀ ወይም ከሌላ ሰንበት ትምህርት ቤት ለመጣ። በሙከራ ላይ ያለ እጩ ይሆናል፦ በዝውውር ለመጣ ለሦስት ወር፣ ለሌላው እስከ ቋሚ ቅጽ።",
+    "permanent": "18 ዓመት ወይም ከዚያ በላይ ለሆነና ሁለተኛ ዓመትን ላጠናቀቀ። መደበኛ እና ንቁ ይሆናል። አዲስ የሆኑ ካህናትና ዲያቆናት በመጀመሪያ ለስድስት ወር በሙከራ ላይ ይቆያሉ።",
+    "honorary": "ለትምህርት ቤቱ አስተዋጽኦ ላደረገ፣ በውሳኔ። የክብር አባል እና ንቁ ይሆናል።"
+  },
+  "bases": {
+    "first_semester": "የአንደኛ ዓመት የመጀመሪያውን መንፈቅ አጠናቅቋል",
+    "transfer": "ከሌላ ሰንበት ትምህርት ቤት መጥቷል"
+  },
+  "form": {
+    "join": "ቅጽ",
+    "asLearner": "የለም፦ እንደ ተማሪ መዝግብ",
+    "joinHint": "ያለ ቅጽ የሚከታተል ሰው ተማሪ ነው። በኋላ ቅጽ መሙላት ይችላል፤ መዝገቡም ያው ይሆናል።",
+    "which": "የትኛው ቅጽ",
+    "basis": "የጊዜያዊ ቅጹ ምክንያት",
+    "basisMissing": "ምክንያቱን ይምረጡ",
+    "semesterVerified": "የአንደኛ ዓመት የመጀመሪያ መንፈቅ ማስረጃን አይቻለሁ",
+    "yearVerified": "ሁለተኛ ዓመት መጠናቀቁን የሚያሳይ ማስረጃ አይቻለሁ",
+    "believerDeclared": "ሰውየው የእምነት መግለጫውን ፈርሟል",
+    "bylawsAccepted": "ሰውየው ውስጠ ደንቡን ተቀብሏል",
+    "confirmMissing": "ይህ ለቅጹ ያስፈልጋል",
+    "clergy": "ካህን ወይም ዲያቆን ነው",
+    "churchEducationHint": "ማስረጃው ምን እንደሆነ፣ ለምሳሌ የምስክር ወረቀት ቁጥር።",
+    "referenceHint": "በወረቀቱ ላይ እንደተጻፈው።",
+    "oldPaperIdHint": "በድሮው ወረቀት ላይ ያለው ቁጥር፣ ካለ። ሰውየው በዚህ ቁጥር ሊገኝ ይችላል።",
+    "textMissing": "ቢበዛ በ100 ፊደላት ያስገቡት",
+    "schoolMissing": "በእንግሊዝኛ፣ ቢበዛ በ100 ፊደላት ያስገቡት"
+  },
+  "file": {
+    "title": "ቅጽ መዝግብ",
+    "submit": "ቅጹን መዝግብ",
+    "none": "አሁን ለዚህ ሰው የሚመዘገብ ቅጽ የለም።",
+    "done": "ቅጹ ተመዝግቧል። የአባልነት ቁጥሩ {{memberNumber}} ነው።"
+  },
+  "registered": "አባሉ ተመዝግቧል። የአባልነት ቁጥሩ {{memberNumber}} ነው።",
+  "filed": "የተመዘገቡ ቅጾች",
+  "whichForm": "ቅጽ",
+  "evidence": "በቅጹ ላይ ያለው",
+  "verified": "መጠናቀቁ ተረጋግጧል",
+  "notVerified": "መጠናቀቁ አልተረጋገጠም",
+  "said": "{{field}}፦ {{value}}",
+  "fields": {
+    "type": "ቅጽ",
+    "filedOn": "የተመዘገበበት ቀን",
+    "memberNumber": "የአባልነት ቁጥር",
+    "joinedOn": "አባል የሆነበት ቀን",
+    "oldPaperId": "የድሮ ወረቀት ቁጥር",
+    "category": "የአባልነት ዓይነት",
+    "status": "ሁኔታ",
+    "probationEndsOn": "የሙከራ ጊዜ ማብቂያ",
+    "completionVerified": "መጠናቀቁ ተረጋግጧል",
+    "formerSchool": "የቀድሞ ሰንበት ትምህርት ቤት",
+    "letterReference": "የዝውውር ደብዳቤ ቁጥር",
+    "believerDeclared": "የእምነት መግለጫ",
+    "bylawsAccepted": "ውስጠ ደንቡን ተቀብሏል",
+    "churchEducation": "የቤተ ክርስቲያን ትምህርት ማስረጃ",
+    "decisionReference": "የውሳኔ ቁጥር"
+  },
+  "values": {
+    "type": "$t(membership:forms.{{value}})",
+    "category": "$t(membership:categories.{{value}})",
+    "status": "$t(membership:statuses.{{value}})"
+  },
+  "audit": {
+    "form_filed": "ቅጽ ተመዝግቧል"
+  },
+  "records": {
+    "form": "ቅጽ"
+  },
+  "errors": {
+    "not_registered": "ይህ ሰው የተመዘገበው ለሌላ ሰው ብቻ ነው፤ ጾታውና የትውልድ ቀኑ አልተመዘገቡም። ቅጽ ከመሙላቱ በፊት መመዝገብ አለበት።",
+    "terminated": "ይህ ሰው ትምህርት ቤቱን ለቋል። በመጀመሪያ የሰው ኃይል ኃላፊው ዳግም መቀበሉን ይመዘግባል።",
+    "already_member": "ይህ ሰው ቀድሞውኑ አባል ነው። ሊከተል የሚችለው ቋሚ ቅጽ ብቻ ነው።",
+    "form_not_needed": "ይህ አባል ሌላ ቅጽ አያስፈልገውም።",
+    "too_young": "ማንም ከ4 ዓመት በፊት አባል ሊሆን አይችልም።",
+    "child_form_of_adult": "የሕጻናት ቅጽ ከ18 ዓመት በታች ለሆኑ ብቻ ነው።",
+    "permanent_form_of_child": "ቋሚ ቅጽ በእርግጠኝነት 18 ዓመት ወይም ከዚያ በላይ ለሆኑ ብቻ ነው። የትውልድ ቀኑ በግምት ከሆነ ሊሆን የሚችለው የመጨረሻ ቀን እስኪያልፍ ይጠብቁ፣ ወይም ያስተካክሉት።",
+    "joined_in_future": "አባል የሆነበት ቀን ገና ያልደረሰ ነው። ያረጋግጡት።",
+    "section_needed": "ለዚህ ዕድሜ የተመደበ የዕድሜ ክፍል የለም፤ የአባልነት ቁጥሩ በክፍሉ ፊደል ይጀምራል። የክፍሎቹን ዕድሜ እንዲያረጋግጥ የሥርዓት አስተዳዳሪን ይጠይቁ።",
+    "numbers_used_up": "የዚህ የዕድሜ ክፍል እና ዓመት የአባልነት ቁጥሮች በሙሉ ተሰጥተዋል። ረዘም ያሉ ቁጥሮችን እንዲፈቅድ የሥርዓት አስተዳዳሪን ይጠይቁ። ምንም አልተቀመጠም።"
+  }
+}

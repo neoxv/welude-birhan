@@ -8,6 +8,7 @@ import {
   type EnteredDate,
   enteredAs,
   formatDate,
+  monthsAfter,
   problemWith,
   recordBirth,
   recordDate,
@@ -300,6 +301,21 @@ describe('recording a birth date, which cannot be in the future', () => {
     ],
   ])('%s has not begun, so nobody can be born in it', (_, day, entered) => {
     expect(recordBirth(recordDate(entered, day), day)).toBeUndefined();
+  });
+});
+
+describe('some months later', () => {
+  const [year, tahsas, pagume] = [2019, 4, 13];
+  // The five or six days of Pagume are not counted as a month: nobody means them by one.
+  test.each([
+    ['within a year', { year, month: tahsas, day: 11 }, 3, { year, month: 7, day: 11 }],
+    ['half a year', { year, month: tahsas, day: 30 }, 6, { year, month: 10, day: 30 }],
+    ['over Pagume', { year, month: 12, day: 15 }, 3, { year: 2020, month: 3, day: 15 }],
+    ['into the first month', { year, month: 10, day: 1 }, 3, { year: 2020, month: 1, day: 1 }],
+    ['into the last month', { year, month: 9, day: 5 }, 3, { year, month: 12, day: 5 }],
+    ['from Pagume', { year, month: pagume, day: 5 }, 3, { year: 2020, month: 3, day: 30 }],
+  ])('%s', (_, from, months, expected) => {
+    expect(toEthiopian(monthsAfter(toGregorian(from), months))).toEqual(expected);
   });
 });
 

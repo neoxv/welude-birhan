@@ -1,4 +1,4 @@
-import type { ListName, UnitType } from '@wbssms/shared/settings';
+import type { ListName, MemberNumberFormat, UnitType } from '@wbssms/shared/settings';
 import { boolean, date, integer, pgSchema, text, uuid } from 'drizzle-orm/pg-core';
 
 const settings = pgSchema('settings');
@@ -43,4 +43,9 @@ export const thresholds = settings.table('thresholds', {
   idleMinutes: integer('idle_minutes').notNull(),
   lateGraceMinutes: integer('late_grace_minutes').notNull(),
   lockingDays: integer('locking_days').notNull(),
+});
+
+export const memberNumberFormat = settings.table('member_number_format', {
+  separator: text('separator').$type<MemberNumberFormat['separator']>().notNull(),
+  sequenceDigits: integer('sequence_digits').notNull(),
 });

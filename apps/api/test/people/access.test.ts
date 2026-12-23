@@ -10,7 +10,10 @@ import { CHILDREN, signInWith, YOUTH } from '../support/users.ts';
 /** What each role reaches on the routes about people. */
 
 const refused = [403, 'app.no_access'];
-const basic = ['fatherName', 'givenName', 'grandfatherName', 'id', 'isLearner', 'sectionId'];
+const basic = [
+  ...['category', 'fatherName', 'givenName', 'grandfatherName', 'id', 'isLearner'],
+  ...['memberNumber', 'sectionId', 'status'],
+];
 const personal = [...basic, 'contact', 'missing', 'personal', 'work'].sort();
 
 describe('each role', () => {

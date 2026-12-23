@@ -1,6 +1,7 @@
 import { z, type ZodType } from 'zod';
 import { inFieldGroup } from './access.ts';
 import { ageOn, IsoDate, RecordedDate } from './calendar.ts';
+import { Standing } from './standing.ts';
 
 /** Free text in a record of a person. In English, as is everything outside the translation files. */
 const EnglishText = z
@@ -153,6 +154,8 @@ export const PersonSummary = Names.extend({
   sectionId: z.uuid().nullable(),
   /** Registered to study or attend, without a Membership and so without a Member Number. */
   isLearner: z.boolean(),
+  /** The Member Number, Category and Status. */
+  ...Standing.shape,
 });
 export type PersonSummary = z.infer<typeof PersonSummary>;
 
