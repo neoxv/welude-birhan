@@ -1,0 +1,31 @@
+.question {
+  display: grid;
+  justify-items: start;
+  min-width: 0;
+  max-width: 44rem;
+  gap: var(--space-4);
+}
+
+.question > * {
+  max-width: 100%;
+}
+
+.match {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  gap: var(--space-4);
+  padding-bottom: var(--space-6);
+  border-bottom: 1px solid var(--line);
+}
+
+.answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+/* Two people have to fit beside each other on a phone. */
+.match td {
+  overflow-wrap: anywhere;
+}

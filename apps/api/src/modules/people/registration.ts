@@ -10,8 +10,10 @@ import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
 import { AuditTrail, changesBetween } from '../audit/index.ts';
 import { Lists, Sections } from '../settings/index.ts';
+import { Duplicates } from './duplicates.ts';
 import { Family } from './family.ts';
 import type { PersonOnDay } from './people.ts';
+import type { KnownPeople } from './known-people.ts';
 import { changesOf, columnsOf, requireOfferedItems } from './person-details.ts';
 import { SectionPeriods } from './section-periods.ts';
 import { person } from './tables.ts';
@@ -27,13 +29,21 @@ export class Registration {
     @Inject(Lists) private readonly lists: Lists,
     @Inject(SectionPeriods) private readonly sectionPeriods: SectionPeriods,
     @Inject(Family) private readonly family: Family,
+    @Inject(Duplicates) private readonly duplicates: Duplicates,
   ) {}
 
   /**
    * Registers a newcomer as a Learner from today on. First come the checks that need nothing saved;
-   * then everything is saved in one transaction, a new guardian too, or nothing is.
+   * then everything is saved in one transaction, a new guardian too, or nothing is. It is refused
+   * while anyone whom the newcomer or the new guardian resembles is undecided.
+   *
+   * To register many in one transaction, ask `Duplicates.known()` once in it and pass that on.
    */
-  async registerLearner(newcomer: NewPerson, access: Access): Promise<{ id: string }> {
+  async registerLearner(
+    newcomer: NewPerson,
+    access: Access,
+    known?: KnownPeople,
+  ): Promise<{ id: string }> {
     const today = this.clock.today();
     const birthDate = possibleBirth(newcomer.personal.birthDate, today);
     const sectionId = await this.#sectionFor(newcomer.sectionId, ageOn(birthDate.date, today));
@@ -46,6 +56,7 @@ export class Registration {
       personal: { ...newcomer.personal, birthDate },
     });
     return this.database.transaction(async () => {
+      const others = known ?? (await this.duplicates.known());
       await this.database.connection
         .insert(person)
         .values({ ...details, id, learnerFrom: today, registeredAt: this.clock.now() });
@@ -60,7 +71,8 @@ export class Registration {
           ...changesBetween(null, { sectionId }, { sensitive: [] }),
         },
       });
-      await this.family.begin(id, newcomer.family, access);
+      const guardianId = await this.family.begin(id, newcomer.family, access);
+      await this.#requireDecisions(others, { ...newcomer, id, birthDate }, guardianId, access);
       return { id };
     });
   }
@@ -83,6 +95,34 @@ export class Registration {
       changes: changesBetween(null, { sectionId }, { sensitive: [] }),
     });
     return sectionId;
+  }
+
+  /** Last of all, so that the officer is asked about duplicates only once the rest is right. */
+  async #requireDecisions(
+    known: KnownPeople,
+    newcomer: NewPerson & { id: string; birthDate: RecordedDate },
+    guardianId: string | undefined,
+    access: Access,
+  ): Promise<void> {
+    const relative = newcomer.family.guardian?.relative;
+    const isNew = relative?.kind === 'new';
+    const guardianPhones = isNew ? relative.phones : guardianId && known.get(guardianId)?.phones;
+    await this.duplicates.requireDecisions(known, [
+      {
+        id: newcomer.id,
+        someone: {
+          ...newcomer,
+          phones: newcomer.contact.phones,
+          guardianPhones: guardianPhones || [],
+        },
+        notDuplicateOf: newcomer.notDuplicateOf,
+        path: '',
+        reach: this.family.reach('learner', access),
+      },
+      ...(isNew && guardianId
+        ? [this.family.newRelative(guardianId, relative, 'family.guardian.relative', access)]
+        : []),
+    ]);
   }
 
   /** The Section that was chosen, or else the one that fits the age. Null if they are too young. */

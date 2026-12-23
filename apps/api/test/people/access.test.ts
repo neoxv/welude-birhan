@@ -1,7 +1,7 @@
 import type { Role } from '@wbssms/shared/identity';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { auditEntries } from '../support/audit.ts';
-import { bornOn, HANA, moveToSection, register, YONAS } from '../support/people.ts';
+import { answered, bornOn, HANA, moveToSection, register, YONAS } from '../support/people.ts';
 import { JUNIORS } from '../support/settings.ts';
 import { startTestSystem, type TestSystem } from '../support/system.ts';
 import { test as testAlone } from '../support/test.ts';
@@ -64,7 +64,8 @@ describe('each role', () => {
     }
     expect(await views()).toBe(viewsBefore + logged);
 
-    const attempt = await browser.post('/api/people', { ...YONAS, givenName: 'Abel' });
+    const abel = await answered(browser, { ...YONAS, givenName: 'Abel' });
+    const attempt = await browser.post('/api/people', abel);
     expect(attempt.status).toBe(registers ? 201 : 403);
   });
 
@@ -160,7 +161,7 @@ describe('each role', () => {
       expect((await browser.get(`/api/people/${id}`)).status).toBe(403);
     }
     // The Section Head's part does not register, not even in that Section.
-    expect((await browser.post('/api/people', YONAS)).status).toBe(201);
+    expect((await browser.post('/api/people', await answered(browser, YONAS))).status).toBe(201);
     for (const other of [HANA, { ...HANA, sectionId: JUNIORS }]) {
       expect((await browser.post('/api/people', other)).status).toBe(403);
     }

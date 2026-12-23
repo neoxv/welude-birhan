@@ -89,10 +89,21 @@ export const WorkDetails = z.object({
 });
 export type WorkDetails = z.infer<typeof WorkDetails>;
 
+/**
+ * People on record whom someone new resembles, and who are somebody else: the officer saw them and
+ * decided so. While one is missing here, saving is refused with 409 `duplicates.undecided`, and
+ * `POST /duplicates/search` shows who it is.
+ */
+const NotDuplicateOf = z.array(z.uuid()).max(100).default([]);
+
 /** Someone to record as family: a person on record already, or a new one who need not be a Learner. */
 export const Relative = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('existing'), id: z.uuid() }),
-  Names.extend({ kind: z.literal('new'), phones: z.array(PhoneNumber).max(5).default([]) }),
+  Names.extend({
+    kind: z.literal('new'),
+    phones: z.array(PhoneNumber).max(5).default([]),
+    notDuplicateOf: NotDuplicateOf,
+  }),
 ]);
 export type Relative = z.infer<typeof Relative>;
 
@@ -127,6 +138,7 @@ export const NewPerson = Names.extend({
   contact: ContactDetails,
   work: WorkDetails.prefault({}),
   family: NewFamily.prefault({}),
+  notDuplicateOf: NotDuplicateOf,
 });
 export type NewPerson = z.infer<typeof NewPerson>;
 

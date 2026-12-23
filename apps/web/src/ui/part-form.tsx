@@ -9,14 +9,16 @@ interface Props {
   busy: boolean;
   error: unknown;
   form: Ref<HTMLFormElement>;
+  /** Keeps what was typed while something else takes its place. */
+  hidden?: boolean;
   onSubmit: (form: HTMLFormElement) => void;
   children: ReactNode;
 }
 
 /** A form in the middle of a page that stays closed until it is needed. */
-export function PartForm({ title, submit, busy, error, form, onSubmit, children }: Props) {
+export function PartForm({ title, submit, busy, error, form, hidden, onSubmit, children }: Props) {
   return (
-    <details className={styles.part}>
+    <details className={styles.part} hidden={hidden}>
       <summary>{title}</summary>
       <form
         ref={form}

@@ -3,3 +3,6 @@ export { PeopleModule as default } from './people.module.ts';
 export { People, type PersonOnDay } from './people.ts';
 export { Standings } from './standings.ts';
 export { Registration } from './registration.ts';
+export { Duplicates } from './duplicates.ts';
+export type { KnownPeople, Match, Someone } from './known-people.ts';
+export { beginningsOf, soundAlike, soundKey } from './sounds.ts';
