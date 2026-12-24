@@ -3,7 +3,9 @@ import { fullName } from '@wbssms/shared/people';
 import { useTranslation } from 'react-i18next';
 import { ApiFailure } from '../../../api.ts';
 import { useAbout } from '../attendance.ts';
-import type { Sight } from './scans.ts';
+import { LastScans } from './last-scans.tsx';
+import { isRefused } from './refused.ts';
+import type { PastScan, Sight } from './scans.ts';
 import styles from './scanner.module.css';
 
 interface Props {
@@ -13,6 +15,7 @@ interface Props {
   result: ScanResult | undefined;
   error: Error | null;
   sight: Sight;
+  past: PastScan[];
   showTime: (recordedAt: string) => string;
 }
 
@@ -20,9 +23,12 @@ interface Props {
  * What came of the last scan, to be understood at a glance. Each kind has a colour, a sign, a frame
  * and words of its own, so that no two differ only by red and green.
  */
-export function Result({ number, isWaiting, result, error, sight, showTime }: Props) {
+export function Result({ number, isWaiting, result, error, sight, past, showTime }: Props) {
   const { t } = useTranslation();
   const isShown = !isWaiting && (result ?? error);
+  // Only what the operator can do something about is said beside a result.
+  const isUrgent = sight === 'several' || sight === 'unread';
+  const hint = !isWaiting && sight && (isUrgent || !isShown) && hints[sight];
   return (
     <div className={styles.results}>
       {/* It stays on the page and is emptied for each scan, so that two equal results are both read out. */}
@@ -34,17 +40,37 @@ export function Result({ number, isWaiting, result, error, sight, showTime }: Pr
         )}
       </div>
       {isWaiting && <p className={styles.waiting}>{t('attendance:scanner.checking')}</p>}
-      {!isWaiting && (sight === 'several' || (sight && !isShown)) && (
+      {hint && (
         <p role="status" className={styles.hint}>
-          {sight === 'several' ? t('attendance:scanner.several') : t('attendance:scanner.ready')}
+          {t(`attendance:scanner.${hint}`)}
         </p>
       )}
+      {/* In the place of a result, so that the picture of the camera keeps its size. */}
+      {!isWaiting && !isShown && !isUrgent && <LastScans scans={past} />}
     </div>
   );
 }
 
+const hints = { clear: 'ready', several: 'several', unread: 'unread', quiet: 'quiet' } as const;
+
 function Came({ result, showTime }: { result: ScanResult; showTime: Props['showTime'] }) {
   const { t } = useTranslation();
+  if (result.outcome === 'refused' && result.record) {
+    return (
+      <div className={styles.repeat}>
+        <Sign of="repeat" />
+        <strong>
+          {t('attendance:scanner.repeat', { time: showTime(result.record.recordedAt) })}
+        </strong>
+        {result.person && <Person person={result.person} />}
+        <p className={styles.notice}>
+          {result.reason === 'card_cancelled'
+            ? t('attendance:scanner.oldCard')
+            : t(`attendance:scanner.refusals.${result.reason}`)}
+        </p>
+      </div>
+    );
+  }
   if (result.outcome === 'refused') {
     return (
       <div className={styles.refused}>
@@ -78,9 +104,9 @@ function Came({ result, showTime }: { result: ScanResult; showTime: Props['showT
 /** The person was refused by a rule, or nobody knows: then it says that nothing is confirmed. */
 function Failed({ error }: { error: Error }) {
   const { t } = useTranslation();
-  const { code, status = 0 } = error instanceof ApiFailure ? error : { code: 'app.unexpected' };
+  const code = error instanceof ApiFailure ? error.code : 'app.unexpected';
   const [area, reason] = code.split('.');
-  const isRefusal = status >= 400 && status < 500;
+  const isRefusal = isRefused(error);
   return (
     <div className={styles.refused}>
       <Sign of="refused" />
