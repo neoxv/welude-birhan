@@ -65,6 +65,13 @@ export interface Step {
   statuses: readonly StatusPeriod[];
   /** Whether a correction made it what it is, so that its periods have to be found out again. */
   isCorrected?: boolean;
+  /**
+   * Whether a Membership began with it that was joined with an older one, and was declared right. The
+   * older one counts until the day before, and nothing of it goes on.
+   */
+  beginsAnew?: boolean;
+  /** The Form that was on record in its place, if a correction made it another one. */
+  wrongForm?: FormToFile;
 }
 
 export interface OnRecord {
@@ -81,11 +88,24 @@ export const changesCategory = (step: Step): boolean =>
   isForm(step) ||
   (typeof step.what === 'object' && 'decided' in step.what && step.what.decided.category !== null);
 
-/** The steps that have begun and led to what is so, and the changes that are still to come. */
+/** The steps of the Membership that counts today: of the last one, if several were joined. */
+export const ofLastMembership = <T extends Step>(steps: readonly T[]): T[] =>
+  steps.slice(
+    Math.max(
+      steps.findLastIndex(({ beginsAnew }) => beginsAnew),
+      0,
+    ),
+  );
+
+/**
+ * The steps that have begun and led to what is so, and the changes that are still to come. With the
+ * days on which Memberships began that were joined with this one.
+ */
 export function stepsIn(
   { categories, statuses }: OnRecord,
   forms: ReadonlyMap<string, { form: FormToFile; recordedAt: Date }>,
   decisions: ReadonlyMap<string, typeof decision.$inferSelect>,
+  beginnings: ReadonlySet<IsoDate>,
   today: IsoDate,
 ) {
   const ofCategory = plansApart(categories, today);
@@ -105,12 +125,38 @@ export function stepsIn(
       what: form ? { form: form.form } : decided ? { decided } : byAge ? 'age' : 'unknown',
     };
   });
+  const ordered = inOrder(steps);
   return {
-    steps: inOrder(steps),
+    steps: ordered.map((step, index) =>
+      isForm(step) &&
+      beginnings.has(step.on) &&
+      index > 0 &&
+      !followsFrom(ordered.slice(0, index), step)
+        ? { ...step, beginsAnew: true }
+        : step,
+    ),
     plans: { categories: ofCategory.plans, statuses: ofStatus.plans },
   };
 }
 export type Plans = ReturnType<typeof stepsIn>['plans'];
+
+/**
+ * Whether a Form can have been filed by someone who was a Member through these steps. If not, another
+ * Membership began with it. One that agreed with this one may have begun on the same day.
+ */
+function followsFrom(steps: readonly Step[], form: Step): boolean {
+  const category = steps.flatMap(({ categories }) => categories).at(-1)?.category;
+  const status = steps
+    .flatMap(({ statuses }) => statuses)
+    .findLast(({ startsOn }) => startsOn < form.on)?.status;
+  return (
+    (category === 'child' || category === 'candidate') &&
+    status !== 'terminated' &&
+    isPermanent(form) &&
+    // It changes no Status but Probation, while a first Form always leads to one.
+    (status === 'probation') === form.statuses.length > 0
+  );
+}
 
 /** Of one day, the one that was recorded first comes first, and a Form before a decision about it. */
 export const inOrder = (steps: readonly Step[]): Step[] => {
@@ -123,26 +169,43 @@ export const inOrder = (steps: readonly Step[]): Step[] => {
   );
 };
 
-/** Turning 18, for whoever joined as a Child, if it is known when that was and they were Members. */
+/**
+ * With the steps of turning 18 before a day, for whoever joined as a Child, if it is known when that
+ * was and they were Members.
+ */
 export function withComingOfAge(
   steps: readonly Step[],
   birthDate: RecordedDate,
-  today: IsoDate,
+  before: IsoDate,
 ): Step[] {
-  const [first, ...later] = steps;
+  const last = ofLastMembership(steps);
+  const earlier = steps.slice(0, steps.length - last.length);
+  const [first, ...later] = last;
+  if (!first) return [];
+  return [
+    ...withComingOfAge(earlier, birthDate, first.on),
+    first,
+    ...comingOfAgeAfter(first, later, birthDate, before),
+  ];
+}
+
+function comingOfAgeAfter(
+  first: Step,
+  later: readonly Step[],
+  birthDate: RecordedDate,
+  before: IsoDate,
+): readonly Step[] {
   const others = later.filter(({ what }) => what !== 'age');
-  if (!first || !isForm(first) || first.what.form.type !== 'child') {
-    return first ? [first, ...others] : [];
-  }
-  if (later.length > others.length || birthDate.precision !== 'day') return [...steps];
+  if (!isForm(first) || first.what.form.type !== 'child') return others;
+  if (later.length > others.length || birthDate.precision !== 'day') return later;
   const on = turns18(birthDate).latest;
-  const until = others.find(changesCategory)?.on ?? daysAfter(today, 1);
-  if (on <= first.on || on >= until) return [...steps];
+  const until = others.find(changesCategory)?.on ?? before;
+  if (on <= first.on || on >= until) return later;
   const age: Step = {
     ...{ id: randomUUID(), on, recordedAt: new Date(0), what: 'age' },
     ...{ categories: [], statuses: [], isCorrected: true },
   };
-  return [...steps, age];
+  return [...later, age];
 }
 
 /** What follows from a step on that day by the rules, and why it is not possible if it is not. */
@@ -153,7 +216,7 @@ interface Following {
 }
 
 function following(
-  { what, on }: Step,
+  { what, on, beginsAnew }: Step,
   { categories, statuses }: OnRecord,
   birthDate: RecordedDate | null,
   today: IsoDate,
@@ -169,15 +232,18 @@ function following(
   }
   if ('form' in what) {
     const { form } = what;
-    const status = present?.status ?? null;
+    const isFirst = !present || beginsAnew;
+    const standing = isFirst
+      ? { category: null, status: null }
+      : { category, status: present.status };
     return {
       categories: to(categoryFrom[form.type]),
-      statuses: !present
+      statuses: isFirst
         ? statusesFrom(form, on)
         : form.type === 'permanent'
           ? statusesAfterPermanentForm(form, present, on)
           : undefined,
-      objection: objectionTo(form.type, { birthDate, isLearner: true, category, status }, on),
+      objection: objectionTo(form.type, { birthDate, isLearner: true, ...standing }, on),
     };
   }
   const { status, endsOn } = what.decided;
@@ -205,12 +271,15 @@ function periodsFrom(step: Step, { categories, statuses }: Following) {
   };
 }
 
-/** The end of a Probation that a paper told stays, although the rules would lead to another. */
-function asOnPaper({ what, statuses }: Step, found: NewStatuses): NewStatuses {
+/**
+ * The end of a Probation that a paper told stays, although the rules would lead to another. A paper
+ * told it if it is not the one that followed from the Form as it was on record.
+ */
+function asOnPaper({ what, statuses, wrongForm }: Step, found: NewStatuses): NewStatuses {
   const [{ status, startsOn }, next] = found;
   const [old] = statuses;
   if (typeof what !== 'object' || !('form' in what) || !old?.probationEndsOn) return found;
-  const [meant] = statusesFrom(what.form, old.startsOn);
+  const [meant] = statusesFrom(wrongForm ?? what.form, old.startsOn);
   const told = old.probationEndsOn;
   if (status !== 'probation' || told === meant.probationEndsOn || told < startsOn) return found;
   const after: NewStatus[] = next ? [{ ...next, startsOn: daysAfter(told, 1) }] : [];

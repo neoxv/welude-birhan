@@ -165,6 +165,13 @@ test('an old Form counts from the date on the paper, which an HR Head compares l
   await register(page);
   await expect(paper).toContainText('Fill in every part of the date');
   await paper.getByLabel('Year').fill('2017');
+  // An old Form can be filed without its proof. What was ticked before is not lost.
+  const proof = page.getByLabel('Proof that Year 2 is completed');
+  await expect(proof).toHaveValue('true');
+  await proof.selectOption('');
+  await register(page);
+  await expect(proof).toBeFocused();
+  await proof.selectOption('It is missing');
   await expectAccessible(page);
   await register(page);
 
@@ -172,6 +179,7 @@ test('an old Form counts from the date on the paper, which an HR Head compares l
   const main = page.getByRole('main');
   await page.getByRole('link', { name: 'Membership' }).click();
   await expect(main).toContainText('Regular, since 11 Tahsas 2017 E.C.');
+  await expect(main).toContainText('Completion not verified');
 
   await signInAsHrHead(page);
   await page.goto('/follow-up/old-dates');

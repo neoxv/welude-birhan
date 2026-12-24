@@ -241,6 +241,8 @@ The interface is in English by default, with Amharic as an option, and dates use
 **Correcting a Membership.** An HR Head can correct, with a reason, what was copied wrongly: the old paper ID, the day of joining, the day since when someone is Regular, what a Form says, including its type and the "not verified" mark, and a change of Category that never happened.
 
 - What follows from the corrected fact is worked out again by the rules for Forms and decisions: Category, Status, Probation and the years for Special Regular. Everything else on record stays.
+- Whoever was Regular from the first day stays so if only the day of joining is corrected. If the completed years as a Regular Member change, the page tells the old and the new number before it saves.
+- If two Memberships were joined and an HR Head said that the later one is right, the day on which that one began stays. What its Forms say can be corrected.
 - The Member Number stays, also if the year of joining changes.
 - A correction is refused if something that has begun, such as a leave or Special Regular, would not have been possible. What is only planned is called off instead.
 - An old paper ID that somebody else has is accepted once the HR Head confirms that the school gave it twice.
@@ -252,6 +254,7 @@ The interface is in English by default, with Amharic as an option, and dates use
 - The year in the Member Number, the Probation and the day since when someone is Regular follow from this date. So does turning 18: an adult can file the Child Form of their childhood.
 - The date is never in the future, and not before what is on record for the Membership. The age that a Form needs is the age on that day.
 - A date is old if it lies in an earlier Ethiopian year than the day on which it was entered. Old dates count at once. The HR Head has a list of them: of Forms filed by hand, and of imported rows about someone who was a Learner on record already.
+- A Form with an old date can be filed without proof of the completion, and then has the "not verified" mark, as in an import. A new Form needs the proof.
 - The HR Head marks each one as compared with the paper, or corrects it. Nobody marks their own, and an account that is linked to nobody marks none.
 
 **Attendance entered later.** If a Session was not opened within 12 hours after it began, or was left open, an HR Officer can enter who came from a paper list, with a reason.

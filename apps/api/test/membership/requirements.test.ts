@@ -32,22 +32,12 @@ test.for([
     without(FIRST_SEMESTER, 'completionVerified'),
     'form.completionVerified',
   ],
-  [
-    'verified completion of the semester',
-    { ...FIRST_SEMESTER, completionVerified: false },
-    'form.completionVerified',
-  ],
   ['reason for a Temporary Form', without(FIRST_SEMESTER, 'basis'), 'form.basis'],
   ['former school', without(TRANSFER, 'formerSchool'), 'form.formerSchool'],
   ['letter reference', { ...TRANSFER, letterReference: ' ' }, 'form.letterReference'],
   [
     'completion of Year 2',
     without(PERMANENT_FORM, 'completionVerified'),
-    'form.completionVerified',
-  ],
-  [
-    'verified completion of Year 2',
-    { ...PERMANENT_FORM, completionVerified: false },
     'form.completionVerified',
   ],
   ['declaration', { ...PERMANENT_FORM, believerDeclared: false }, 'form.believerDeclared'],

@@ -1,4 +1,4 @@
-import { type FiledForm, FormType } from '@wbssms/shared/membership';
+import { type FiledForm, FormType, isOldDate } from '@wbssms/shared/membership';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Draft, IsWrong } from '../../form.ts';
@@ -60,6 +60,12 @@ export function FormFields({ type, prefix, isWrong, filed }: Props) {
     filed?.type === 'temporary' ? (filed.formerSchool ? 'transfer' : 'first_semester') : '',
   );
   const [isClergy, setIsClergy] = useState(!!filed?.churchEducation);
+  const { today } = useDates();
+  const [start] = useState({ date: today, precision: 'day' as const });
+  const [filedOn, setFiledOn] = useState<DateFieldValue>(start);
+  const [proof, setProof] = useState('');
+  // Whoever types an old paper may have no proof any more, and says so instead of confirming it.
+  const mayBeUnproven = !filed && typeof filedOn === 'object' && isOldDate(filedOn.date, today);
 
   /** Another type of Form asks for something else, which nobody has confirmed yet. */
   const isConfirmed = (field: string) =>
@@ -80,6 +86,35 @@ export function FormFields({ type, prefix, isWrong, filed }: Props) {
       error={isWrong(`${prefix}${field}`) ? t('membership:form.confirmMissing') : undefined}
     />
   );
+  const completion = (part: 'semester' | 'year') => {
+    if (filed) return confirm('completionVerified', t(`membership:form.${part}Verified`));
+    const name = `${prefix}completionVerified`;
+    const error = isWrong(name) ? t('membership:form.confirmMissing') : undefined;
+    return mayBeUnproven ? (
+      <SelectField
+        label={t(`membership:form.${part}Proof`)}
+        name={name}
+        emptyOption={t('people:form.choose')}
+        options={[
+          { value: 'true', label: t('membership:form.proofSeen') },
+          { value: 'false', label: t('membership:form.proofMissing') },
+        ]}
+        value={proof}
+        onChange={(event) => setProof(event.target.value)}
+        hint={t('membership:form.proofHint')}
+        error={error}
+      />
+    ) : (
+      <CheckField
+        label={t(`membership:form.${part}Verified`)}
+        name={name}
+        value="true"
+        checked={proof === 'true'}
+        onChange={(event) => setProof(event.target.checked ? 'true' : '')}
+        error={error}
+      />
+    );
+  };
   const text = (
     field: EvidenceField | 'clergy.churchEducation' | 'oldPaperId',
     label: string,
@@ -99,6 +134,24 @@ export function FormFields({ type, prefix, isWrong, filed }: Props) {
   return (
     <div className={styles.part}>
       <input type="hidden" name={`${prefix}type`} value={type} />
+      {!filed && (
+        <>
+          {/* First, because what is asked for depends on it. */}
+          <DateField
+            label={t('membership:form.filedOn')}
+            defaultValue={start}
+            onChange={setFiledOn}
+            hint={t('membership:form.filedOnHint')}
+            error={isWrong(`${prefix}filedOn`) ? t('membership:form.filedOnMissing') : undefined}
+          />
+          {/* A field that was emptied is found wrong. Left out, it would mean today. */}
+          <input
+            type="hidden"
+            name={`${prefix}filedOn`}
+            value={typeof filedOn === 'object' ? filedOn.date : 'none'}
+          />
+        </>
+      )}
       {type === 'temporary' && (
         <>
           <SelectField
@@ -113,8 +166,7 @@ export function FormFields({ type, prefix, isWrong, filed }: Props) {
             onChange={(event) => setBasis(event.target.value)}
             error={isWrong(`${prefix}basis`) ? t('membership:form.basisMissing') : undefined}
           />
-          {basis === 'first_semester' &&
-            confirm('completionVerified', t('membership:form.semesterVerified'))}
+          {basis === 'first_semester' && completion('semester')}
           {basis === 'transfer' && (
             <div className={styles.fields}>
               {text(
@@ -135,7 +187,7 @@ export function FormFields({ type, prefix, isWrong, filed }: Props) {
       {type === 'permanent' && (
         <>
           <div>
-            {confirm('completionVerified', t('membership:form.yearVerified'))}
+            {completion('year')}
             {confirm('believerDeclared', t('membership:form.believerDeclared'))}
             {confirm('bylawsAccepted', t('membership:form.bylawsAccepted'))}
             {/* With this name, proof that is left out is found missing, not ignored. */}
@@ -161,46 +213,17 @@ export function FormFields({ type, prefix, isWrong, filed }: Props) {
           t('membership:fields.decisionReference'),
           t('membership:form.referenceHint'),
         )}
-      {!filed && (
-        <>
-          <PaperDate
-            name={`${prefix}filedOn`}
-            error={isWrong(`${prefix}filedOn`) ? t('membership:form.filedOnMissing') : undefined}
-          />
-          {text(
-            'oldPaperId',
-            t('membership:fields.oldPaperId'),
-            t('membership:form.oldPaperIdHint'),
-          )}
-        </>
-      )}
+      {!filed &&
+        text('oldPaperId', t('membership:fields.oldPaperId'), t('membership:form.oldPaperIdHint'))}
     </div>
   );
 }
 
-/** The day from which the Form counts: today, unless the paper is older. */
-function PaperDate({ name, error }: { name: string; error: string | undefined }) {
-  const { t } = useTranslation();
-  const { today } = useDates();
-  const [start] = useState({ date: today, precision: 'day' as const });
-  const [value, setValue] = useState<DateFieldValue>(start);
-  return (
-    <>
-      <DateField
-        label={t('membership:form.filedOn')}
-        defaultValue={start}
-        onChange={setValue}
-        hint={t('membership:form.filedOnHint')}
-        error={error}
-      />
-      {/* A field that was emptied is found wrong. Left out, it would mean today. */}
-      <input type="hidden" name={name} value={typeof value === 'object' ? value.date : 'none'} />
-    </>
-  );
-}
-
-/** Gives the ticked boxes among the inputs above the value that the contract expects. */
+/** Gives what is said with yes or no in the inputs above the value that the contract expects. */
 export const readFormFields = (draft: Draft = {}): Draft =>
   Object.fromEntries(
-    Object.entries(draft).map(([field, value]) => [field, value === 'true' ? true : value]),
+    Object.entries(draft).map(([field, value]) => [
+      field,
+      value === 'true' || value === 'false' ? value === 'true' : value,
+    ]),
   );

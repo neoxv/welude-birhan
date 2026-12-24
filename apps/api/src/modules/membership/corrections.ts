@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { Access } from '@wbssms/shared/access';
-import { type IsoDate, isMinor, type RecordedDate } from '@wbssms/shared/calendar';
+import { daysAfter, type IsoDate, isMinor, type RecordedDate } from '@wbssms/shared/calendar';
 import { FormType, paperIdKey } from '@wbssms/shared/membership';
 import type {
   CorrectedFact,
   CorrectedField,
   MembershipCorrection,
   PossibleCorrections,
+  PreviewOfCorrection,
   RecordedCorrection,
 } from '@wbssms/shared/membership-corrections';
 import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
@@ -19,12 +20,15 @@ import { AuditTrail, SENSITIVE } from '../audit/index.ts';
 import { LinkedPeople } from '../identity/index.ts';
 import { People, type PersonOnDay } from '../people/index.ts';
 import { evidenceIn, formIn } from './evidence.ts';
+import { regularDaysBefore, yearsOf } from './decision-rules.ts';
 import { objectionTo } from './form-rules.ts';
 import {
   afterCorrection,
   changesCategory,
   isForm,
   isPermanent,
+  ofLastMembership,
+  type OnRecord,
   type Step,
   stepsIn,
   withComingOfAge,
@@ -34,6 +38,8 @@ import { Periods } from './periods.ts';
 import { calledOff, correction as correctionTable, decision, form, membership } from './tables.ts';
 
 type Dates = Extract<MembershipCorrection, { kind: 'dates' }>;
+/** Whatever changes how the Membership came to be what it is. */
+type AboutSteps = Exclude<MembershipCorrection, { kind: 'paper_id' }>;
 type FormStep = Step & { what: { form: FormToFile } };
 
 /** Puts right what was copied wrongly from the papers of a Membership. */
@@ -55,15 +61,19 @@ export class Corrections {
     const blockedBy = await this.linkedPeople.objectionToDeciding(user.id, personId);
     const present = await this.memberships.current(personId);
     if (blockedBy || !present) {
-      return { blockedBy, kinds: [], regularSince: null, forms: [], takesBack: null };
+      return {
+        ...{ blockedBy, kinds: [], regularSince: null, laterMembershipFrom: null },
+        ...{ forms: [], takesBack: null },
+      };
     }
     const { steps } = await this.#onRecord(present.id);
     const last = lastToTakeBack(steps);
-    const [first] = steps;
+    const [first] = ofLastMembership(steps);
     return {
       blockedBy,
       kinds: ['paper_id', 'dates', 'form', ...(last ? (['taking_back'] as const) : [])],
-      regularSince: steps.find(isPermanent)?.on ?? null,
+      regularSince: regularForm(steps)?.on ?? null,
+      laterMembershipFrom: first?.beginsAnew ? first.on : null,
       forms: steps.filter(isForm).map((step) => ({
         id: step.id,
         types:
@@ -75,6 +85,25 @@ export class Corrections {
     };
   }
 
+  /** What the correction would change about the years as a Regular Member. */
+  async preview(
+    personId: string,
+    correction: MembershipCorrection,
+    access: Access,
+    user: User,
+  ): Promise<PreviewOfCorrection> {
+    const { person, present } = await this.#requireMember(personId, access, user);
+    const today = this.clock.today();
+    const yearsIn = ({ categories, statuses }: OnRecord) =>
+      yearsOf(regularDaysBefore(today, categories, statuses), today);
+    if (correction.kind === 'paper_id') {
+      const years = yearsIn((await this.#onRecord(present.id)).onRecord);
+      return { regularYears: { old: years, new: years } };
+    }
+    const { onRecord, changed } = await this.#whatFollows(person, present.id, correction);
+    return { regularYears: { old: yearsIn(onRecord), new: yearsIn(changed.after) } };
+  }
+
   /** Records a correction with everything that follows from it, or nothing. */
   async record(
     personId: string,
@@ -84,14 +113,7 @@ export class Corrections {
   ): Promise<void> {
     await this.database.transaction(async () => {
       await this.people.lock(personId);
-      const person = await this.people.requireFor(access, 'memberships.correct', personId);
-      if (await this.linkedPeople.objectionToDeciding(user.id, personId)) {
-        throw new NoAccess(['memberships.correct'], personId);
-      }
-      const present = await this.memberships.current(personId);
-      if (!present) {
-        throw refuse(HttpStatus.CONFLICT, 'membership.not_a_member', 'This is not a Member');
-      }
+      const { person, present } = await this.#requireMember(personId, access, user);
       const id = randomUUID();
       const before = await this.#facts(personId);
       const said =
@@ -129,6 +151,19 @@ export class Corrections {
     return found.map((one) => ({ ...one, recordedAt: one.recordedAt.toISOString() }));
   }
 
+  /** A Member whom this user may correct. */
+  async #requireMember(personId: string, access: Access, user: User) {
+    const person = await this.people.requireFor(access, 'memberships.correct', personId);
+    if (await this.linkedPeople.objectionToDeciding(user.id, personId)) {
+      throw new NoAccess(['memberships.correct'], personId);
+    }
+    const present = await this.memberships.current(personId);
+    if (!present) {
+      throw refuse(HttpStatus.CONFLICT, 'membership.not_a_member', 'This is not a Member');
+    }
+    return { person, present };
+  }
+
   async #givePaperId(
     present: { id: string; personId: string },
     { oldPaperId, isShared }: Extract<MembershipCorrection, { kind: 'paper_id' }>,
@@ -157,17 +192,24 @@ export class Corrections {
     return [];
   }
 
+  /** The steps as they should have been and what comes out of them, or why that cannot be. */
+  async #whatFollows(person: PersonOnDay, membershipId: string, correction: AboutSteps) {
+    const { steps: old, plans, onRecord, toCheck } = await this.#onRecord(membershipId);
+    const corrected = this.#corrected(old, correction, person.birthDate);
+    const steps = { old, corrected, plans };
+    const changed = afterCorrection(onRecord, steps, person.birthDate, this.clock.today());
+    return { old, corrected, onRecord, toCheck, changed };
+  }
+
   /** Corrects a step and stores what follows. Gives what is different about a Form. */
   async #goThroughAgain(
     person: PersonOnDay,
     membershipId: string,
-    correction: Exclude<MembershipCorrection, { kind: 'paper_id' }>,
+    correction: AboutSteps,
     by: { id: string; userId: string },
   ): Promise<CorrectedFact[]> {
-    const today = this.clock.today();
-    const { steps: old, plans, onRecord, toCheck } = await this.#onRecord(membershipId);
-    const corrected = this.#corrected(old, correction, person.birthDate);
-    const changed = afterCorrection(onRecord, { old, corrected, plans }, person.birthDate, today);
+    const found = await this.#whatFollows(person, membershipId, correction);
+    const { old, corrected, toCheck, changed } = found;
     const isStillThere = new Set(corrected.map(({ id }) => id));
     const removed = old.filter(({ id }) => !isStillThere.has(id)).map(({ id }) => id);
     const { connection } = this.database;
@@ -212,15 +254,12 @@ export class Corrections {
   }
 
   /** The steps as they should have been. The first one is still that of joining. */
-  #corrected(
-    steps: Step[],
-    correction: Exclude<MembershipCorrection, { kind: 'paper_id' }>,
-    birthDate: RecordedDate | null,
-  ): Step[] {
+  #corrected(steps: Step[], correction: AboutSteps, birthDate: RecordedDate | null): Step[] {
     const [first] = steps;
     if (!first || !isForm(first)) throw laterForm();
     const today = this.clock.today();
-    const aged = (some: Step[]) => (birthDate ? withComingOfAge(some, birthDate, today) : some);
+    const aged = (some: Step[]) =>
+      birthDate ? withComingOfAge(some, birthDate, daysAfter(today, 1)) : some;
     switch (correction.kind) {
       case 'dates':
         return aged(this.#withDates(steps, first, correction, birthDate));
@@ -228,7 +267,7 @@ export class Corrections {
         const step = steps.find(({ id }) => id === correction.formId);
         if (!step || !isForm(step)) throw laterForm();
         const { type } = correction.form;
-        const mayBeAnother = step === first && !lastToTakeBack(steps);
+        const mayBeAnother = step === ofLastMembership(steps)[0] && !lastToTakeBack(steps);
         if (type !== step.what.form.type && !mayBeAnother) throw laterForm();
         const next = as(step, { form: { ...correction.form, oldPaperId: null } });
         return aged(steps.map((one) => (one === step ? next : one)));
@@ -262,7 +301,9 @@ export class Corrections {
         'joinedOn',
       );
     }
-    const permanent = steps.filter(isForm).find(isPermanent);
+    const permanent = regularForm(steps);
+    const [began] = ofLastMembership(steps);
+    if (began?.beginsAnew) requireApart(began.on, permanent?.on, joinedOn, regularSince);
     if (!permanent) {
       if (regularSince) {
         throw refuse(
@@ -300,10 +341,10 @@ export class Corrections {
     // They were something else first, for which no paper was copied.
     const isChild = birthDate !== null && isMinor(birthDate, joinedOn);
     const oldPaperId = null;
-    const began: FormToFile = isChild
+    const other: FormToFile = isChild
       ? { type: 'child', oldPaperId }
       : { type: 'temporary', basis: 'first_semester', completionVerified: false, oldPaperId };
-    return [as(movedTo(first, joinedOn), { form: began }), ...later, movedTo(first, regular)];
+    return [as(movedTo(first, joinedOn), { form: other }), ...later, movedTo(first, regular)];
   }
 
   async #onRecord(membershipId: string) {
@@ -320,10 +361,15 @@ export class Corrections {
       categories: await this.periods.categories(membershipId),
       statuses: await this.periods.statuses(membershipId),
     };
+    const joinedWith = await connection
+      .select({ joinedOn: membership.joinedOn })
+      .from(membership)
+      .where(eq(membership.mergedInto, membershipId));
     const steps = stepsIn(
       onRecord,
       new Map(forms.map((row) => [row.id, { form: formIn(row), recordedAt: row.recordedAt }])),
       new Map(decisions.map((row) => [row.id, row])),
+      new Set(joinedWith.map(({ joinedOn }) => joinedOn)),
       this.clock.today(),
     );
     const toCheck = new Set(forms.filter((row) => row.isDateToCheck).map(({ id }) => id));
@@ -335,7 +381,7 @@ export class Corrections {
     const { id, joinedOn, oldPaperId, category, status, probationEndsOn } =
       (await this.memberships.current(personId))!;
     const { steps } = await this.#onRecord(id);
-    const regularSince = steps.find(isPermanent)?.on ?? null;
+    const regularSince = regularForm(steps)?.on ?? null;
     return { oldPaperId, joinedOn, regularSince, category, status, probationEndsOn };
   }
 }
@@ -357,10 +403,37 @@ const differences = (before: Facts, after: Facts): CorrectedFact[] =>
     .filter((change) => change.old !== change.new);
 
 /** The last change of the Category that a paper led to. Turning 18 follows from the birth date. */
-const lastToTakeBack = ([, ...later]: readonly Step[]): Step | undefined => {
+const lastToTakeBack = (steps: readonly Step[]): Step | undefined => {
+  const [, ...later] = ofLastMembership(steps);
   const last = later.findLast(changesCategory);
   return last && last.categories.length > 0 ? last : undefined;
 };
+
+/** The Form with which they became Regular, in the Membership that counts today. */
+const regularForm = (steps: readonly Step[]): FormStep | undefined =>
+  ofLastMembership(steps).filter(isForm).find(isPermanent);
+
+/**
+ * An HR Head said that a later Membership is right from the day on which it began. That day is not
+ * one that was copied from a paper of this Membership, and what the days mean depends on it.
+ */
+function requireApart(
+  began: IsoDate,
+  regular: IsoDate | undefined,
+  joinedOn: IsoDate,
+  regularSince: IsoDate | null,
+): void {
+  const refused = (field: 'joinedOn' | 'regularSince') =>
+    refuse(
+      HttpStatus.CONFLICT,
+      'membership.joined_from_two',
+      `Two Memberships were joined, and the later one counts from ${began}. That day stays`,
+      field,
+    );
+  if (joinedOn >= began) throw refused('joinedOn');
+  if (regular === undefined || regularSince === null || regularSince === regular) return;
+  if (regular === began || regularSince <= began) throw refused('regularSince');
+}
 
 const categoryBefore = (steps: readonly Step[], step: Step) =>
   steps.slice(0, steps.indexOf(step)).findLast(({ categories }) => categories.length > 0)!
@@ -373,9 +446,9 @@ const typesFor = (birthDate: RecordedDate | null, day: IsoDate) =>
   );
 
 /** The same Form, but as it should have been: another row, beside which the old one is kept. */
-const as = <T extends Step>(step: T, what: { form: FormToFile }): FormStep => ({
+const as = (step: FormStep, what: { form: FormToFile }): FormStep => ({
   ...step,
-  ...{ id: randomUUID(), what, isCorrected: true },
+  ...{ id: randomUUID(), what, isCorrected: true, wrongForm: step.wrongForm ?? step.what.form },
 });
 const movedTo = (step: FormStep, on: IsoDate): FormStep =>
   step.on === on ? step : { ...as(step, step.what), on };

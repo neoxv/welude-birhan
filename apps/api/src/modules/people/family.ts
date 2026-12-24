@@ -90,10 +90,14 @@ export class Family {
     // A birth date that is corrected can turn a parent on record into a child.
     const isResponsible = (tie: Tie) =>
       looksAfter(tie) && !isMinor(people.get(tie.relativeId)!.birthDate, this.clock.today());
-    // Whoever changes the family is told of a death anyway, if they choose that person as guardian.
-    const mayKnowOf = (id: string) =>
-      access.may('basic_details.view', people.get(id)!) ||
-      access.may('personal_details.edit', people.get(personId)!);
+    // Whether somebody died is one of the reasons for which people leave. But whoever can give a child
+    // another primary guardian has to know why the child needs one.
+    const self = people.get(personId)!;
+    const mayReplaceGuardian =
+      isMinor(self.birthDate, this.clock.today()) && access.may('personal_details.edit', self);
+    const mayKnowOfDeath = (tie: Tie, otherId: string) =>
+      access.may('decision_details.view', people.get(otherId)!) ||
+      (mayReplaceGuardian && tie.isPrimaryGuardian);
     const namesOf = (id: string) => {
       const { givenName, fatherName, grandfatherName } = people.get(id)!;
       return { givenName, fatherName, grandfatherName };
@@ -122,7 +126,7 @@ export class Family {
               ...shown(tie, otherId),
               isResponsible: isResponsible(tie),
               phones: isResponsible(tie) ? phones.get(otherId)! : null,
-              ...(mayKnowOf(otherId) && { hasDied: deaths.has(otherId) }),
+              ...(mayKnowOfDeath(tie, otherId) && { hasDied: deaths.has(otherId) }),
             };
           }),
       ).sort((a, b) => Number(b.isPrimaryGuardian) - Number(a.isPrimaryGuardian)),

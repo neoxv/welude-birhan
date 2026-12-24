@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { Access } from '@wbssms/shared/access';
 import {
@@ -178,6 +179,10 @@ export class PeopleMerge {
     const { birthDate } = (await this.editing.open(keptId)).details;
     if (birthDate && !answers.ageConfirmed) {
       if (!(await this.standings.fitsCategory(keptId, birthDate))) throw unlikeCategory();
+    }
+    // One of the two dates was wrong, and whatever followed from it as well.
+    if (!isDeepStrictEqual(kept.details.birthDate, merged.details.birthDate)) {
+      await this.standings.birthCorrected(keptId);
     }
   }
 

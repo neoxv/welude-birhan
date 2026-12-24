@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { Access } from '@wbssms/shared/access';
 import { daysAfter, type IsoDate, turns18 } from '@wbssms/shared/calendar';
-import { type Form, FormType, type Membership } from '@wbssms/shared/membership';
+import { type Form, FormType, isOldDate, type Membership } from '@wbssms/shared/membership';
 import { and, desc, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
 import { QueryBuilder } from 'drizzle-orm/pg-core';
 import { ApiError } from '../../platform/api-error.ts';
@@ -27,7 +27,6 @@ import {
 } from './form-rules.ts';
 import { evidenceIn } from './evidence.ts';
 import { MemberNumbers } from './member-numbers.ts';
-import { isOldDate } from './old-dates.ts';
 import { isByAge, Periods, areByAge } from './periods.ts';
 import {
   categoryPeriod,
@@ -38,12 +37,9 @@ import {
   statusPeriod,
 } from './tables.ts';
 
-/** What a Form says. Only an import may say that a completion could not be verified. */
-export type FormToFile = Form extends infer F
-  ? F extends { completionVerified: true }
-    ? Omit<F, 'completionVerified' | 'filedOn'> & { completionVerified: boolean }
-    : Omit<F, 'filedOn'>
-  : never;
+/** What a Form says, of each type. */
+export type FormToFile = WithoutDate<Form>;
+type WithoutDate<F> = F extends Form ? Omit<F, 'filedOn'> : never;
 
 type Current = NonNullable<Awaited<ReturnType<Memberships['current']>>>;
 
@@ -86,13 +82,14 @@ export class Memberships {
   /**
    * Files a Form for someone on record. A Learner becomes a Member with a new number; a Child or
    * Candidate becomes Regular and keeps theirs. Everything is saved in one transaction, or nothing.
-   * It counts from the date on the paper, which may lie in the past.
+   * It counts from the date on the paper, which may lie in the past. `path` is where the Form is in
+   * the request, for telling what is wrong in it.
    */
   async file(
     personId: string,
     form: FormToFile,
     access: Access,
-    filedOn: IsoDate | null = null,
+    { filedOn, path = '' }: { filedOn: IsoDate | null; path?: string },
   ): Promise<{ memberNumber: string }> {
     return this.database.transaction(async () => {
       // Of two officers with a Form for the same person, the second sees what the first has done.
@@ -105,6 +102,15 @@ export class Memberships {
           HttpStatus.BAD_REQUEST,
           'membership.joined_in_future',
           'Nobody can have joined after today',
+        );
+      }
+      const isProven = !('completionVerified' in form) || form.completionVerified;
+      if (!isProven && !isOldDate(day, this.clock.today())) {
+        throw new ApiError(
+          HttpStatus.BAD_REQUEST,
+          'membership.proof_needed',
+          'Only a Form of an earlier year can be filed without proof of the completion',
+          [{ path: `${path}completionVerified`, message: 'must be true for a new Form' }],
         );
       }
       const present = await this.current(personId);

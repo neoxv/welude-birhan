@@ -1,6 +1,7 @@
 import { expect } from 'vitest';
 import type { TestClient } from '../support/client.ts';
 import { record, signInAsHrHead, termination } from '../support/decisions.ts';
+import { depart } from '../support/departures.ts';
 import { correctBirth, edit } from '../support/editing.ts';
 import { familyOf, guardedBy, tie } from '../support/family.ts';
 import { followUp, listed } from '../support/follow-up.ts';
@@ -28,6 +29,14 @@ async function orphan(system: TestSystem, child: object = HANA) {
   await record(head, abel.id, await termination(head, TODAY, 'death'));
   return { officer, abel: abel.id, hana, before };
 }
+
+/** Whether each relative has died, by name, as far as this user is told. */
+const deathsSeenBy = async (browser: TestClient, id: string) =>
+  Object.fromEntries(
+    (await familyOf(browser, id)).relatives
+      .filter((relative: object) => 'hasDied' in relative)
+      .map(({ givenName, hasDied }: Record<string, unknown>) => [givenName, hasDied]),
+  );
 
 const missingOf = async (browser: TestClient, id: string): Promise<string[]> =>
   (await browser.get(`/api/people/${id}`)).body.missing;
@@ -57,8 +66,39 @@ test('a child whose primary guardian died lacks one, until another takes the pla
   expect(await listed(officer, 'guardians')).toEqual([]);
   expect((await familyOf(officer, hana)).relatives).toMatchObject([
     { personId: sara, hasDied: false },
-    { personId: abel, hasDied: true },
+    // Another guardian has taken his place, so his death is for those who see decisions again.
+    { personId: abel },
   ]);
+  expect(await deathsSeenBy(officer, hana)).toEqual({ Sara: false });
+  const hrOfficer = await signInWith(system, { role: 'hr_officer' });
+  expect(await deathsSeenBy(hrOfficer, hana)).toEqual({ Sara: false, Abel: true });
+});
+
+test('of any other relative, only those who see the reasons of decisions learn of a death', async ({
+  system,
+}) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const adult = (givenName: string) => ({ ...bornOn(YONAS, '1980-10-20'), givenName });
+  const marta = await register(officer, adult('Marta'));
+  const { id: dawit } = await registerMember(officer, adult('Dawit'), FIRST_SEMESTER);
+  const learner = await register(officer, adult('Elias'));
+  await tie(officer, marta, 'Sibling', dawit);
+  await tie(officer, marta, 'Sibling', learner);
+  const hrOfficer = await signInWith(system, { role: 'hr_officer' });
+  const head = await signInAsHrHead(system);
+  await record(head, dawit, await termination(head, TODAY, 'death'));
+  await depart(hrOfficer, learner, TODAY, 'died');
+
+  const { sectionId } = (await officer.get(`/api/people/${marta}`)).body;
+  for (const other of [officer, await signInWith(system, { role: 'section_head', sectionId })]) {
+    // They may open the profile of each, but whether somebody died is not said there either.
+    const { relatives } = await familyOf(other, marta);
+    expect(relatives).toMatchObject([{ personId: dawit }, { personId: learner }]);
+    expect(await deathsSeenBy(other, marta)).toEqual({});
+  }
+  for (const one of [hrOfficer, head]) {
+    expect(await deathsSeenBy(one, marta)).toEqual({ Dawit: true, Elias: true });
+  }
 });
 
 test('the register finds the child as incomplete for that alone', async ({ system }) => {

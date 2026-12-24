@@ -20,12 +20,8 @@ const notHere = { oldPaperId: true, filedOn: true } as const;
 /** What a Form really says. Its day and the old paper ID are corrected by themselves. */
 export const CorrectedForm = z.discriminatedUnion('type', [
   ChildForm.omit(notHere),
-  z.discriminatedUnion('basis', [
-    // An import may have come without proof, which may turn up or prove wrong.
-    FirstSemesterForm.omit(notHere).extend({ completionVerified: z.boolean() }),
-    TransferForm.omit(notHere),
-  ]),
-  PermanentForm.omit(notHere).extend({ completionVerified: z.boolean() }),
+  z.discriminatedUnion('basis', [FirstSemesterForm.omit(notHere), TransferForm.omit(notHere)]),
+  PermanentForm.omit(notHere),
   HonoraryForm.omit(notHere),
 ]);
 export type CorrectedForm = z.infer<typeof CorrectedForm>;
@@ -70,12 +66,24 @@ export const PossibleCorrections = z.object({
   kinds: z.array(CorrectionKind),
   /** Null for whoever never was Regular. */
   regularSince: IsoDate.nullable(),
+  /**
+   * If two Memberships were joined and the later one is right: the first day on which it counts. That
+   * day stays, and "Regular since" is a day after it, unless it began with a Permanent Form.
+   */
+  laterMembershipFrom: IsoDate.nullable(),
   /** The Forms that count, with the types that each can have been instead of its own. */
   forms: z.array(z.object({ id: z.uuid(), types: z.array(FormType) })),
   /** The last change of the Category, if it can be taken back. */
   takesBack: z.object({ category: Category, becomes: Category }).nullable(),
 });
 export type PossibleCorrections = z.infer<typeof PossibleCorrections>;
+
+/** What would follow from a correction, to look at before it is recorded. */
+export const PreviewOfCorrection = z.object({
+  /** Completed years as a Regular Member until today, as they are and as they would be. */
+  regularYears: z.object({ old: z.int(), new: z.int() }),
+});
+export type PreviewOfCorrection = z.infer<typeof PreviewOfCorrection>;
 
 /** Each fact that a correction can change, by the name that it has in the texts. */
 export const CorrectedField = z.enum([

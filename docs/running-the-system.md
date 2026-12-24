@@ -119,7 +119,7 @@ Some things cannot be taken back. Tell the officers who do them:
 - **A decision** of the HR Head cannot be deleted. If it was wrong, record another one that puts it right. If Special Regular was recorded by mistake, the HR Head takes it back under "Correct the Membership".
 - **A Member Number** never changes, even if the year of joining was wrong and is corrected.
 - **An old paper Form** is filed with the date on the paper, not with today's date. The Member Number gets the year of that date and keeps it. If the date is of an earlier year, it appears on the list "Old dates to check" of the HR Head, who compares it with the paper. Nothing waits for that.
-- **What was copied wrongly from the papers of a Membership** can be corrected by an HR Head, with a reason, on the tab "Membership" of the profile: the old paper ID, the day of joining, since when somebody is Regular, what a Form says ("not verified" too), and a wrong Category. Nobody corrects their own. If something was recorded for a later day that would then not have been possible, such as a leave, the system says so and changes nothing.
+- **What was copied wrongly from the papers of a Membership** can be corrected by an HR Head, with a reason, on the tab "Membership" of the profile: the old paper ID, the day of joining, since when somebody is Regular, what a Form says ("not verified" too), and a wrong Category. If the completed years as a Regular Member change with it, the page says so before it saves. Nobody corrects their own. If something was recorded for a later day that would then not have been possible, such as a leave, the system says so and changes nothing.
 - **Two records that were joined** stay joined. The system asks before.
 - **An import** cannot be undone. See [Import people from Excel](#import-people-from-excel).
 - **A paper ID** from the old system is checked during an import. When you register someone by hand, search for the paper ID first, because the form does not notice that it is in use.
@@ -149,7 +149,7 @@ The rows that fit go into the register. A row that no longer fits **comes back**
 For a Learner whose row needs the HR Head:
 
 1. Leave the row out.
-2. File the Form by hand in the profile, under "Membership", with the **date on the paper**. If they joined with one Form and became Regular with a later one, file both, the earlier one first.
+2. File the Form by hand in the profile, under "Membership", with the **date on the paper**. If they joined with one Form and became Regular with a later one, file both, the earlier one first. If the proof of a completion is missing, a Form of an earlier year can say so and is marked as not verified. A Form of this year needs the proof first.
 3. Then the HR Head records the Status or Category in the profile.
 
 A row that is in the register can also say what it did **not** take over. Read these after each import:

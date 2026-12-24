@@ -6,6 +6,7 @@ import {
   correctable,
   corrected,
   correctionsOf,
+  preview,
 } from '../support/corrections.ts';
 import {
   callOff,
@@ -31,7 +32,7 @@ import {
   TRANSFER,
 } from '../support/membership.ts';
 import { bornOn, register, YONAS } from '../support/people.ts';
-import { join } from '../support/merging.ts';
+import { answerFrom, join } from '../support/merging.ts';
 import { importPeople, YONAS_ROW } from '../support/spreadsheets.ts';
 import { startTestSystem, type TestSystem } from '../support/system.ts';
 import { CHILDREN, signInAs, signInWith, YOUTH } from '../support/users.ts';
@@ -283,6 +284,50 @@ describe('the days', () => {
   });
 });
 
+describe('the completed years as a Regular Member, before it is saved', () => {
+  test('are told as they are and as they would be, and nothing is saved', async () => {
+    // 21 Meskerem 1998: 21 years until 11 Tahsas 2019.
+    const id = await member('1970-01-01', ['2005-10-01', PERMANENT_FORM]);
+    const before = await membership(id);
+    const years = (joinedOn: string, regularSince: string | null = null) =>
+      preview(head, id, { kind: 'dates', joinedOn, regularSince });
+
+    // Without "Regular since", it goes with the day of joining.
+    expect(await years('2003-10-01')).toEqual({ regularYears: { old: 21, new: 23 } });
+    expect(await years('2007-10-01')).toEqual({ regularYears: { old: 21, new: 19 } });
+    expect(await years('2003-10-01', '2005-10-01')).toEqual({ regularYears: { old: 21, new: 21 } });
+    expect(await years('2003-10-01', '2015-10-01')).toEqual({ regularYears: { old: 21, new: 11 } });
+    expect(await preview(head, id, { kind: 'paper_id', oldPaperId: 'P/1' })).toEqual({
+      regularYears: { old: 21, new: 21 },
+    });
+
+    expect(await membership(id)).toEqual(before);
+    expect(await correctionsOf(head, id)).toEqual([]);
+  });
+
+  test('are lost with the Category', async () => {
+    const id = await member(
+      '1980-01-01',
+      ['2005-10-01', FIRST_SEMESTER],
+      ['2010-10-01', PERMANENT_FORM],
+    );
+    expect(await preview(head, id, { kind: 'taking_back' })).toEqual({
+      regularYears: { old: 16, new: 0 },
+    });
+  });
+
+  test('are refused like the correction itself', async () => {
+    const id = await member('1990-01-01', ['2015-10-01', PERMANENT_FORM]);
+    const tomorrow = { kind: 'dates', joinedOn: '2026-12-21' };
+    expect(await preview(head, id, tomorrow)).toEqual([400, 'membership.joined_in_future']);
+    expect(await preview(officer, id, tomorrow)).toEqual([403, 'app.no_access']);
+    const unknown = await signInWith(system, { role: 'hr_head' });
+    expect(await preview(unknown, id, tomorrow)).toEqual([403, 'app.no_access']);
+    const learner = await member('1990-01-01');
+    expect(await preview(head, learner, tomorrow)).toEqual([409, 'membership.not_a_member']);
+  });
+});
+
 describe('a Form', () => {
   const formOf = async (id: string) => (await membership(id)).forms[0];
   const asForm = async (id: string, form: object) => ({
@@ -313,6 +358,22 @@ describe('a Form', () => {
       ...{ status: 'probation', statusUntil: '2027-03-29' },
       forms: [{ churchEducation: CLERGY_FORM.clergy.churchEducation }],
     });
+  });
+
+  // All were filed on 25 Hamle 2018. Three months end on 24 Tikimt, and six on 24 Tir.
+  test.each([
+    { was: 'a transfer', wrong: TRANSFER, is: 'clergy', right: CLERGY_FORM, until: '2027-02-01' },
+    { was: 'clergy', wrong: CLERGY_FORM, is: 'a transfer', right: TRANSFER, until: '2026-11-03' },
+    { was: 'a transfer', wrong: TRANSFER, is: 'a student', right: FIRST_SEMESTER, until: null },
+  ])('of $was that is of $is: Probation as if filed so', async ({ wrong, right, until }) => {
+    const filed = await member('1990-01-01', ['2026-08-01', right]);
+    const id = await member('1990-01-01', ['2026-08-01', wrong]);
+
+    await corrected(head, id, await asForm(id, right));
+
+    expect((await membership(id)).probationEndsOn).toBe(until);
+    expect(await periodsOf(head, id, 'status')).toEqual(await periodsOf(head, filed, 'status'));
+    expect(await standingOf(head, id)).toMatchObject({ status: 'probation' });
   });
 
   test('of the wrong type gives the right Category, and leaves no trace of the wrong one', async () => {
@@ -521,6 +582,132 @@ test('what was corrected stays with the person when two records are joined', asy
   expect(await correctionsOf(head, kept)).toMatchObject([{ kind: 'dates' }]);
   await corrected(head, kept, { kind: 'dates', joinedOn: '2023-10-01' });
   expect(await periodsOf(head, kept, 'category')).toEqual([['regular', '2023-10-01', null]]);
+});
+
+describe('two Memberships that were joined, of which the later one is right', () => {
+  /** Regular from 2008 until the day on which the later Membership began. */
+  async function joinedWith(...later: Parameters<typeof member>[1][]) {
+    const first = await member('1980-01-01', ['2015-10-01', PERMANENT_FORM]);
+    await record(head, first, leave('2019-01-01'));
+    const other = await member('1980-01-01', ...later);
+    await answerFrom(head, other, first, { rightId: other });
+    await join(officer, { kept: first, merged: other });
+    return first;
+  }
+  const unproven = { completionVerified: false };
+  const formFiledOn = async (id: string, day: string) =>
+    (await membership(id)).forms.find(({ filedOn }: { filedOn: string }) => filedOn === day).id;
+  const dates = (joinedOn: string, regularSince: string | null = null) => ({
+    ...{ kind: 'dates', joinedOn, regularSince },
+  });
+  const twoForms = () =>
+    joinedWith(['2020-10-01', { ...FIRST_SEMESTER, ...unproven }], ['2022-10-01', PERMANENT_FORM]);
+
+  test.each([
+    { began: 'a Temporary Form', form: FIRST_SEMESTER },
+    { began: 'a Permanent Form', form: PERMANENT_FORM },
+  ])('the proof of $began, with which that one began', async ({ form }) => {
+    const id = await joinedWith(['2020-10-01', { ...form, ...unproven }]);
+    const periods = async () => [
+      await periodsOf(head, id, 'category'),
+      await periodsOf(head, id, 'status'),
+    ];
+    const before = await periods();
+    const formId = await formFiledOn(id, '2020-10-01');
+
+    await corrected(head, id, { kind: 'form', formId, form });
+
+    expect((await membership(id)).forms[0]).toMatchObject({ completionVerified: true });
+    expect(await periods()).toEqual(before);
+    expect((await correctionsOf(head, id))[0].changes).toEqual([
+      { field: 'completionVerified', old: false, new: true },
+    ]);
+  });
+
+  test('the Form with which that one began can have been another, until one follows', async () => {
+    const id = await joinedWith(['2020-10-01', { ...FIRST_SEMESTER, ...unproven }]);
+    const formId = await formFiledOn(id, '2020-10-01');
+    // There is no older Category to which a later Membership could go back.
+    expect(await correctable(head, id)).toMatchObject({
+      ...{ takesBack: null, regularSince: null, laterMembershipFrom: '2020-10-01' },
+      forms: [{ types: ['permanent'] }, { types: ['temporary', 'permanent', 'honorary'] }],
+    });
+
+    await corrected(head, id, { kind: 'form', formId, form: HONORARY_FORM });
+
+    expect(await periodsOf(head, id, 'category')).toEqual([
+      ['regular', '2015-10-01', '2020-09-30'],
+      ['honorary', '2020-10-01', null],
+    ]);
+    expect((await periodsOf(head, id, 'status')).at(-1)).toEqual(['active', '2020-10-01', null]);
+  });
+
+  test('"Regular since" is that of the later one', async () => {
+    const id = await twoForms();
+    expect(await correctable(head, id)).toMatchObject({
+      ...{ regularSince: '2022-10-01', laterMembershipFrom: '2020-10-01' },
+    });
+
+    await corrected(head, id, dates('2014-10-01', '2021-10-01'));
+
+    expect(await periodsOf(head, id, 'category')).toEqual([
+      ['regular', '2014-10-01', '2020-09-30'],
+      ['candidate', '2020-10-01', '2021-09-30'],
+      ['regular', '2021-10-01', null],
+    ]);
+  });
+
+  test('the day on which the later one began stays, and the answer says so', async () => {
+    const id = await twoForms();
+    const answerTo = (...days: [string, string?]) =>
+      answerToCorrection(head, id, dates(days[0], days[1] ?? null));
+    const JOINED = [409, 'membership.joined_from_two'];
+
+    // Before it began, on the same day, and joined only once it had begun.
+    expect(await answerTo('2015-10-01', '2018-10-01')).toEqual(JOINED);
+    expect(await answerTo('2015-10-01', '2020-10-01')).toEqual(JOINED);
+    expect(await answerTo('2015-10-01', '2015-10-01')).toEqual(JOINED);
+    expect(await answerTo('2020-10-01')).toEqual(JOINED);
+    expect(await answerTo('2022-10-01', '2022-10-01')).toEqual(JOINED);
+    const regular = await joinedWith(['2020-10-01', PERMANENT_FORM]);
+    const moved = dates('2015-10-01', '2021-10-01');
+    expect(await answerToCorrection(head, regular, moved)).toEqual(JOINED);
+    expect(await answerToCorrection(head, regular, dates('2014-10-01', '2020-10-01'))).toEqual([
+      ...[204],
+    ]);
+  });
+
+  test('nothing begins with what was recorded for the older one on that day', async () => {
+    const candidate = () =>
+      member('1980-01-01', ['2015-10-01', FIRST_SEMESTER], ['2020-10-01', PERMANENT_FORM]);
+    const regular = await member('1980-01-01', ['2015-10-01', PERMANENT_FORM]);
+    await record(head, regular, leave('2020-10-01'));
+    for (const first of [await candidate(), regular]) {
+      const other = await member('1980-01-01', ['2020-10-01', HONORARY_FORM]);
+      await answerFrom(head, first, other, { rightId: first });
+      await join(officer, { kept: first, merged: other });
+
+      expect(await correctable(head, first)).toMatchObject({ laterMembershipFrom: null });
+      await corrected(head, first, dates('2014-10-01'));
+      expect(await membership(first)).toMatchObject({ category: 'regular' });
+    }
+  });
+
+  test('turning 18 stays where it was in each of them', async () => {
+    const first = await member('2005-01-01', ['2015-10-01', HONORARY_FORM]);
+    const other = await member('2005-01-01', ['2018-10-01', CHILD_FORM]);
+    await answerFrom(head, other, first, { rightId: other });
+    await join(officer, { kept: first, merged: other });
+    const before = await periodsOf(head, first, 'category');
+    expect(before.map(([category]) => category)).toEqual([...['honorary', 'child', 'candidate']]);
+
+    await corrected(head, first, dates('2014-10-01'));
+
+    expect(await periodsOf(head, first, 'category')).toEqual([
+      ['honorary', '2014-10-01', '2018-09-30'],
+      ...before.slice(1),
+    ]);
+  });
 });
 
 test('what an import had from the papers stays, where the correction is about something else', async () => {
