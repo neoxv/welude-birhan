@@ -16,8 +16,7 @@ import { Button } from '../../ui/button.tsx';
 import { Failure } from '../../ui/failure.tsx';
 import { Notice } from '../../ui/notice.tsx';
 import { TextField } from '../../ui/text-field.tsx';
-import { useSectionNames } from '../people/people.ts';
-import { searchByName, sessionsKey } from './attendance.ts';
+import { searchByName, sessionsKey, useAbout } from './attendance.ts';
 import styles from './attendance.module.css';
 
 interface Props {
@@ -30,7 +29,6 @@ interface Props {
 export function CheckInByName({ sessionId, people }: Props) {
   const { t } = useTranslation();
   const { showMoment } = useDates();
-  const sectionName = useSectionNames();
   const queryClient = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
   const [tooShort, setTooShort] = useState(false);
@@ -63,11 +61,7 @@ export function CheckInByName({ sessionId, people }: Props) {
   };
 
   const nameOf = (person: Attendee) => fullName(person);
-  const about = (person: Attendee) =>
-    t('attendance:checkIn.about', {
-      number: person.memberNumber ?? t('people:learner'),
-      section: person.sectionId ? sectionName(person.sectionId) : t('people:section.none'),
-    });
+  const about = useAbout();
   const timeOf = (person: Attendee) =>
     people.find((item) => item.person.id === person.id)?.record?.recordedAt;
   const { data: found } = search;
@@ -93,11 +87,14 @@ export function CheckInByName({ sessionId, people }: Props) {
       </form>
       <Notice>
         {done &&
-          t(done.isRepeat ? 'attendance:checkIn.repeat' : 'attendance:checkIn.done', {
-            name: nameOf(done.person),
-            status: t(`attendance:statuses.${done.record.status}`),
-            time: showMoment(done.record.recordedAt),
-          })}
+          [
+            t(done.isRepeat ? 'attendance:checkIn.repeat' : 'attendance:checkIn.done', {
+              name: nameOf(done.person),
+              status: t(`attendance:statuses.${done.record.status}`),
+              time: showMoment(done.record.recordedAt),
+            }),
+            ...(done.isSuspended ? [t('attendance:checkIn.suspended')] : []),
+          ].join(' ')}
       </Notice>
       {search.error && <Failure error={search.error} />}
       {checkIn.error && <Failure error={checkIn.error} />}

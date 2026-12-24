@@ -1,5 +1,6 @@
 import { queryOptions } from '@tanstack/react-query';
 import {
+  type Attendee,
   FoundPeople,
   type Program,
   Programs,
@@ -55,12 +56,12 @@ export const sessionPeopleQuery = (id: string) =>
     refetchInterval: OFTEN,
   });
 
+/** Whether people can be checked in now. */
+export const takesAttendance = ({ state, attendance }: SessionDetails) =>
+  state === 'open' && attendance.timing === 'during';
+
 export const searchByName = (sessionId: string, name: string) =>
-  request(
-    FoundPeople,
-    'GET',
-    `/attendance/sessions/${sessionId}/name-search?${new URLSearchParams({ name })}`,
-  );
+  request(FoundPeople, 'POST', `/attendance/sessions/${sessionId}/name-search`, { name });
 
 /** Says for whom a Program is: everyone, or the names of its Sections. */
 export function useAudience(): (program: Pick<Program, 'sectionIds'>) => string {
@@ -70,6 +71,17 @@ export function useAudience(): (program: Pick<Program, 'sectionIds'>) => string 
     sectionIds
       ? new Intl.ListFormat(i18n.language).format(sectionIds.map(sectionName))
       : t('attendance:programs.open');
+}
+
+/** Tells people of the same name apart: the Member Number and the Section. */
+export function useAbout(): (person: Attendee) => string {
+  const { t } = useTranslation();
+  const sectionName = useSectionNames();
+  return ({ memberNumber, sectionId }) =>
+    t('attendance:checkIn.about', {
+      number: memberNumber ?? t('people:learner'),
+      section: sectionId ? sectionName(sectionId) : t('people:section.none'),
+    });
 }
 
 /** Says what state a Session is in, and whether something was forgotten: to open it, or to close it. */

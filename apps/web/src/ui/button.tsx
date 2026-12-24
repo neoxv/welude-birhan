@@ -1,4 +1,5 @@
 import type { ButtonHTMLAttributes } from 'react';
+import { Link, type LinkProps } from 'react-router';
 import styles from './button.module.css';
 
 interface Props extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'className'> {
@@ -20,3 +21,8 @@ export function Button({ look = 'plain', busy = false, type = 'button', onClick,
     />
   );
 }
+
+/** Looks like a button and leads to another page. */
+export const ButtonLink = ({ look = 'plain', ...rest }: LinkProps & Pick<Props, 'look'>) => (
+  <Link {...rest} className={`${styles.button} ${styles.link} ${styles[look]}`} />
+);

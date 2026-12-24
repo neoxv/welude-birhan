@@ -10,6 +10,21 @@ import { dayOf } from './attendees.ts';
 const isRegistered = ({ isLearner, memberNumber }: PersonOnDay): boolean =>
   isLearner || memberNumber !== null;
 
+const refusals = {
+  not_registered: () =>
+    new ApiError(
+      HttpStatus.CONFLICT,
+      'attendance.not_registered',
+      'This person is neither a Learner nor a Member',
+    ),
+  member_terminated: () =>
+    new ApiError(
+      HttpStatus.CONFLICT,
+      'attendance.member_terminated',
+      'The Membership was terminated on the day of the Session',
+    ),
+};
+
 /** Who can be recorded as having come to a Session. */
 @Injectable()
 export class Admission {
@@ -40,20 +55,16 @@ export class Admission {
 
   /** Refuses whoever is not in the register for themselves, and Terminated Members. */
   async requireAdmitted(person: PersonOnDay): Promise<void> {
+    const objection = await this.objectionTo(person);
+    if (objection) throw refusals[objection]();
+  }
+
+  /** Why someone cannot be recorded as having come, if there is a reason. */
+  async objectionTo(person: PersonOnDay): Promise<keyof typeof refusals | undefined> {
     if (!isRegistered(person) && !(await this.#isRegisteredToday(person.id))) {
-      throw new ApiError(
-        HttpStatus.CONFLICT,
-        'attendance.not_registered',
-        'This person is neither a Learner nor a Member',
-      );
+      return 'not_registered';
     }
-    if (person.status === 'terminated') {
-      throw new ApiError(
-        HttpStatus.CONFLICT,
-        'attendance.member_terminated',
-        'The Membership was terminated on the day of the Session',
-      );
-    }
+    return person.status === 'terminated' ? 'member_terminated' : undefined;
   }
 
   /** For someone who was registered after midnight, during a Session that began the day before. */
