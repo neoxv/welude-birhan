@@ -88,6 +88,7 @@ export class Editing {
         personId,
         changes: changesBetween(columnsOf(before), columns, { sensitive: 'all' }),
       });
+      if (isNewBirth) await this.standings.birthCorrected(personId);
     });
   }
 

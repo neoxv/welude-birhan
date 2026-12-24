@@ -24,6 +24,9 @@ export type AgeRule = (personId: string, birthDate: RecordedDate) => Promise<boo
 /** Gives a query with everyone who is recorded as dead: the columns `person_id` and `died_on`. */
 export type DeathSource = () => Promise<SQL>;
 
+/** What follows for a Membership from a birth date that has been corrected. */
+export type BirthCorrected = (personId: string) => Promise<void>;
+
 /**
  * What a Membership says about people. It belongs to the membership module, which depends on this one
  * and so cannot be asked: it registers a source and a rule here instead. The people module does not
@@ -36,6 +39,7 @@ export class Standings {
   #numbers: NumberSource | undefined;
   #ageRule: AgeRule | undefined;
   #deaths: DeathSource | undefined;
+  #birthCorrected: BirthCorrected | undefined;
 
   constructor(@Inject(Database) private readonly database: Database) {}
 
@@ -51,6 +55,18 @@ export class Standings {
     this.#numbers = numbers;
     this.#ageRule = ageRule;
     this.#deaths = deaths;
+  }
+
+  /** Called once, like `register`, by the service that knows what turning 18 means. */
+  onBirthCorrected(follow: BirthCorrected): void {
+    if (this.#birthCorrected) throw new Error('Two services follow a corrected birth date');
+    this.#birthCorrected = follow;
+  }
+
+  /** Call it in the transaction that corrects a birth date, once it is stored. */
+  async birthCorrected(personId: string): Promise<void> {
+    if (!this.#birthCorrected) throw new Error('No module follows a corrected birth date');
+    await this.#birthCorrected(personId);
   }
 
   /** To join as `standing`, on `standing.person_id`. */

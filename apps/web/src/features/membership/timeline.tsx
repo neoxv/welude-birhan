@@ -41,8 +41,10 @@ export function TimelineTable({ personId }: { personId: string }) {
             },
             {
               label: t('membership:fields.endsOn'),
-              cell: ({ endsOn, isReplaced, calledOff }) => {
+              cell: ({ endsOn, isReplaced, isAutomatic, calledOff }) => {
                 if (calledOff) return t('membership:timeline.calledOff');
+                // What happened by itself was in force until a correction or a decision showed otherwise.
+                if (isReplaced && isAutomatic) return t('membership:timeline.takenBack');
                 if (isReplaced) return t('membership:timeline.replaced');
                 return endsOn ? showDate(endsOn) : t('membership:timeline.open');
               },

@@ -1,5 +1,5 @@
 import { expect } from 'vitest';
-import { record, signInAsHrHead, termination } from '../support/decisions.ts';
+import { leave, record, signInAsHrHead, termination } from '../support/decisions.ts';
 import { correctBirth } from '../support/editing.ts';
 import { followUp, listed } from '../support/follow-up.ts';
 import {
@@ -49,6 +49,9 @@ test('a Candidate who became one by turning 18, as it seemed, is listed; one wit
   system.clock.set('2026-12-21T09:00:00Z');
   await system.runDailyJobs();
   expect(await listed(officer, 'turned-18')).toEqual([child]);
+  // Decided about a Candidate, so that the correction does not make them a Child again.
+  const head = await signInAsHrHead(system);
+  await record(head, child, leave('2026-12-22'));
 
   await correctBirth(officer, transferred, '2011-10-01');
   await correctBirth(officer, child, '2011-10-01');

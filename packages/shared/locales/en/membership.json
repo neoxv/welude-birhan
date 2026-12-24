@@ -148,6 +148,7 @@
     },
     "open": "No end yet",
     "replaced": "Never applied: another change took its place",
+    "takenBack": "Taken back",
     "calledOff": "Called off before it began",
     "calledOffBecause": "Called off because of another decision",
     "automatic": "By itself, when the time before it ended",

@@ -8,6 +8,7 @@ import { Database } from '../../platform/database/database.ts';
 import {
   isReplaced,
   type Period,
+  placeFor,
   stepsBetween,
   withChange,
   withChangeBeforePlans,
@@ -115,6 +116,19 @@ export class Periods {
         period.id === change.id ? { ...period, replacedBy: decisionId } : period,
       ),
     );
+  }
+
+  /**
+   * Takes back that someone turned 18, because their birth date was wrong. The change stays on record
+   * as one that nothing replaced. Gives the Category that they have again.
+   */
+  async takeBackComingOfAge(membershipId: string): Promise<CategoryPeriod> {
+    const before = await this.categories(membershipId);
+    const change = before.find((period) => isByAge(period) && !isReplaced(period))!;
+    const after = withoutChange(before, change.changeId);
+    await this.saveCategories(membershipId, before, after);
+    const today = this.clock.today();
+    return placeFor(after, today, today).present!;
   }
 
   /**

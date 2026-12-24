@@ -29,7 +29,7 @@
   },
   "unlikeCategory": {
     "title": "The new age does not fit the Category",
-    "explanation": "Nothing is saved yet. Members of this Category are not of the age that this birth date gives. Compare it with the paper once more. If it is right, save it all the same, and the person will be on a follow-up list. The Category stays as it is, except that a Child whose exact birth date makes them 18 or older becomes a Candidate within a day.",
+    "explanation": "Nothing is saved yet. Members of this Category are not of the age that this birth date gives. Compare it with the paper once more. If it is right, save it all the same, and look at the follow-up lists. The Category stays as it is, with two exceptions: a Child whose exact birth date makes them 18 or older becomes a Candidate within a day, and a Candidate who became one only by turning 18 is a Child again, unless a Form or a decision has followed.",
     "confirm": "The birth date is right, save it"
   },
   "history": {
