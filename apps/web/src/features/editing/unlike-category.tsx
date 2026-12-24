@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../ui/button.tsx';
+import { Warning } from '../../ui/warning.tsx';
 import styles from './editing.module.css';
 
 interface Props {
@@ -20,7 +21,7 @@ export function UnlikeCategory({ asked, busy, onConfirm }: Props) {
     heading.current?.parentElement?.scrollIntoView({ block: 'nearest' });
   }, [asked]);
   return (
-    <section className={styles.warning}>
+    <Warning>
       <h3 ref={heading} tabIndex={-1}>
         {t('editing:unlikeCategory.title')}
       </h3>
@@ -30,6 +31,6 @@ export function UnlikeCategory({ asked, busy, onConfirm }: Props) {
           {t('editing:unlikeCategory.confirm')}
         </Button>
       </div>
-    </section>
+    </Warning>
   );
 }

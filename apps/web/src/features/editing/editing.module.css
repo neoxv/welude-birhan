@@ -31,17 +31,6 @@
   gap: var(--space-3);
 }
 
-/* Not red, which means an error: nobody did anything wrong. */
-.warning {
-  display: grid;
-  min-width: 0;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border: 2px dashed var(--line-strong);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-
 .choices {
   margin: 0;
   padding: 0;

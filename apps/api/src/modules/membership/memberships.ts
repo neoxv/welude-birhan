@@ -13,6 +13,7 @@ import { Database } from '../../platform/database/database.ts';
 import { type Period, placeFor, withoutPlans } from '../../platform/database/periods.ts';
 import { AuditTrail, changesBetween, RecordNames } from '../audit/index.ts';
 import { CardCodes } from '../cards/index.ts';
+import { LinkedPeople } from '../identity/index.ts';
 import { People, type PersonOnDay, Registration, Standings } from '../people/index.ts';
 import { Lists, Sections } from '../settings/index.ts';
 import { refusedDate } from './decision-rules.ts';
@@ -60,6 +61,7 @@ export class Memberships {
     @Inject(MemberNumbers) private readonly numbers: MemberNumbers,
     @Inject(Periods) private readonly periods: Periods,
     @Inject(CardCodes) private readonly cardCodes: CardCodes,
+    @Inject(LinkedPeople) private readonly linkedPeople: LinkedPeople,
     @Inject(Standings) standings: Standings,
     @Inject(RecordNames) names: RecordNames,
   ) {
@@ -96,6 +98,7 @@ export class Memberships {
       // Of two officers with a Form for the same person, the second sees what the first has done.
       await this.people.lock(personId);
       const person = await this.people.requireFor(access, 'people.register', personId);
+      await this.linkedPeople.requireSomeoneElse(personId, 'people.register');
       const day = joinedOn ?? this.clock.today();
       if (day > this.clock.today()) {
         throw new ApiError(

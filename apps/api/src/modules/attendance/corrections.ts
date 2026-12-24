@@ -3,6 +3,7 @@ import type { Access } from '@wbssms/shared/access';
 import type { FoundPeople, NewCorrection } from '@wbssms/shared/attendance';
 import type { User } from '../../platform/access.ts';
 import { ApiError } from '../../platform/api-error.ts';
+import { LinkedPeople } from '../identity/index.ts';
 import { Admission } from './admission.ts';
 import { Attendees, ifMissing } from './attendees.ts';
 import { Records } from './records.ts';
@@ -16,6 +17,7 @@ export class Corrections {
     @Inject(Attendees) private readonly attendees: Attendees,
     @Inject(Admission) private readonly admission: Admission,
     @Inject(Records) private readonly records: Records,
+    @Inject(LinkedPeople) private readonly linkedPeople: LinkedPeople,
   ) {}
 
   /**
@@ -35,6 +37,7 @@ export class Corrections {
         access,
         'attendance.correct',
       );
+      await this.linkedPeople.requireSomeoneElse(person.id, 'attendance.correct');
       const before = (await this.records.of(sessionId)).get(person.id);
       const expected = ifMissing(person, session.program);
       if (status === 'present' || status === 'late') {

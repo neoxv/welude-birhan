@@ -119,5 +119,7 @@ export const MembershipOfPerson = z.object({
   membership: Membership.nullable(),
   /** The Forms that the user may file for this person today. */
   canFile: z.array(FormType),
+  /** Whether the user is or was linked to this person. Then another officer files their Forms. */
+  isOwn: z.boolean(),
 });
 export type MembershipOfPerson = z.infer<typeof MembershipOfPerson>;

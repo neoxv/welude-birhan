@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
+import type { Permission } from '@wbssms/shared/access';
 import type { LinkedPerson } from '@wbssms/shared/identity';
 import { and, eq, gte, inArray, isNull, or } from 'drizzle-orm';
+import { OwnRecord } from '../../platform/access.ts';
 import { Clock } from '../../platform/clock.ts';
+import { CurrentActor } from '../../platform/current-actor.ts';
 import { Database } from '../../platform/database/database.ts';
 import { AuditTrail } from '../audit/index.ts';
 import { People } from '../people/index.ts';
@@ -17,6 +20,7 @@ export class LinkedPeople {
     @Inject(Clock) private readonly clock: Clock,
     @Inject(AuditTrail) private readonly audit: AuditTrail,
     @Inject(People) private readonly people: People,
+    @Inject(CurrentActor) private readonly actor: CurrentActor,
   ) {}
 
   /** The Person of each of these accounts that has one. */
@@ -82,6 +86,20 @@ export class LinkedPeople {
       .from(linkedPerson)
       .where(eq(linkedPerson.accountId, accountId));
     return new Set(links.map(({ personId }) => personId));
+  }
+
+  /** Everyone whom the user of this request is, or was ever said to be. */
+  async own(): Promise<Set<string>> {
+    const user = this.actor.get();
+    return user ? this.everyPersonOf(user.id) : new Set();
+  }
+
+  /**
+   * Refuses what officers do for others and nobody may do for themselves, such as filing a Form.
+   * Unlike a decision, an account that is linked to nobody may do it.
+   */
+  async requireSomeoneElse(personId: string, permission: Permission): Promise<void> {
+    if ((await this.own()).has(personId)) throw new OwnRecord(permission, personId);
   }
 
   /** Logs that the record a user was linked to was joined with another one. */

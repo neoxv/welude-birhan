@@ -54,7 +54,10 @@ export function PeopleOfClosed({ session, people: { items, withheld } }: Props) 
           {
             label: t('attendance:corrections.action'),
             cell: (item: PersonAt) =>
-              item.corrections && (
+              item.corrections &&
+              (item.corrections.isOwn ? (
+                t('attendance:corrections.own')
+              ) : (
                 <Button
                   aria-label={t('attendance:corrections.correct', { name: fullName(item.person) })}
                   onClick={() => {
@@ -64,7 +67,7 @@ export function PeopleOfClosed({ session, people: { items, withheld } }: Props) 
                 >
                   {t('attendance:corrections.start')}
                 </Button>
-              ),
+              )),
           },
         ]
       : []),

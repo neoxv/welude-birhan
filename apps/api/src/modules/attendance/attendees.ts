@@ -13,6 +13,7 @@ import type {
 import { dateInAddisAbaba, type IsoDate } from '@wbssms/shared/calendar';
 import { Clock } from '../../platform/clock.ts';
 import { AuditTrail } from '../audit/index.ts';
+import { LinkedPeople } from '../identity/index.ts';
 import { People, type PersonOnDay } from '../people/index.ts';
 import { coversProgram } from './programs.ts';
 import { attendanceRecordFrom, type KeptRecord, Records } from './records.ts';
@@ -64,6 +65,7 @@ export class Attendees {
     @Inject(AuditTrail) private readonly audit: AuditTrail,
     @Inject(People) private readonly people: People,
     @Inject(Records) private readonly records: Records,
+    @Inject(LinkedPeople) private readonly linkedPeople: LinkedPeople,
   ) {}
 
   /** The Session, with how many on its Roster have no record, or how it closed. */
@@ -179,6 +181,7 @@ export class Attendees {
         )
       : await this.everyoneAt(session, this.#rosterDay(session, access));
     const visible = everyone.filter(({ person }) => mayName(person));
+    const own = await this.linkedPeople.own();
     // To whoever may see the Section, someone hidden belongs to another one now. If they came, they
     // count as any guest does. That they did not is no longer about this Section.
     const isLeftOut = ({ record }: PersonAt) =>
@@ -190,7 +193,11 @@ export class Attendees {
         ...{ person, isExpected },
         record: record?.status ? attendanceRecordFrom(record) : null,
         ...(mayCorrect(person) && {
-          corrections: { ifMissing: ifMissing(person, session.program), made: corrections },
+          corrections: {
+            ifMissing: ifMissing(person, session.program),
+            made: corrections,
+            isOwn: own.has(person.id),
+          },
         }),
       })),
       withheld: everyone.filter((one) => !mayName(one.person) && !isLeftOut(one)).length,

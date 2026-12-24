@@ -36,7 +36,7 @@ export function MembershipTab({ person }: { person: PersonProfile }) {
   if (error) return <Failure error={error} onRetry={() => void refetch()} />;
   if (!data) return <p>{t('app:loading')}</p>;
 
-  const { membership, canFile } = data;
+  const { membership, canFile, isOwn } = data;
   return (
     <>
       <Notice>{done}</Notice>
@@ -48,7 +48,9 @@ export function MembershipTab({ person }: { person: PersonProfile }) {
         // Once a Form is filed, what was typed or refused before is no longer about this person.
         <FileForm key={canFile.join()} personId={person.id} types={canFile} onDone={setDone} />
       ) : (
-        access.may('people.register', person) && <p>{t('membership:file.none')}</p>
+        access.may('people.register', person) && (
+          <p>{t(isOwn ? 'membership:file.own' : 'membership:file.none')}</p>
+        )
       )}
       <TimelineTable personId={person.id} />
       {membership?.forms && <Filed forms={membership.forms} />}

@@ -156,6 +156,7 @@
     "title": "Corrections",
     "action": "Correct",
     "start": "Correct",
+    "own": "Your own record: another officer corrects it.",
     "correct": "Correct {{name}}",
     "corrected": "{{status}} (corrected)",
     "nothing": "No record",

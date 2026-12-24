@@ -78,10 +78,21 @@ export class NoAccess extends ApiError {
   /** The Person whose details were asked for. */
   readonly personId: string | undefined;
 
-  constructor(needed: readonly Permission[], personId?: string) {
-    super(HttpStatus.FORBIDDEN, 'app.no_access', `This needs ${needed.join(' or ')}`);
+  constructor(
+    needed: readonly Permission[],
+    personId?: string,
+    code: `${string}.${string}` = 'app.no_access',
+  ) {
+    super(HttpStatus.FORBIDDEN, code, `This needs ${needed.join(' or ')}`);
     this.needed = needed;
     this.personId = personId;
+  }
+}
+
+/** A refusal because the record is the user's own. Somebody else with the permission may do it. */
+export class OwnRecord extends NoAccess {
+  constructor(needed: Permission, personId: string) {
+    super([needed], personId, 'app.own_record');
   }
 }
 

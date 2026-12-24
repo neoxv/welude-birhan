@@ -1,6 +1,6 @@
 import { expect } from 'vitest';
 import type { TestClient } from '../support/client.ts';
-import { linkAccount } from '../support/decisions.ts';
+import { signInAsPerson } from '../support/decisions.ts';
 import { registerWithGuardian } from '../support/family.ts';
 import { fileForm, FIRST_SEMESTER, standingOf } from '../support/membership.ts';
 import { bornOn, HANA, register, YONAS } from '../support/people.ts';
@@ -13,9 +13,8 @@ import {
   rowsOf,
   YONAS_ROW,
 } from '../support/spreadsheets.ts';
-import type { TestSystem } from '../support/system.ts';
 import { test } from '../support/test.ts';
-import { createUser, signInWith } from '../support/users.ts';
+import { signInWith } from '../support/users.ts';
 
 /** Nobody records anything about themselves with an import: another officer has to commit the row. */
 
@@ -45,16 +44,6 @@ const known = {
   },
 };
 
-async function officerWho(system: TestSystem, personId: string, isStill: boolean) {
-  const administrator = await system.signInAsAdministrator();
-  const { id, credentials } = await createUser(administrator, 'own-officer', [
-    { role: 'records_officer' },
-  ]);
-  await linkAccount(system, id, personId);
-  if (!isStill) await linkAccount(system, id, null);
-  return system.signIn(credentials);
-}
-
 test.for(
   Object.entries(known).flatMap(([as, each]) =>
     [true, false].map((isStill) => ({ as, isStill, ...each })),
@@ -65,7 +54,7 @@ test.for(
     const helper = await signInWith(system, { role: 'records_officer' });
     const me = await begin(helper);
     const before = await standingOf(helper, me);
-    const officer = await officerWho(system, me, isStill);
+    const officer = await signInAsPerson(system, me, { role: 'records_officer' }, isStill);
     const { id } = await check(officer, peopleFile(row, YONAS_ROW));
     await decide(officer, id, 2, 'same');
 
@@ -83,3 +72,18 @@ test.for(
     expect((await commit(helper, id, [2])).commit).toMatchObject({ rows: 1 });
   },
 );
+
+test('the page can remind a user whose account is linked to nobody, for whom no row goes back', async ({
+  system,
+}) => {
+  const helper = await signInWith(system, { role: 'records_officer' });
+  const me = await register(helper, MERON);
+  const linkedNow = async (isStill: boolean) => {
+    const officer = await signInAsPerson(system, me, { role: 'records_officer' }, isStill);
+    return (await officer.get('/api/import/batches')).body.isLinked;
+  };
+
+  expect((await helper.get('/api/import/batches')).body).toEqual({ items: [], isLinked: false });
+  expect(await linkedNow(true)).toBe(true);
+  expect(await linkedNow(false)).toBe(false);
+});

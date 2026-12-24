@@ -58,6 +58,7 @@
     "title": "File a Form",
     "submit": "File the Form",
     "none": "No Form can be filed for this person now.",
+    "own": "This is your own record. Another officer files your Forms.",
     "done": "The Form is filed. The Member Number is {{memberNumber}}."
   },
   "decisions": {

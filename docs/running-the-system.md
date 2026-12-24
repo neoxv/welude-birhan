@@ -88,9 +88,13 @@ Do this once, on a system that has never been started or that you have just dele
 
 8. In the menu, open "Users" and add a **second System Administrator**, a person you trust. Someone who types a wrong password five times is locked out until another System Administrator unlocks them.
 
-9. Add the other users and give each a role. For every **HR Head**, also choose on their page which person of the register they are. Without that they cannot record decisions.
+9. Add the other users and give each a role.
 
-10. Make a first backup, and try to restore it, as described below.
+10. Say who the **HR Heads, Records Officers and HR Officers** are. The register is still empty, so a Records Officer first registers them under "Register a person", as Learners without a Form. Their Membership comes later with the import, or another officer files their Form. Then open the page of each user and choose which person of the register they are. Do this before the first import.
+
+    An HR Head cannot record decisions without it. For the others, the system cannot tell which record is their own: it then does not stop them from filing their own Form, correcting their own attendance, or importing a row about themselves.
+
+11. Make a first backup, and try to restore it, as described below.
 
 After a power cut or a restart of the computer the system starts by itself, once Docker runs. Set Docker Desktop to start when you sign in to the computer.
 
@@ -119,6 +123,7 @@ Some things cannot be taken back. Tell the officers who do them:
 
 A Records Officer does this. Tell them, before the first real file:
 
+- Each Records Officer's account is linked to their person in the register, as in step 10 above. The page "Import people" reminds those whose account is not.
 - Read the checked file well before "Enter into the register", because it cannot be undone.
 - **Choose all rows of the same person together.** Only then are the guardian and the consent taken over from the later rows.
 - If the connection fails, press the button again. Nobody is added twice.

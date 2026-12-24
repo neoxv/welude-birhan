@@ -201,6 +201,14 @@ test('the thresholds are changed within their limits', async ({ page }) => {
   }
   await page.reload();
   await expect(lateness).toHaveValue('15');
+
+  const locking = page.getByLabel('Days after which a Session locks');
+  const warning = page.getByText('Every Session that was closed at most 30 days ago can be');
+  await locking.fill('30');
+  await expect(warning).toBeVisible();
+  await expectAccessible(page);
+  await locking.fill('5');
+  await expect(warning).toBeHidden();
 });
 
 test('names that the school began with are shown in Amharic', async ({ page, system }) => {

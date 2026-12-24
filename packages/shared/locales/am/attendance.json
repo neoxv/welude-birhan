@@ -156,6 +156,7 @@
     "title": "እርማቶች",
     "action": "አርም",
     "start": "አርም",
+    "own": "የራስዎ መዝገብ፦ የሚያርመው ሌላ ሠራተኛ ነው።",
     "correct": "{{name}}ን አርም",
     "corrected": "{{status}} (የታረመ)",
     "nothing": "መዝገብ የለም",

@@ -169,6 +169,8 @@ export const SessionPeople = z.object({
           ifMissing: NotHere.nullable(),
           /** The first one first. */
           made: z.array(Correction),
+          /** Whether the user is or was linked to this person. Then another officer corrects it. */
+          isOwn: z.boolean(),
         })
         .optional(),
     }),

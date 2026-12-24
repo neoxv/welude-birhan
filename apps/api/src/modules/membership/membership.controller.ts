@@ -11,6 +11,7 @@ import {
 import { z } from 'zod';
 import { AllowInSection, CurrentAccess } from '../../platform/access.ts';
 import { Refuses, Returns } from '../../platform/contract.ts';
+import { LinkedPeople } from '../identity/index.ts';
 import { Duplicates, People, PersonalViews, Registration } from '../people/index.ts';
 import { Memberships } from './memberships.ts';
 
@@ -25,6 +26,7 @@ export class MembershipController {
     @Inject(Duplicates) private readonly duplicates: Duplicates,
     @Inject(Registration) private readonly registration: Registration,
     @Inject(Memberships) private readonly memberships: Memberships,
+    @Inject(LinkedPeople) private readonly linkedPeople: LinkedPeople,
   ) {}
 
   /** Registers a newcomer who files a Form at once, and so is a Member from the first day. */
@@ -73,9 +75,12 @@ export class MembershipController {
     });
     // The Forms are personal details.
     if (membership && access.may('personal_details.view', person)) await this.views.record(person);
+    const isOwn = (await this.linkedPeople.own()).has(id);
     return {
       membership: membership && { ...membership, sectionId: person.sectionId },
-      canFile: access.may('people.register', person) ? this.memberships.formsFor(person) : [],
+      canFile:
+        access.may('people.register', person) && !isOwn ? this.memberships.formsFor(person) : [],
+      isOwn,
     };
   }
 }

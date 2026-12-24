@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import CardsModule from '../cards/index.ts';
+import IdentityModule from '../identity/index.ts';
 import PeopleModule from '../people/index.ts';
 import SettingsModule from '../settings/index.ts';
 import { Admission } from './admission.ts';
@@ -20,7 +21,7 @@ import { SchoolMonths } from './school-months.ts';
 import { SessionsController } from './sessions.controller.ts';
 
 @Module({
-  imports: [CardsModule, PeopleModule, SettingsModule],
+  imports: [CardsModule, IdentityModule, PeopleModule, SettingsModule],
   controllers: [
     ProgramsController,
     SessionsController,

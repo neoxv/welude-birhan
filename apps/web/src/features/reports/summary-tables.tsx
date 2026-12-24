@@ -65,6 +65,9 @@ export function SummaryTables({ summary }: { summary: MemberSummary }) {
         ))}
       </div>
       <p>{t('reports:summary.explanation')}</p>
+      {bySection.some(({ sectionId }) => !sectionId) && (
+        <p>{t('reports:summary.noSectionMeans')}</p>
+      )}
     </>
   );
 }

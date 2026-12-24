@@ -27,6 +27,7 @@
     "learners": "Learners",
     "total": "Total",
     "noSection": "No Section",
+    "noSectionMeans": "No Section: the person was too young for any Section on this day, or came into the system later by an import. What Section someone had before the import is not known.",
     "genderHidden": "In another Section now",
     "people": "Number of people",
     "explanation": "Terminated Members are counted apart, by what they were when they left.",

@@ -10,15 +10,24 @@ import { Failure } from '../../ui/failure.tsx';
 import { Page } from '../../ui/page.tsx';
 import { Table } from '../../ui/table.tsx';
 import { TextField } from '../../ui/text-field.tsx';
+import { Warning } from '../../ui/warning.tsx';
+import { useAccess } from '../identity/session.ts';
 import { batchesQuery, useColumnNames, useFileCheck } from './import.ts';
 import styles from './import.module.css';
 
 /** The template, a file to check, and the files that were checked before. */
 export function ImportPage() {
   const { t } = useTranslation();
+  const access = useAccess();
+  const { data } = useQuery(batchesQuery);
   return (
     <Page title={t('import:title')}>
       <p>{t('import:explanation')}</p>
+      {data && !data.isLinked && access.may('import.commit') && (
+        <Warning>
+          <p>{t('import:notLinked')}</p>
+        </Warning>
+      )}
       <div className={styles.steps}>
         <Template />
         <Upload />
