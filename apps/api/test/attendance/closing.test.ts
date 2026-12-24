@@ -64,9 +64,12 @@ describe('closing a Session', () => {
     expect(closed).toMatchObject({
       state: 'closed',
       ...{ present: 0, late: 1, missing: 0 },
-      closing: { closedAt: '2026-12-20T09:05:00.000Z', excused: 1, absent: 4 },
+      closing: { closedAt: '2026-12-20T09:05:00.000Z', didNotCome: 5, excused: null },
     });
     expect((await operator.get(`${SESSIONS}/${id}`)).body).toEqual(closed);
+    expect((await officer.get(`${SESSIONS}/${id}`)).body.closing).toMatchObject({
+      ...{ didNotCome: 5, excused: 1 },
+    });
     expect(await attendanceAt(officer, id)).toEqual({
       Came: 'late',
       Learner: 'absent',
@@ -130,7 +133,7 @@ describe('closing a Session', () => {
 
     const { closing } = await closeSession(operator, id);
 
-    expect(closing).toMatchObject({ excused: 0, absent: 0 });
+    expect(closing).toMatchObject({ didNotCome: 0 });
     expect(await attendanceAt(officer, id)).toEqual({ Guest: 'late' });
   });
 
@@ -143,7 +146,7 @@ describe('closing a Session', () => {
 
     expect(await closeSession(operator, id)).toMatchObject({
       ...{ state: 'closed', late: 1, missing: null },
-      closing: { excused: 0, absent: 0 },
+      closing: { didNotCome: 0 },
     });
     expect(await attendanceAt(officer, id)).toEqual({ Yonas: 'late' });
   });
@@ -288,7 +291,8 @@ test('what is recorded about a closed Session does not follow later decisions', 
   ];
   const joined = await register(officer, HANA);
   await checkIn(operator, id, came);
-  const closed = await closeSession(operator, id);
+  await closeSession(operator, id);
+  const closed = (await officer.get(`${SESSIONS}/${id}`)).body;
   const before = (await officer.get(`${SESSIONS}/${id}/people`)).body as SessionPeople;
 
   // All with effect from the day of the Session.

@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { request } from '../../api.ts';
 import { useDates } from '../../dates.ts';
-import { Button } from '../../ui/button.tsx';
+import { Button, ButtonLink } from '../../ui/button.tsx';
 import { Facts } from '../../ui/facts.tsx';
 import { Failure } from '../../ui/failure.tsx';
 import { Page } from '../../ui/page.tsx';
@@ -15,6 +15,7 @@ import {
   sessionPeopleQuery,
   sessionQuery,
   sessionsKey,
+  takesAttendance,
   useAudience,
   useStateNames,
 } from './attendance.ts';
@@ -42,10 +43,6 @@ export function SessionPage() {
   );
 }
 
-/** Whether people can be checked in now. */
-const takesAttendance = ({ state, attendance }: SessionDetails) =>
-  state === 'open' && attendance.timing === 'during';
-
 function Session({ session }: { session: SessionDetails }) {
   const { t } = useTranslation();
   const { showMoment } = useDates();
@@ -61,6 +58,15 @@ function Session({ session }: { session: SessionDetails }) {
     // Also after a refusal: then someone else has just opened it.
     onSettled: () => queryClient.invalidateQueries({ queryKey: sessionsKey }),
   });
+
+  /** Excused and Absent, or one number for whoever may not know which. */
+  const notHere = ({ didNotCome, excused }: NonNullable<SessionDetails['closing']>) =>
+    excused === null
+      ? [{ label: t('attendance:closing.didNotCome'), count: didNotCome }]
+      : [
+          { label: t('attendance:statuses.excused'), count: excused },
+          { label: t('attendance:statuses.absent'), count: didNotCome - excused },
+        ];
 
   return (
     <>
@@ -107,10 +113,7 @@ function Session({ session }: { session: SessionDetails }) {
           ...(session.closing
             ? // At an open Program nobody can be either.
               session.program.sectionIds
-              ? [
-                  { label: t('attendance:statuses.excused'), count: session.closing.excused },
-                  { label: t('attendance:statuses.absent'), count: session.closing.absent },
-                ]
+              ? notHere(session.closing)
               : []
             : [{ label: t('attendance:session.missing'), count: session.missing }]),
         ].map(
@@ -123,6 +126,13 @@ function Session({ session }: { session: SessionDetails }) {
             ),
         )}
       </dl>
+      {takesAttendance(session) && (
+        <div>
+          <ButtonLink look="main" to="scan">
+            {t('attendance:scanner.open')}
+          </ButtonLink>
+        </div>
+      )}
       {takesAttendance(session) && (
         <CheckInByName sessionId={session.id} people={people.data?.items ?? []} />
       )}

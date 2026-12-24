@@ -18,6 +18,8 @@ http://{$SITE_ADDRESS} {
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
 		Referrer-Policy same-origin
+		# Only the scanner needs any of these, and only on pages of our own.
+		Permissions-Policy "camera=(self), microphone=(), geolocation=()"
 		-Server
 	}
 	handle /api/* {

@@ -126,7 +126,6 @@ export class Merges {
       await this.membershipMerge.join(mergedId, keptId);
       await this.cardMerge.moveAll(mergedId, keptId);
       await this.linkMerge.moveAll(mergedId, keptId);
-      await this.attendanceMerge.moveAll(mergedId, keptId);
       await this.peopleMerge.join(answers);
       for (const personId of ids) {
         await this.audit.recordChange({
@@ -137,6 +136,8 @@ export class Merges {
           details: { with: personId === keptId ? mergedId : keptId },
         });
       }
+      // Holds up everyone at the door until the transaction ends, so nothing slow may follow it.
+      await this.attendanceMerge.moveAll(mergedId, keptId);
     });
   }
 

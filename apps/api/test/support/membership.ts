@@ -49,6 +49,19 @@ export async function registerMember(officer: TestClient, person: object, form: 
   return body as { id: string; memberNumber: string };
 }
 
+/** Files a Form from a day in the past, as an import does. Needs a system with `ExampleImportModule`. */
+export async function importMember(
+  officer: TestClient,
+  personId: string,
+  joinedOn: string,
+  form: object,
+): Promise<void> {
+  const { status, body } = await officer.post('/api/example-import', {
+    rows: [{ personId, joinedOn, form }],
+  });
+  if (status !== 201) throw new Error(`Not imported: ${status} ${JSON.stringify(body)}`);
+}
+
 /** What the profile says at first sight. */
 export async function standingOf(browser: TestClient, personId: string) {
   const { memberNumber, category, status, isLearner } = (

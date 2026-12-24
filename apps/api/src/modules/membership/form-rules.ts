@@ -72,7 +72,7 @@ export const hasLeft = () =>
   new ApiError(
     HttpStatus.CONFLICT,
     'membership.terminated',
-    'Whoever left the school returns through a readmission, not a Form',
+    'Whoever left the school returns through a readmission and nothing else',
   );
 
 /** Why someone without a Section cannot become a Member. */

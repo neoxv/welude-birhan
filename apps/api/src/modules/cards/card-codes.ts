@@ -98,9 +98,13 @@ export class CardCodes {
     return new Map(found.map((row) => [row.personId, row]));
   }
 
-  /** The codes that work, with what their QR codes hold. Only for printing. */
+  /**
+   * The codes that work, with what their QR codes hold. Only for printing. Until the caller's
+   * transaction ends they cannot be cancelled, and one that is being cancelled is waited for and
+   * left out, so that no card is printed with a code that has stopped.
+   */
   async forPrinting(personIds: readonly string[]): Promise<Map<string, ActiveCode>> {
-    const active = await this.#active(personIds);
+    const active = await this.#active(personIds, { lock: true });
     return new Map(
       [...active].map(([personId, { id, encryptedToken }]) => [
         personId,
@@ -148,12 +152,13 @@ export class CardCodes {
     };
   }
 
-  async #active(personIds: readonly string[]) {
+  async #active(personIds: readonly string[], { lock = false } = {}) {
     if (personIds.length === 0) return new Map<string, never>();
-    const found = await this.database.connection
+    const query = this.database.connection
       .select({ id: code.id, personId: code.personId, encryptedToken: code.encryptedToken })
       .from(code)
       .where(and(inArray(code.personId, [...personIds]), worksAndIsPrinted));
+    const found = await (lock ? query.for('share') : query);
     return new Map(found.map((row) => [row.personId, row]));
   }
 }

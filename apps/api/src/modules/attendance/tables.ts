@@ -1,5 +1,5 @@
 import type { AttendanceStatus, CheckInMethod, CheckInReason } from '@wbssms/shared/attendance';
-import { boolean, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 const attendance = pgSchema('attendance');
 
@@ -26,6 +26,8 @@ export const record = attendance.table('record', {
   personId: uuid('person_id').notNull(),
   /** Null once a correction says that someone did not come who was not expected either. */
   status: text('status').$type<AttendanceStatus>(),
+  /** What it said before a merge kept the other record of the person. Nothing reads it. */
+  statusBeforeMerge: text('status_before_merge').$type<AttendanceStatus>(),
   recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
   recordedBy: uuid('recorded_by').notNull(),
   recordedByUsername: text('recorded_by_username').notNull(),
@@ -39,6 +41,8 @@ export const record = attendance.table('record', {
 
 export const correction = attendance.table('correction', {
   id: uuid('id').primaryKey(),
+  /** The order in which they were made. */
+  sequence: bigint('sequence', { mode: 'number' }).generatedAlwaysAsIdentity(),
   recordId: uuid('record_id').notNull(),
   oldStatus: text('old_status').$type<AttendanceStatus>(),
   newStatus: text('new_status').$type<AttendanceStatus>(),

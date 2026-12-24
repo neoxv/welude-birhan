@@ -3,6 +3,9 @@ import CardsModule from '../cards/index.ts';
 import IdentityModule from '../identity/index.ts';
 import PeopleModule from '../people/index.ts';
 import SettingsModule from '../settings/index.ts';
+import { ComingOfAge } from './coming-of-age.ts';
+import { FollowUpController } from './follow-up.controller.ts';
+import { FollowUp } from './follow-up.ts';
 import { DecisionsController } from './decisions.controller.ts';
 import { Decisions } from './decisions.ts';
 import { MemberNumbers } from './member-numbers.ts';
@@ -16,8 +19,18 @@ import { Timelines } from './timelines.ts';
 
 @Module({
   imports: [CardsModule, IdentityModule, PeopleModule, SettingsModule],
-  controllers: [MembershipController, DecisionsController, TimelineController],
-  providers: [Memberships, MemberNumbers, Periods, Plans, Decisions, Timelines, MembershipMerge],
+  controllers: [MembershipController, DecisionsController, TimelineController, FollowUpController],
+  providers: [
+    Memberships,
+    MemberNumbers,
+    Periods,
+    Plans,
+    Decisions,
+    Timelines,
+    ComingOfAge,
+    FollowUp,
+    MembershipMerge,
+  ],
   exports: [Memberships, MembershipMerge],
 })
 export class MembershipModule {}

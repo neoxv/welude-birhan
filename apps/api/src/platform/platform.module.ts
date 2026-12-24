@@ -2,6 +2,7 @@ import { type DynamicModule, Module } from '@nestjs/common';
 import { Clock } from './clock.ts';
 import type { Config } from './config.ts';
 import { CurrentActor } from './current-actor.ts';
+import { DailyJobs } from './daily-jobs.ts';
 import { Database } from './database/database.ts';
 import { Encryption } from './encryption.ts';
 
@@ -15,10 +16,11 @@ export class PlatformModule {
       providers: [
         { provide: Clock, useValue: clock },
         CurrentActor,
+        DailyJobs,
         { provide: Encryption, useValue: new Encryption(config.encryptionKey) },
         { provide: Database, useFactory: () => new Database(config.databaseUrl) },
       ],
-      exports: [Clock, CurrentActor, Database, Encryption],
+      exports: [Clock, CurrentActor, DailyJobs, Database, Encryption],
     };
   }
 }

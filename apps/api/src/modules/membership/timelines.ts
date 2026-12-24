@@ -88,11 +88,14 @@ export class Timelines {
       })),
     ].flatMap((period, _, all) => {
       const { kind, value, changeId, formId, decisionId } = period;
-      const isAutomatic = all.some(
-        (other) =>
-          other.kind === kind && other.changeId === changeId && other.startsOn < period.startsOn,
-      );
-      // It would only repeat that the period before it ended in another way.
+      const cameOfAge = kind === 'category' && !formId && !decisionId;
+      const isAutomatic =
+        cameOfAge ||
+        all.some(
+          (other) =>
+            other.kind === kind && other.changeId === changeId && other.startsOn < period.startsOn,
+        );
+      // It would only repeat that the period before it ended in another way, or never applied.
       if (isAutomatic && isReplaced(period)) return [];
       return itemOf(period, kind, value, {
         isAutomatic,

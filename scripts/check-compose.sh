@@ -32,6 +32,13 @@ status() { # Accepts only a certificate signed by the authority of this installa
 }
 setup() { docker compose run --rm --no-TTY setup "$1" <<<'made-up-passphrase' >/dev/null 2>&1; }
 restore_access() { docker compose run --rm --no-TTY restore-access "$1" <<<'another-passphrase' >/dev/null 2>&1; }
+daily_jobs() { # They begin once the API answers.
+  for _ in $(seq 20); do
+    docker compose logs api | grep --quiet 'Daily jobs done for' && echo 'done' && return
+    sleep 0.5
+  done
+  echo 'not done'
+}
 trial_key_warnings() { docker compose logs api | grep --count 'public trial key' || true; }
 
 docker compose up --detach --wait
@@ -40,11 +47,19 @@ docker compose cp proxy:/data/caddy/pki/authorities/local/root.crt "$work/root.c
 expect 'plain HTTP leads to HTTPS' "$site/login" \
   "$(curl --silent --output /dev/null --write-out '%{redirect_url}' "http://localhost:$HTTP_PORT/login")"
 expect 'the web application answers' 200 "$(status "$site/login")"
+page() { curl --silent --cacert "$work/root.crt" "$@"; }
+expect 'the proxy leaves the camera to the scanner' 'camera=(self), microphone=(), geolocation=()' \
+  "$(page --output /dev/null --write-out '%header{permissions-policy}' "$site/login")"
+script=$(page "$site/login" | grep --only-matching --max-count 1 '/assets/index-[^"]*\.js')
+decoder=$(page "$site$script" | grep --only-matching 'zxing_reader-[^"`]*\.wasm' | head -1)
+expect 'the decoder of the scanner comes from here' '200 application/wasm' \
+  "$(page --output /dev/null --write-out '%{http_code} %{content_type}' "$site/assets/$decoder")"
 expect 'the API reaches its database' 200 "$(status "$site/api/health")"
 expect 'nobody is signed in' 401 "$(status "$site/api/session")"
 expect 'the database keeps the values of a row out of its log' terse \
   "$(docker compose exec --no-TTY db psql --username wbssms_owner --dbname wbssms --tuples-only --no-align \
     --command 'SHOW log_error_verbosity')"
+expect 'the API does the daily jobs by itself' 'done' "$(daily_jobs)"
 expect 'no warning about the trial key with a key of our own' 0 "$(trial_key_warnings)"
 
 credentials='{"username":"almaz","password":"made-up-passphrase"}'
