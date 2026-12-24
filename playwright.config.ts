@@ -16,6 +16,9 @@ export default defineConfig({
     { name: 'phone', use: { ...devices['Pixel 7'], ...channel } },
     {
       name: 'firefox',
+      // For a whole test: the longest one needs more than the usual 30 s on a slow computer. Each
+      // expectation keeps its 5 s, so what hangs still fails.
+      timeout: 60_000,
       use: {
         ...devices['Desktop Firefox'],
         // The scanner plays sounds. Chromium is silent without a window, Firefox is not.
