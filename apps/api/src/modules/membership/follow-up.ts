@@ -9,7 +9,7 @@ import {
   type ProbationsEnding,
 } from '@wbssms/shared/follow-up';
 import type { Category } from '@wbssms/shared/standing';
-import { and, eq, inArray, lte, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { Clock } from '../../platform/clock.ts';
 import { coversDay } from '../../platform/database/covers-day.ts';
@@ -140,7 +140,7 @@ export class FollowUp {
     const found = await this.database.connection
       .select({ personId: membership.personId, joinedOn: membership.joinedOn })
       .from(membership)
-      .where(inArray(membership.personId, personIds));
+      .where(and(inArray(membership.personId, personIds), isNull(membership.mergedInto)));
     return new Map(found.map(({ personId, joinedOn }) => [personId, joinedOn]));
   }
 }

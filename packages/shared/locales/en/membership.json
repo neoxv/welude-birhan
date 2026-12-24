@@ -182,17 +182,20 @@
     "startsOn": "First day",
     "endsOn": "Last day",
     "terminationReasonId": "Reason in the bylaws",
-    "reason": "Reason"
+    "reason": "Reason",
+    "isRight": "This one is right"
   },
   "audit": {
     "form_filed": "Form filed",
     "category_changed": "Category changed",
     "decision_recorded": "Decision recorded",
-    "decision_details_viewed": "Reasons for decisions viewed"
+    "decision_details_viewed": "Reasons for decisions viewed",
+    "standing_chosen": "Decided which of two Memberships is right"
   },
   "records": {
     "form": "Form",
     "decision": "Decision",
+    "standing_choice": "Decision about two Memberships",
     "membership": "Membership"
   },
   "errors": {

@@ -16,7 +16,7 @@ import type { FieldChange } from './record-change.ts';
 
 const people = pgSchema('people');
 
-export const person = people.table('person', {
+const personColumns = {
   id: uuid('id').primaryKey(),
   givenName: text('given_name').notNull(),
   fatherName: text('father_name').notNull(),
@@ -48,6 +48,30 @@ export const person = people.table('person', {
   registeredAt: timestamp('registered_at', { withTimezone: true }).notNull(),
   /** Goes up with every change to the details, so that a save from an older state is noticed. */
   version: integer('version').notNull().default(1),
+};
+
+/**
+ * Everyone on record. It is a view, which leaves out records that were joined with another one. So a
+ * query cannot find someone twice.
+ */
+export const person = people.table('person', personColumns);
+
+/** The table behind it, also with the records that were joined with another one. */
+export const personRecord = people.table('person_record', {
+  ...personColumns,
+  /** The record that everything is in now. This one stays as it was at the merge. */
+  mergedInto: uuid('merged_into'),
+});
+
+/** Two records of one person that were joined. `keptId` is the one that was kept at that time. */
+export const merge = people.table('merge', {
+  id: uuid('id').primaryKey(),
+  keptId: uuid('kept_id').notNull(),
+  mergedId: uuid('merged_id').notNull(),
+  reason: text('reason').notNull(),
+  mergedAt: timestamp('merged_at', { withTimezone: true }).notNull(),
+  mergedBy: uuid('merged_by').notNull(),
+  username: text('username').notNull(),
 });
 
 export const sectionPeriod = people.table('section_period', {
@@ -103,6 +127,8 @@ const change = {
   changedAt: timestamp('changed_at', { withTimezone: true }).notNull(),
   changedBy: uuid('changed_by').notNull(),
   username: text('username').notNull(),
+  /** The merge that brought it here. Then it is about the record that was joined with this one. */
+  mergeId: uuid('merge_id'),
 };
 
 export const detailChange = people.table('detail_change', {

@@ -38,6 +38,7 @@ test('a Learner, and a newcomer who files a Form at once, get one code each', as
     expect(await cardOf(officer, id)).toEqual({
       canPrint: true,
       code: { id: expect.any(String), issuedAt: '2026-12-20T09:00:00.000Z', cancelledAt: null },
+      otherCards: 0,
     });
   }
   const issued = await auditEntries(system, 'cards.code_issued');
@@ -47,10 +48,10 @@ test('a Learner, and a newcomer who files a Form at once, get one code each', as
 test('someone on record only for a child has no card', async () => {
   const { guardian } = await registerWithGuardian(officer, HANA);
 
-  expect(await cardOf(officer, guardian)).toEqual({ canPrint: false, code: null });
+  expect(await cardOf(officer, guardian)).toEqual({ canPrint: false, code: null, otherCards: 0 });
   const { status, body } = await print(officer, [guardian]);
   expect([status, body.code]).toEqual([409, 'cards.no_card']);
-  expect(await cardOf(officer, guardian)).toEqual({ canPrint: false, code: null });
+  expect(await cardOf(officer, guardian)).toEqual({ canPrint: false, code: null, otherCards: 0 });
 });
 
 test('a guardian who is registered later has a working code from then on', async () => {

@@ -29,7 +29,7 @@ import { NameSearch } from './name-search.ts';
 import { birthDateOf, detailsOf } from './person-details.ts';
 import { covers } from './section-periods.ts';
 import { standing, Standings } from './standings.ts';
-import { person, sectionPeriod } from './tables.ts';
+import { person, personRecord, sectionPeriod } from './tables.ts';
 
 /** Someone as they were on the day asked about. */
 export interface PersonOnDay extends PersonSummary {
@@ -64,6 +64,9 @@ export interface PersonalInList {
 }
 
 const PAGE_SIZE = 50;
+
+/** Any number that nothing else locks. */
+export const MERGE_LOCK = 121;
 
 /** How many people a search for one of them offers. More of the name leaves fewer. */
 export const OFFERED = 10;
@@ -145,26 +148,76 @@ export class People {
   /** The person with this id, today. Refuses the request if there is none. */
   async require(id: string): Promise<PersonOnDay> {
     const found = (await this.byIds([id])).get(id);
-    if (!found) throw notFound();
+    if (!found) throw (await this.presentIds([id])).has(id) ? merged() : notFound();
     return found;
   }
 
   /**
-   * Makes others who lock this person wait until the transaction ends. Call it before reading what a
-   * change depends on, so that two changes at the same moment follow each other.
+   * Makes others who lock one of these people wait until the transaction ends. Call it before reading
+   * what a change depends on, so that two changes at the same moment follow each other. It refuses
+   * the request if a record was joined with another one, also if that happened while it waited.
    */
-  async lock(id: string): Promise<void> {
-    await this.database.connection
+  async lock(...ids: string[]): Promise<void> {
+    const locked = await this.lockPresent(ids);
+    if (ids.every((id) => locked.has(id))) return;
+    const present = await this.presentIds(ids);
+    if (ids.some((id) => present.has(id) && present.get(id) !== id)) throw merged();
+  }
+
+  /** The same, but gives the ids that are on record, for a caller who can go on without the others. */
+  async lockPresent(ids: readonly string[]): Promise<Set<string>> {
+    const locked = await this.database.connection
       .select({ id: person.id })
       .from(person)
-      .where(eq(person.id, id))
+      .where(inArray(person.id, [...ids]))
+      // In the same order everywhere, so that two changes never wait for each other.
+      .orderBy(asc(person.id))
       .for('no key update');
+    return new Set(locked.map(({ id }) => id));
+  }
+
+  /**
+   * Under which id each of these people is on record now: another one if two records were joined.
+   * Leaves out ids that belong to nobody. Ask with ids that were stored or sent earlier.
+   */
+  async presentIds(ids: readonly string[]): Promise<Map<string, string>> {
+    if (ids.length === 0) return new Map();
+    const found = await this.database.connection
+      .select({ id: personRecord.id, mergedInto: personRecord.mergedInto })
+      .from(personRecord)
+      .where(inArray(personRecord.id, [...ids]));
+    return new Map(found.map(({ id, mergedInto }) => [id, mergedInto ?? id]));
+  }
+
+  /** The same for one person. An id that belongs to nobody stays as it is. */
+  async presentId(id: string): Promise<string> {
+    return (await this.presentIds([id])).get(id) ?? id;
+  }
+
+  /** Every id under which this person is or was on record, for what is never changed, such as a log. */
+  async everyIdOf(id: string): Promise<string[]> {
+    const present = await this.presentId(id);
+    const others = await this.database.connection
+      .select({ id: personRecord.id })
+      .from(personRecord)
+      .where(eq(personRecord.mergedInto, present));
+    return [present, ...others.map((other) => other.id)];
+  }
+
+  /**
+   * Lets no two records be joined until the transaction ends. Whatever records something about people
+   * begins with this, unless it locks them: otherwise it could be stored for a record that has just
+   * been joined with another. Call it before `lock`, and ask for the people after it.
+   */
+  async holdOffMerges(): Promise<void> {
+    await this.database.connection.execute(sql`SELECT pg_advisory_xact_lock_shared(${MERGE_LOCK})`);
   }
 
   /**
    * The person with this id, today, if the user has the permission for them. Someone limited to some
    * Sections is refused alike for a person elsewhere and for an id that belongs to nobody, so that
-   * the answer does not tell who exists.
+   * the answer does not tell who exists. If the record was joined with another one, the request is
+   * refused by the access to that one.
    */
   async requireFor(access: Access, permission: Permission, id: string): Promise<PersonOnDay> {
     const [found] = await this.requireAllFor(access, permission, [id]);
@@ -178,14 +231,19 @@ export class People {
     ids: readonly string[],
   ): Promise<PersonOnDay[]> {
     const people = await this.byIds(ids);
+    const missing = ids.filter((id) => !people.has(id));
+    const present = await this.presentIds(missing);
+    const joinedWith = await this.byIds([...present.values()]);
     return ids.map((id) => {
       const found = people.get(id);
+      const other = joinedWith.get(present.get(id) ?? '');
+      const known = found ?? other;
       requireAccess(access, permission, {
-        sectionId: found?.sectionId ?? null,
-        ...(found && { personId: id }),
+        sectionId: known?.sectionId ?? null,
+        ...(known && { personId: known.id }),
       });
-      if (!found) throw notFound();
-      return found;
+      if (found) return found;
+      throw other ? merged() : notFound();
     });
   }
 
@@ -306,3 +364,11 @@ const personOnDay = <T extends Parameters<typeof birthDateOf>[0]>({
 
 const notFound = () =>
   new ApiError(HttpStatus.NOT_FOUND, 'people.person_not_found', 'There is no such person');
+
+/** The profile leads from the old address to the present one, so opening it again helps. */
+const merged = () =>
+  new ApiError(
+    HttpStatus.CONFLICT,
+    'people.merged',
+    'The record was joined with another one of the same person. Open it again',
+  );

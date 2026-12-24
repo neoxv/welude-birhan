@@ -10,6 +10,7 @@ import { DecisionsController } from './decisions.controller.ts';
 import { Decisions } from './decisions.ts';
 import { MemberNumbers } from './member-numbers.ts';
 import { MembershipController } from './membership.controller.ts';
+import { MembershipMerge } from './membership-merge.ts';
 import { Memberships } from './memberships.ts';
 import { Periods } from './periods.ts';
 import { Plans } from './plans.ts';
@@ -28,7 +29,8 @@ import { Timelines } from './timelines.ts';
     Timelines,
     ComingOfAge,
     FollowUp,
+    MembershipMerge,
   ],
-  exports: [Memberships],
+  exports: [Memberships, MembershipMerge],
 })
 export class MembershipModule {}

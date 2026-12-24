@@ -32,7 +32,9 @@
     "lost": "The card is lost",
     "lostExplanation": "Cancel the code, so that nobody can use the lost card. It stops at once and never works again. The next card that you print gets a new code.",
     "cancel": "Cancel the code",
-    "cancelled": "The code no longer works. Print a new card: it gets a new code."
+    "cancelled": "The code no longer works. Print a new card: it gets a new code.",
+    "otherCards_one": "{{count}} other card works as well, because two records were joined. Cancelling stops them all.",
+    "otherCards_other": "{{count}} other cards work as well, because records were joined. Cancelling stops them all."
   },
   "audit": {
     "code_issued": "Card code issued",

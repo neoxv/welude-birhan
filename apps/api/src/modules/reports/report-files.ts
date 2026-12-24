@@ -81,7 +81,7 @@ export class ReportFiles {
       const sheet = sheetOf({ ...content, about }, t, now);
       const file = await made(wanted.format, sheet, madeAt);
 
-      if (detailed.length > 0) await this.views.record(...detailed);
+      if (detailed.length > 0) await this.views.record(detailed);
       await this.audit.recordEvent({
         action: 'reports.exported',
         details: {

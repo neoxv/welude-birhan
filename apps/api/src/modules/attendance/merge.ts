@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { Database } from '../../platform/database/database.ts';
 import type { KeptRecord } from './records.ts';
 import { record, session } from './tables.ts';
@@ -10,11 +10,23 @@ import { record, session } from './tables.ts';
 export class AttendanceMerge {
   constructor(@Inject(Database) private readonly database: Database) {}
 
+  /** At how many Sessions something is recorded about each of these people, and about both. */
+  async compare(one: string, other: string) {
+    const rows = await this.database.connection
+      .select({ sessionId: record.sessionId, personId: record.personId })
+      .from(record)
+      .where(and(inArray(record.personId, [one, other]), isNotNull(record.status)));
+    const sessionsOf = (id: string) =>
+      new Set(rows.filter(({ personId }) => personId === id).map(({ sessionId }) => sessionId));
+    const [a, b] = [sessionsOf(one), sessionsOf(other)];
+    return { sessions: [a.size, b.size] as const, shared: [...a].filter((id) => b.has(id)).length };
+  }
+
   /**
    * Gives everything that is recorded about one person to another, whatever the state of the Session:
    * this is no correction, so a lock does not stop it. Where both are on record, `countsBefore` says
    * which is kept. If either was expected, so is the one that is kept. The other record stays with
-   * `from` and says nothing any more.
+   * `from` and says nothing any more. What it said is kept beside it.
    *
    * The caller checks who may do this, holds the transaction and logs the merge. Nobody is checked in
    * until that transaction ends, so this belongs late in it.
@@ -43,7 +55,9 @@ export class AttendanceMerge {
       if (dropped.isExpected && !kept.isExpected) {
         await this.#set(kept.id, { isExpected: true, sectionId: dropped.sectionId });
       }
-      await this.#set(dropped.id, { status: null });
+      if (dropped.status !== null) {
+        await this.#set(dropped.id, { status: null, statusBeforeMerge: dropped.status });
+      }
       if (isKept) await this.#exchange(moving, other);
     }
     if (alone.length > 0) {

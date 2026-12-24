@@ -18,6 +18,11 @@ export const CardOfPerson = z.object({
   canPrint: z.boolean(),
   /** The latest one. Null if they never had any. Printing gives one to whoever has none that works. */
   code: CardCode.nullable(),
+  /**
+   * How many other cards work as well: someone whose two records were joined may still have two.
+   * Cancelling the code stops them all.
+   */
+  otherCards: z.int(),
 });
 export type CardOfPerson = z.infer<typeof CardOfPerson>;
 

@@ -26,6 +26,8 @@ export const record = attendance.table('record', {
   personId: uuid('person_id').notNull(),
   /** Null once a correction says that someone did not come who was not expected either. */
   status: text('status').$type<AttendanceStatus>(),
+  /** What it said before a merge kept the other record of the person. Nothing reads it. */
+  statusBeforeMerge: text('status_before_merge').$type<AttendanceStatus>(),
   recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
   recordedBy: uuid('recorded_by').notNull(),
   recordedByUsername: text('recorded_by_username').notNull(),

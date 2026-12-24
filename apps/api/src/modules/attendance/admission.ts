@@ -30,13 +30,17 @@ const refusals = {
 export class Admission {
   constructor(@Inject(People) private readonly people: People) {}
 
-  /** The person as they were on the day of the Session, if the user has the permission for them. */
+  /**
+   * The person as they were on the day of the Session, if the user has the permission for them. An id
+   * of a record that was joined with another one leads to that one: go on with the id given here.
+   */
   async requirePerson(
-    personId: string,
+    askedFor: string,
     session: Session,
     access: Access,
     permission: Permission,
   ): Promise<PersonOnDay> {
+    const personId = await this.people.presentId(askedFor);
     const person = (await this.people.byIds([personId], dayOf(session))).get(personId);
     // Someone limited to a Section must not learn who else exists, as in `people.requireFor`.
     requireAccess(access, permission, {
