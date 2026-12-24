@@ -81,6 +81,66 @@
   font-weight: 600;
 }
 
-.ready {
+.ready,
+.committed {
   color: var(--green-700);
+}
+
+.committed {
+  font-weight: 600;
+}
+
+.left_out {
+  color: var(--ink-soft);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* Large enough for a finger. */
+.choose {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--touch);
+  min-height: var(--touch);
+}
+
+.choose input {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.question {
+  display: grid;
+  justify-items: start;
+  min-width: 0;
+  max-width: 44rem;
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.question > * {
+  max-width: 100%;
+}
+
+/* Two people have to fit beside each other on a phone. */
+.question td {
+  overflow-wrap: anywhere;
+}
+
+.bar {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
 }

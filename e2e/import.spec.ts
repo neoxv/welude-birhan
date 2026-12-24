@@ -95,9 +95,9 @@ test('an officer checks a file, sees what to correct and gets the original back'
   expect(Buffer.compare(await readFile(await (await original).path()), file)).toBe(0);
 
   await page.getByRole('link', { name: 'All files' }).click();
-  // Rows, ready, errors and possible duplicates.
+  // Rows, ready, errors, possible duplicates, committed and by whom.
   const cells = page.getByRole('row').filter({ hasText: name }).getByRole('cell');
-  await expect(cells).toHaveText([/11 Tahsas 2019/, /./, '4', '2', '1', '1']);
+  await expect(cells).toHaveText([/11 Tahsas 2019/, /./, '4', '2', '1', '1', '0', '']);
 });
 
 test('a person on record is linked, and all of it is there in Amharic', async ({
@@ -187,6 +187,191 @@ test('a row says who the guardian was taken to be, and how its dates were unders
     'only in the Gregorian calendar, as 12 September 2020 G.C. If that is meant, write 2 Meskerem 2013 E.C.',
   );
   await expectAccessible(page);
+});
+
+test('an officer decides about a possible duplicate and commits the rows they choose', async ({
+  page,
+  system,
+}) => {
+  await system.setClock('2026-12-20T09:00:00Z');
+  await signInAs(page, 'records_officer');
+  const [member, child, known] = [
+    uniquePerson('Meron'),
+    uniquePerson('Hana'),
+    uniquePerson('Yonas'),
+  ] as const;
+  const registered = await page.request.post('/api/people', {
+    data: {
+      ...known,
+      personal: { gender: 'male', birthDate: { date: '2007-09-12', precision: 'day' } },
+      contact: { phones: ['0911234567'] },
+    },
+  });
+  expect(registered.status()).toBe(201);
+  const guardian = uniquePerson('Sara');
+  await page.goto('/members/import');
+  const name = `${member.fatherName}.xlsx`;
+  await choose(
+    page,
+    name,
+    peopleFile(
+      { ...REGULAR_ROW, ...member },
+      {
+        ...{ ...HANA_ROW, ...child, guardianFatherName: guardian.fatherName },
+        guardianGrandfatherName: guardian.grandfatherName,
+      },
+      { ...YONAS_ROW, ...known },
+      { ...YONAS_ROW, ...uniquePerson('Abel'), phone: '1' },
+    ),
+  );
+  await page.getByRole('button', { name: 'Check the file' }).click();
+  const row = (number: number) =>
+    page
+      .getByRole('row')
+      .filter({ has: page.getByRole('rowheader', { name: String(number), exact: true }) });
+  await page.getByRole('checkbox', { name: 'Choose row 2' }).check();
+  await expect(page.getByText('1 row chosen')).toBeVisible();
+
+  await page.getByRole('link', { name: 'Decide about row 4' }).click();
+  await expect(page.getByRole('heading', { name: /^Row 4: Yonas/ })).toBeFocused();
+  const question = page.getByRole('article');
+  await expect(question).toContainText('nobody is added and nothing on record changes');
+  await expectAccessible(page);
+  await question.getByText('Same person', { exact: true }).click();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(row(4)).toContainText('Decided: the same person.');
+
+  // What was chosen before is still chosen.
+  await page.getByRole('checkbox', { name: 'Choose row 4' }).check();
+  await expect(page.getByText('2 rows chosen')).toBeVisible();
+  await page.getByRole('button', { name: 'Enter into the register' }).click();
+  await expect(page.getByText('This cannot be undone.')).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Enter 2 rows' }).click();
+  await expect(
+    page.getByText('1 newly registered, 1 on record already, 0 guardians added.'),
+  ).toBeVisible();
+  await expect(row(2)).toContainText('In the register');
+  await expect(row(3)).toContainText('Ready');
+  await expect(row(5)).toContainText('Error');
+  await expect(page.getByRole('table', { name: 'Commits' }).getByRole('row')).toHaveCount(2);
+  await expectAccessible(page);
+
+  await row(2)
+    .getByRole('link', { name: `Meron ${member.fatherName}` })
+    .click();
+  await expect(page.getByRole('main')).toContainText('Regular');
+  await expect(page.getByRole('main')).toContainText(`Row 2 of ${name}, committed on`);
+  await page.getByRole('link', { name }).click();
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+
+  await openMenu(page);
+  await page.getByRole('radio', { name: amharicPreferences.languageName }).click();
+  await expect(page.getByRole('main')).toContainText(amharic.commits.title);
+  await expect(page.getByRole('main')).toContainText(amharic.rowStates.committed);
+  await expectAccessible(page);
+});
+
+test('an answer that is lost can be asked for again, and nobody is added twice', async ({
+  page,
+  system,
+}) => {
+  await system.setClock('2026-12-20T09:00:00Z');
+  await signInAs(page, 'records_officer');
+  await page.goto('/members/import');
+  await choose(page, 'lost.xlsx', peopleFile({ ...YONAS_ROW, ...uniquePerson('Yonas') }));
+  await page.getByRole('button', { name: 'Check the file' }).click();
+  await page.getByRole('button', { name: 'Choose all 1 ready rows' }).click();
+  await page.getByRole('button', { name: 'Enter into the register' }).click();
+  // The rows enter the register, but the connection is gone before the answer comes.
+  await page.route(
+    '**/commits',
+    async (route) => {
+      await route.fetch();
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await page.getByRole('button', { name: 'Enter 1 row' }).click();
+
+  await expect(page.getByText('The rows show whether they entered the register')).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Commits' }).getByRole('row')).toHaveCount(2);
+});
+
+test('a row that no longer fits comes back with the reason, and can be tried again', async ({
+  page,
+  system,
+}) => {
+  await system.setClock('2026-12-20T09:00:00Z');
+  await signInAs(page, 'records_officer');
+  await page.goto('/members/import');
+  const yonas = uniquePerson('Yonas');
+  await choose(page, 'late.xlsx', peopleFile({ ...YONAS_ROW, ...yonas }));
+  await page.getByRole('button', { name: 'Check the file' }).click();
+  await page.getByRole('button', { name: 'Choose all 1 ready rows' }).click();
+  // Someone registers him after the check.
+  const registered = await page.request.post('/api/people', {
+    data: {
+      ...yonas,
+      personal: { gender: 'male', birthDate: { date: '2007-09-12', precision: 'day' } },
+      contact: { phones: ['0911234567'] },
+    },
+  });
+  expect(registered.status()).toBe(201);
+  await page.getByRole('button', { name: 'Enter into the register' }).click();
+  await page.getByRole('button', { name: 'Enter 1 row' }).click();
+
+  await expect(page.getByText('Sent back, because they do not fit any more: 1.')).toBeVisible();
+  await expect(page.getByText('No row has entered the register.')).toBeVisible();
+  await page.getByRole('link', { name: 'Decide about row 2' }).click();
+  await page.getByRole('article').getByText('Same person', { exact: true }).click();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Choose all 1 ready rows' }).click();
+  await page.getByRole('button', { name: 'Enter into the register' }).click();
+  await page.getByRole('button', { name: 'Enter 1 row' }).click();
+  await expect(page.getByText('0 newly registered, 1 on record already')).toBeVisible();
+});
+
+test('an Auditor sees from which file and row an imported person came', async ({
+  page,
+  system,
+}) => {
+  await system.setClock('2026-12-20T09:00:00Z');
+  await signInAs(page, 'records_officer');
+  await page.goto('/members/import');
+  const yonas = uniquePerson('Yonas');
+  await choose(page, 'traced.xlsx', peopleFile({ ...YONAS_ROW, ...yonas }));
+  await page.getByRole('button', { name: 'Check the file' }).click();
+  await page.getByRole('button', { name: 'Choose all 1 ready rows' }).click();
+  await page.getByRole('button', { name: 'Enter into the register' }).click();
+  await page.getByRole('button', { name: 'Enter 1 row' }).click();
+  await page.getByRole('link', { name: `Yonas ${yonas.fatherName}` }).click();
+  await expect(page.getByRole('main')).toContainText('Row 2 of traced.xlsx');
+  const personId = new URL(page.url()).pathname.split('/')[2]!;
+
+  await signInAs(page, 'auditor');
+  await page.goto(`/audit?person=${personId}`);
+  await page
+    .getByRole('row', { name: /Person imported/ })
+    .getByRole('link')
+    .click();
+
+  const entry = page.getByRole('complementary', { name: 'The open entry' });
+  await expect(entry).toContainText('Row 2 of traced.xlsx, committed on');
+  // They may not open the file.
+  await expect(entry.getByRole('link', { name: 'traced.xlsx' })).toHaveCount(0);
+  await expectAccessible(page);
+});
+
+test('an HR Officer sees the rows, but does not commit them', async ({ page, system }) => {
+  await system.setClock('2026-12-20T09:00:00Z');
+  await signInAs(page, 'hr_officer');
+  await page.goto('/members/import');
+  await choose(page, 'look.xlsx', peopleFile({ ...YONAS_ROW, ...uniquePerson('Yonas') }));
+  await page.getByRole('button', { name: 'Check the file' }).click();
+  await expect(page.getByRole('cell', { name: 'Ready', exact: true })).toBeVisible();
+  await expect(page.getByRole('checkbox')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Choose all/ })).toBeHidden();
 });
 
 test('nobody else sees the import', async ({ page }) => {

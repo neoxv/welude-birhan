@@ -3,7 +3,7 @@ import type { ImportDate, ImportDuplicate, ImportRow } from '@wbssms/shared/impo
 import { fullName } from '@wbssms/shared/people';
 import { Trans, useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { useColumnNames } from './import.ts';
+import { useColumnNames, useReasons } from './import.ts';
 import styles from './import.module.css';
 
 /** Everything that the check has to say about a row, in plain words. */
@@ -18,13 +18,18 @@ export function Findings({ row }: { row: ImportRow }) {
       gregorian: formatDate(meant, 'gregorian', t),
     });
   };
-  const { problems, duplicates, notices, missing } = row;
+  const { problems, duplicates, notices, missing, committed } = row;
   const dates = row.dates.filter(({ date, asGregorian }) => date ?? asGregorian);
-  if ([problems, duplicates, notices, dates, missing].every(({ length }) => length === 0)) {
+  const isKnown = committed?.outcome === 'on_record';
+  if (
+    !isKnown &&
+    [problems, duplicates, notices, dates, missing].every(({ length }) => length === 0)
+  ) {
     return t('import:rows.nothing');
   }
   return (
     <ul className={styles.findings}>
+      {isKnown && <li>{t('import:answered.known')}</li>}
       {problems.map(({ column, code }) => {
         const [area, reason] = code.split('.');
         const problem = t([`${area}:errors.${reason}`, 'app:errors.unexpected']);
@@ -36,7 +41,8 @@ export function Findings({ row }: { row: ImportRow }) {
       })}
       {duplicates.map((duplicate) => (
         <li key={duplicate.id} className={duplicate.isSame ? styles.taken : undefined}>
-          <Likeness duplicate={duplicate} />
+          <Likeness duplicate={duplicate} />{' '}
+          {duplicate.answer && t(`import:answered.${duplicate.answer}`)}
         </li>
       ))}
       {notices.map((notice) => (
@@ -66,9 +72,7 @@ function Likeness({ duplicate }: { duplicate: ImportDuplicate }) {
   const { about, isSame, person, row } = duplicate;
   const textOf = (where: 'register' | 'person' | 'guardian') =>
     isSame ? `import:same.${where}` : `import:duplicate.${about}.${where}`;
-  const reasons = duplicate.reasons
-    .map((each) => t([`import:reasons.${each}`, `duplicates:reasons.${each}`]))
-    .join('; ');
+  const reasons = useReasons()(duplicate);
   if (person) {
     return (
       <Trans
