@@ -8,7 +8,7 @@ import { Pages } from '../../ui/pages.tsx';
 import { Table } from '../../ui/table.tsx';
 import { useAccess } from '../identity/session.ts';
 import { historyQuery, useAttendanceAddress } from './attendance.ts';
-import { RateExplained, useNumberColumns } from './attendance-numbers.tsx';
+import { RateExplained, useNumberColumns, useShownRate } from './attendance-numbers.tsx';
 import { PeriodForm } from './period-form.tsx';
 import styles from './reports.module.css';
 
@@ -21,7 +21,9 @@ export function AttendanceTab({ person }: { person: PersonProfile }) {
   const { data, error, refetch, isPlaceholderData } = useQuery(
     historyQuery(person.id, period, page),
   );
-  const numbers = useNumberColumns();
+  const rateLabel = t('attendanceReports:summary.rate');
+  const shownRate = useShownRate();
+  const counts = useNumberColumns().filter(({ label }) => label !== rateLabel);
   const shown = isPlaceholderData ? undefined : data;
 
   return (
@@ -45,7 +47,8 @@ export function AttendanceTab({ person }: { person: PersonProfile }) {
           </h2>
           <Facts
             facts={[
-              ...numbers.map(({ label, cell }): Fact => [label, cell(shown)]),
+              [rateLabel, shownRate(shown)],
+              ...counts.map(({ label, cell }): Fact => [label, cell(shown)]),
               [t('attendanceReports:people.missedInARow'), shown.missedInARow],
               [
                 t('attendanceReports:people.lastCameOn'),

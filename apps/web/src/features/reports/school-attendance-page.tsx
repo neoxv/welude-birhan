@@ -69,6 +69,7 @@ export function SchoolAttendancePage() {
         <>
           <Table
             name={t('attendanceReports:school.title')}
+            stacked
             rows={[
               ...shown.months.map((month) => ({
                 ...month,
