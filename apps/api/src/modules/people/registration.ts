@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { Access } from '@wbssms/shared/access';
-import { ageOn, type IsoDate, recordBirth, type RecordedDate } from '@wbssms/shared/calendar';
+import type { RecordedDate } from '@wbssms/shared/calendar';
 import { MAX_PHONES, type Names, type NewPerson, type Relative } from '@wbssms/shared/people';
-import { sectionForAge } from '@wbssms/shared/settings';
 import { eq } from 'drizzle-orm';
 import { requireAccess } from '../../platform/access.ts';
 import { ApiError } from '../../platform/api-error.ts';
@@ -14,6 +13,7 @@ import { Lists, Sections } from '../settings/index.ts';
 import { Duplicates } from './duplicates.ts';
 import { Editing } from './editing.ts';
 import { Family } from './family.ts';
+import { possibleBirth, sectionFor } from './newcomer-rules.ts';
 import { Newcomers } from './newcomers.ts';
 import { People, type PersonOnDay } from './people.ts';
 import type { KnownPeople } from './known-people.ts';
@@ -85,7 +85,7 @@ export class Registration {
         );
       }
       const birthDate = birthDateOf(details)!;
-      const sectionId = await this.#sectionFor(newcomer.sectionId, ageOn(birthDate.date, today));
+      const sectionId = await this.#sectionFor(newcomer.sectionId, birthDate);
       requireAccess(access, 'people.register', { sectionId });
       await requireOfferedItems(this.lists, newcomer.work);
 
@@ -152,7 +152,7 @@ export class Registration {
   async placeInSection({ id, birthDate }: PersonOnDay): Promise<string | null> {
     const today = this.clock.today();
     if (!birthDate) return null;
-    const sectionId = await this.#sectionFor(undefined, ageOn(birthDate.date, today));
+    const sectionId = await this.#sectionFor(undefined, birthDate);
     if (!sectionId) return null;
     await this.sectionPeriods.begin(id, sectionId, today);
     await this.audit.recordChange({
@@ -204,29 +204,9 @@ export class Registration {
   }
 
   /** The Section that was chosen, or else the one that fits the age. Null if they are too young. */
-  async #sectionFor(chosen: string | undefined, age: number): Promise<string | null> {
-    const fitting = sectionForAge(await this.sections.on(this.clock.today()), age);
-    if (!chosen) return fitting?.id ?? null;
-    const { id } = await this.sections.require(chosen);
-    if (!fitting) {
-      throw new ApiError(
-        HttpStatus.BAD_REQUEST,
-        'people.too_young_for_section',
-        'Someone younger than the first Section has none',
-        [{ path: 'sectionId', message: 'must be left out' }],
-      );
-    }
-    return id;
+  async #sectionFor(chosen: string | undefined, birthDate: RecordedDate): Promise<string | null> {
+    if (chosen) await this.sections.require(chosen);
+    const today = this.clock.today();
+    return sectionFor(chosen, birthDate, await this.sections.on(today), today);
   }
-}
-
-function possibleBirth(typed: RecordedDate, today: IsoDate): RecordedDate {
-  const birthDate = recordBirth(typed, today);
-  if (birthDate) return birthDate;
-  throw new ApiError(
-    HttpStatus.BAD_REQUEST,
-    'people.birth_date_in_future',
-    'Nobody can be born after today',
-    [{ path: 'personal.birthDate', message: 'must not be in the future' }],
-  );
 }

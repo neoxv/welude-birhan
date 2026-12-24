@@ -1,5 +1,5 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { type IsoDate, recordBirth, type RecordedDate } from '@wbssms/shared/calendar';
+import type { IsoDate } from '@wbssms/shared/calendar';
 import {
   type DetailField,
   type DetailsChange,
@@ -15,6 +15,7 @@ import { Database } from '../../platform/database/database.ts';
 import { AuditTrail, changesBetween } from '../audit/index.ts';
 import { Lists } from '../settings/index.ts';
 import { Family } from './family.ts';
+import { possibleBirth } from './newcomer-rules.ts';
 import { type DetailColumns, detailsOf, requireOfferedItems } from './person-details.ts';
 import {
   type FieldChange,
@@ -151,22 +152,11 @@ function asStored(sent: EditableDetails, before: EditableDetails, today: IsoDate
   const { birthDate, phones, skillIds } = sent;
   return {
     ...sent,
-    birthDate: birthDate && possibleBirth(birthDate, today),
+    birthDate: birthDate && possibleBirth(birthDate, today, 'changes.birthDate'),
     phones: [...new Set(phones)],
     // Their order means nothing, so another order is no change.
     skillIds: [...new Set([...before.skillIds.filter((id) => skillIds.includes(id)), ...skillIds])],
   };
-}
-
-function possibleBirth(sent: RecordedDate, today: IsoDate): RecordedDate {
-  const birthDate = recordBirth(sent, today);
-  if (birthDate) return birthDate;
-  throw new ApiError(
-    HttpStatus.BAD_REQUEST,
-    'people.birth_date_in_future',
-    'Nobody can be born after today',
-    [{ path: 'changes.birthDate', message: 'must not be in the future' }],
-  );
 }
 
 /** What registration asks of everyone cannot be cleared later. Phones are up to the family. */

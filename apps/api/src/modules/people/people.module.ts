@@ -6,6 +6,7 @@ import { EditingController } from './editing.controller.ts';
 import { Editing } from './editing.ts';
 import { FamilyController } from './family.controller.ts';
 import { Family } from './family.ts';
+import { NewcomerChecks } from './newcomer-checks.ts';
 import { NameSearch } from './name-search.ts';
 import { Newcomers } from './newcomers.ts';
 import { PeopleController } from './people.controller.ts';
@@ -34,6 +35,7 @@ import { Standings } from './standings.ts';
     People,
     Standings,
     Newcomers,
+    NewcomerChecks,
     Registration,
     SectionPeriods,
     SectionMoves,
@@ -51,6 +53,7 @@ import { Standings } from './standings.ts';
     PersonalViews,
     Standings,
     Newcomers,
+    NewcomerChecks,
     Registration,
     SectionMoves,
     Duplicates,
