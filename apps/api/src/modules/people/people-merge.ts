@@ -80,7 +80,7 @@ export class PeopleMerge {
     const today = this.clock.today();
     const shown = (periods: SectionPeriodOnRecord[]) =>
       seesPlans ? periods : withoutPlans(periods, today);
-    const sections = await this.#sectionsAfter(one, other, shown);
+    const sections = await this.#sectionsAfter(one, other, seesPlans);
     const sides = [];
     for (const id of ids) {
       const { version, details } = await this.editing.open(id);
@@ -162,29 +162,32 @@ export class PeopleMerge {
    * The Sections after a merge. A Section that the school decided holds against one that somebody was
    * only registered in, and a later decision against an earlier one, so that no merge undoes a
    * decision. If nothing was decided and they differ, there are two answers, for an officer to choose.
+   * Nothing here depends on what is planned, or it would tell of that.
    */
-  async #sectionsAfter(
-    one: string,
-    other: string,
-    shown = (periods: SectionPeriodOnRecord[]) => periods,
-  ) {
+  async #sectionsAfter(one: string, other: string, seesPlans = true) {
+    const today = this.clock.today();
     const [a, b] = [
-      { of: one, periods: await this.sections.of(one) },
-      { of: other, periods: await this.sections.of(other) },
+      withoutPlans(await this.sections.of(one), today),
+      withoutPlans(await this.sections.of(other), today),
     ];
-    const after = (holding: typeof a, before: typeof a) => ({
-      of: holding.of,
-      periods: joined(shown(holding.periods), shown(before.periods)).map(asMergePeriod),
-    });
-    if (covering(a.periods).length === 0 && covering(b.periods).length === 0) return [];
-    const byDecision = lastDecisionIn(a.periods).localeCompare(lastDecisionIn(b.periods));
-    if (byDecision !== 0) return [byDecision > 0 ? after(a, b) : after(b, a)];
-    if (agree(a.periods, b.periods, ({ sectionId }) => sectionId)) {
-      const [first, second] = [firstDayOf(a.periods), firstDayOf(b.periods)];
+    const holding = (id: string) => this.#sectionsHolding(one, other, id, seesPlans);
+    const byDecision = lastDecisionIn(a).localeCompare(lastDecisionIn(b));
+    if (byDecision !== 0) return [await holding(byDecision > 0 ? one : other)];
+    if (agree(a, b, ({ sectionId }) => sectionId)) {
+      const [first, second] = [firstDayOf(a), firstDayOf(b)];
       const isFirst = second === undefined || (first !== undefined && first <= second);
-      return [isFirst ? after(a, b) : after(b, a)];
+      return [await holding(isFirst ? one : other)];
     }
-    return [after(a, b), after(b, a)];
+    return [await holding(one), await holding(other)];
+  }
+
+  async #sectionsHolding(one: string, other: string, id: string, seesPlans: boolean) {
+    const { before, after } = await this.sections.joined(one, other, id);
+    const today = this.clock.today();
+    const periods = seesPlans
+      ? covering([...after.holding, ...after.other])
+      : joined(withoutPlans(before.holding, today), withoutPlans(before.other, today));
+    return { of: id, periods: periods.map(asMergePeriod) };
   }
 }
 

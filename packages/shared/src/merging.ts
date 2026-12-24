@@ -149,6 +149,10 @@ export const MergeComparison = z.object({
   isDecidedNotDuplicate: z.boolean(),
   /** Why this user cannot join them: one of them is the user, or they are each other's family. */
   blockedBy: z.enum(['own_record', 'related']).nullable(),
+  /** Whether this user may join them, as long as nothing else is in the way. */
+  mayJoin: z.boolean(),
+  /** Whether this user may say whose Category and Status are right. */
+  mayChooseStanding: z.boolean(),
   /** What follows by itself, whichever record is kept. */
   outcome: z.object({
     /** That of the Membership which began first. */

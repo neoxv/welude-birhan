@@ -1,0 +1,17 @@
+{
+  "audit": {
+    "kept": "Joined with another record of the same person",
+    "merged": "Joined with another record, which was kept"
+  },
+  "fields": {
+    "with": "The other record"
+  },
+  "errors": {
+    "choice_needed": "The two records differ here. Choose what to keep.",
+    "too_many_phones": "Together they have more phones than one person can have. Choose one of the two.",
+    "changed_meanwhile": "One of the two records has changed since you compared them. Nothing was saved. Look at them again.",
+    "related": "The two are on record as family of each other. If they are one person, end that connection first.",
+    "standing_needed": "The two Memberships do not agree. An HR Head has to say which Category and Status are right first.",
+    "standing_agrees": "The two Memberships agree, so there is nothing to decide."
+  }
+}

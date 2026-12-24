@@ -6,7 +6,7 @@ import { asc, eq } from 'drizzle-orm';
 import { Clock } from '../../platform/clock.ts';
 import { coversDay } from '../../platform/database/covers-day.ts';
 import { Database } from '../../platform/database/database.ts';
-import { givingWay } from '../../platform/database/joined-periods.ts';
+import { afterJoining, plansToKeep } from '../../platform/database/joined-periods.ts';
 import {
   type Period,
   stepsBetween,
@@ -109,14 +109,22 @@ export class SectionPeriods {
   }
 
   /**
-   * Gives the periods of one record to another of the same person. Those of `holding`, which is one of
-   * the two, hold from their first day on, and the others before. Call it in the transaction of the
-   * merge.
+   * What two records of one person say together. The Sections of `holding`, which is one of the two,
+   * hold from their first day on, and those of the other before.
    */
+  async joined(one: string, other: string, holding: string) {
+    const today = this.clock.today();
+    const second = holding === one ? other : one;
+    const before = { holding: await this.of(holding), other: await this.of(second) };
+    const plansOf = plansToKeep(before.holding, before.other, today, ({ decidedAt }) => decidedAt);
+    return { second, before, after: afterJoining({ ...before, plansOf }, today) };
+  }
+
+  /** Gives them to one of the two. Call it in the transaction of the merge. */
   async join(from: string, to: string, holding: string): Promise<void> {
-    const other = holding === from ? to : from;
-    const before = await this.of(other);
-    await this.#save(other, before, givingWay(before, await this.of(holding)));
+    const { second, before, after } = await this.joined(from, to, holding);
+    await this.#save(holding, before.holding, after.holding);
+    await this.#save(second, before.other, after.other);
     await this.database.connection
       .update(sectionPeriod)
       .set({ personId: to })

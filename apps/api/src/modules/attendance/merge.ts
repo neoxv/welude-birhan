@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import { Database } from '../../platform/database/database.ts';
 import type { KeptRecord } from './records.ts';
 import { record } from './tables.ts';
@@ -9,6 +9,18 @@ import { record } from './tables.ts';
 @Injectable()
 export class AttendanceMerge {
   constructor(@Inject(Database) private readonly database: Database) {}
+
+  /** At how many Sessions something is recorded about each of these people, and about both. */
+  async compare(one: string, other: string) {
+    const rows = await this.database.connection
+      .select({ sessionId: record.sessionId, personId: record.personId })
+      .from(record)
+      .where(and(inArray(record.personId, [one, other]), isNotNull(record.status)));
+    const sessionsOf = (id: string) =>
+      new Set(rows.filter(({ personId }) => personId === id).map(({ sessionId }) => sessionId));
+    const [a, b] = [sessionsOf(one), sessionsOf(other)];
+    return { sessions: [a.size, b.size] as const, shared: [...a].filter((id) => b.has(id)).length };
+  }
 
   /**
    * Gives everything that is recorded about one person to another, whatever the state of the Session:

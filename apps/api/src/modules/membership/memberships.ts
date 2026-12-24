@@ -4,7 +4,7 @@ import type { Access } from '@wbssms/shared/access';
 import type { IsoDate } from '@wbssms/shared/calendar';
 import { type Form, FormType, type Membership } from '@wbssms/shared/membership';
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { alias, type AnyPgColumn, QueryBuilder } from 'drizzle-orm/pg-core';
+import { QueryBuilder } from 'drizzle-orm/pg-core';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { coversDay } from '../../platform/database/covers-day.ts';
@@ -305,8 +305,8 @@ const standingOn = (day: IsoDate) =>
       person_id: membership.personId,
       member_number: membership.memberNumber,
       old_paper_id: membership.oldPaperId,
-      other_numbers: earlier(membership.memberNumber),
-      other_paper_ids: earlier(membership.oldPaperId),
+      other_numbers: earlier('member_number', 'other_numbers'),
+      other_paper_ids: earlier('old_paper_id', 'other_paper_ids'),
       category: categoryPeriod.category,
       status: statusPeriod.status,
     })
@@ -316,12 +316,11 @@ const standingOn = (day: IsoDate) =>
     .getSQL();
 
 /** Of the Memberships that were joined with this one. Worked out only by a query that reads it. */
-const earlier = (column: AnyPgColumn) => {
-  const other = alias(membership, 'other');
-  return sql<string[]>`ARRAY(
-    SELECT ${sql.identifier('other')}.${sql.identifier(column.name)} FROM ${other}
-    WHERE other.merged_into = ${membership.id} AND other.${sql.identifier(column.name)} IS NOT NULL)`;
-};
+const earlier = (column: 'member_number' | 'old_paper_id', name: string) =>
+  sql<string[]>`ARRAY(
+    SELECT earlier.${sql.identifier(column)} FROM membership.membership earlier
+    WHERE earlier.merged_into = ${membership.id} AND earlier.${sql.identifier(column)} IS NOT NULL
+  )`.as(name);
 
 const joinedOnDay = (period: typeof categoryPeriod | typeof statusPeriod, day: IsoDate) =>
   and(eq(period.membershipId, membership.id), coversDay(period, day));

@@ -1,5 +1,5 @@
 import { daysAfter, type IsoDate } from '@wbssms/shared/calendar';
-import { isReplaced, type Period } from './periods.ts';
+import { isReplaced, type Period, plansApart, withoutPlans, withPlans } from './periods.ts';
 
 /*
  * What becomes of dated periods, such as the Statuses of a Member, when two records of one person are
@@ -55,5 +55,39 @@ export function givingWay<T extends Period>(periods: readonly T[], holding: read
 /** Both together, the first one first. */
 export const joined = <T extends Period>(holding: readonly T[], other: readonly T[]): T[] =>
   covering([...givingWay(other, holding), ...holding]);
+
+/**
+ * The periods of both after the merge. What is still to come is taken from one of them, and what the
+ * other had planned gives way for good, as it does to a later decision about the same person.
+ */
+export function afterJoining<T extends Period>(
+  { holding, other, plansOf }: { holding: readonly T[]; other: readonly T[]; plansOf: Side },
+  today: IsoDate,
+): { holding: T[]; other: T[] } {
+  if (plansOf === 'holding') return { holding: [...holding], other: givingWay(other, holding) };
+  const before = withoutPlans(holding, today);
+  const { now, plans } = plansApart(other, today);
+  const together = withPlans([...before, ...givingWay(now, before)], plans, today);
+  const isOfHolding = new Set(holding.map(({ id }) => id));
+  return {
+    holding: together.filter(({ id }) => isOfHolding.has(id)),
+    other: together.filter(({ id }) => !isOfHolding.has(id)),
+  };
+}
+type Side = 'holding' | 'other';
+
+/** Whose plans go on: those of the one that has any, and of two, those that were recorded last. */
+export function plansToKeep<T extends Period>(
+  holding: readonly T[],
+  other: readonly T[],
+  today: IsoDate,
+  recordedAt: (period: T) => Date | null | undefined,
+): Side {
+  const last = (periods: readonly T[]) =>
+    Math.max(
+      ...plansApart(periods, today).plans.map(([first]) => recordedAt(first)?.getTime() ?? 0),
+    );
+  return last(other) > last(holding) ? 'other' : 'holding';
+}
 
 const laterOf = (one: IsoDate, other: IsoDate): IsoDate => (one > other ? one : other);

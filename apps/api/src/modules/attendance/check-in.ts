@@ -42,7 +42,7 @@ export class CheckIn {
       await this.admission.requireAdmitted(person);
       const now = this.clock.now();
       const added = await this.records.add({
-        ...{ sessionId, personId, method, reason },
+        ...{ sessionId, personId: person.id, method, reason },
         status: (await this.#isLate(session, now)) ? 'late' : 'present',
         recordedAt: now,
         recordedBy: operator.user.id,

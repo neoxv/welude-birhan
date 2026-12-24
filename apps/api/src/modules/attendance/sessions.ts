@@ -15,6 +15,7 @@ import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
 import { violates } from '../../platform/database/violation.ts';
 import { AuditTrail, changesBetween } from '../audit/index.ts';
+import { People } from '../people/index.ts';
 import { Thresholds } from '../settings/index.ts';
 import { overIfBegunBefore, requireWindow, windowOf } from './attendance-window.ts';
 import { lastDayToCorrect } from './locking.ts';
@@ -38,6 +39,7 @@ export class Sessions {
     @Inject(AuditTrail) private readonly audit: AuditTrail,
     @Inject(Programs) private readonly programs: Programs,
     @Inject(Thresholds) private readonly thresholds: Thresholds,
+    @Inject(People) private readonly people: People,
   ) {}
 
   /** The Sessions on these days that the user may run, in the order in which they begin. */
@@ -81,10 +83,11 @@ export class Sessions {
   /**
    * Does something that is allowed only while the Session is open and attendance can be taken. It
    * cannot close before the work is done, and work that comes while it is closing waits and is then
-   * refused.
+   * refused. Nobody's records are joined meanwhile either.
    */
   async whileOpen<T>(id: string, access: Access, work: (open: Session) => Promise<T>): Promise<T> {
     return this.database.transaction(async () => {
+      await this.people.holdOffMerges();
       await this.database.connection
         .select({ id: session.id })
         .from(session)
@@ -113,6 +116,7 @@ export class Sessions {
     work: (closed: FoundSession) => Promise<T>,
   ): Promise<T> {
     return this.database.transaction(async () => {
+      await this.people.holdOffMerges();
       await this.database.connection
         .select({ id: session.id })
         .from(session)
@@ -209,6 +213,7 @@ export class Sessions {
    * begun, and holds up whatever comes later until the transaction around it ends.
    */
   async close(id: string, access: Access): Promise<FoundSession> {
+    await this.people.holdOffMerges();
     const { startsAt } = await this.require(id, access);
     // Everyone still on the way would be Absent.
     if (this.clock.now() < new Date(startsAt)) {

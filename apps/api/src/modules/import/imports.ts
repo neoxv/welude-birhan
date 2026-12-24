@@ -191,7 +191,9 @@ export class Imports {
       .select()
       .from(possibleDuplicate)
       .where(inArray(possibleDuplicate.rowId, rowIds));
-    const people = await this.people.byIds(found.flatMap(({ personId }) => personId ?? []));
+    // Someone may have been joined with another record since the file was checked.
+    const present = await this.people.presentIds(found.flatMap(({ personId }) => personId ?? []));
+    const people = await this.people.byIds([...present.values()]);
     const otherRowIds = found.flatMap(({ otherRowId }) => otherRowId ?? []);
     const others = new Map(
       (otherRowIds.length === 0
@@ -204,15 +206,21 @@ export class Imports {
     );
     const result = new Map<string, ImportDuplicate[]>();
     for (const { id, rowId, about, reasons, isSame, personId, otherRowId, otherAs } of found) {
+      const presentId = personId && present.get(personId);
+      const before = result.get(rowId) ?? [];
+      // Two people whom the row resembles may be one by now.
+      if (presentId && before.some((it) => it.about === about && it.person?.id === presentId)) {
+        continue;
+      }
       const other = otherRowId && others.get(otherRowId);
       const duplicate: ImportDuplicate = {
         ...{ id, about, reasons, isSame },
-        person: (personId && (people.get(personId) as PersonSummary | undefined)) || null,
+        person: (presentId && (people.get(presentId) as PersonSummary | undefined)) || null,
         row: other
           ? { number: other.number, as: otherAs!, name: nameIn(other.cells, otherAs!) }
           : null,
       };
-      result.set(rowId, [...(result.get(rowId) ?? []), duplicate]);
+      result.set(rowId, [...before, duplicate]);
     }
     // Those in the register first, and then in the order of the file.
     for (const duplicates of result.values()) {

@@ -5,7 +5,13 @@ import { and, desc, eq, inArray, or } from 'drizzle-orm';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
-import { agree, covering, givingWay, joined } from '../../platform/database/joined-periods.ts';
+import {
+  afterJoining,
+  agree,
+  covering,
+  joined,
+  plansToKeep,
+} from '../../platform/database/joined-periods.ts';
 import { type Period, withoutPlans } from '../../platform/database/periods.ts';
 import { AuditTrail, changesBetween } from '../audit/index.ts';
 import { type CategoryPeriod, Periods, type StatusPeriod } from './periods.ts';
@@ -48,31 +54,74 @@ export class MembershipMerge {
    */
   async compare(one: string, other: string, { seesPlans }: { seesPlans: boolean }) {
     const sides = [await this.#sideOf(one), await this.#sideOf(other)];
-    const having = sides.filter((side) => side !== undefined);
     const today = this.clock.today();
     const shown = <T extends Period>(periods: readonly T[] = []): T[] =>
-      seesPlans ? [...periods] : withoutPlans(periods, today);
+      covering(seesPlans ? periods : withoutPlans(periods, today));
+    const having = sides.filter((side) => side !== undefined);
+    const isOpen = having.length === 2 && !this.#doAgree(having);
     const holding = await this.#holding(having);
-    const second = having.find((side) => side !== holding);
     return {
       sides: sides.map((side) => ({
         joinedOn: side?.row.joinedOn ?? null,
         oldPaperId: side?.row.oldPaperId ?? null,
         periods: [
-          ...covering(shown(side?.categories)).map(ofCategory),
-          ...covering(shown(side?.statuses)).map(ofStatus),
+          ...shown(side?.categories).map(ofCategory),
+          ...shown(side?.statuses).map(ofStatus),
         ],
       })),
       memberNumber: having[0] ? firstOf(having).row.memberNumber : null,
-      needsStanding: having.length === 2 && !doAgree(having),
-      standing: holding
-        ? [
-            ...joined(shown(holding.categories), shown(second?.categories)).map(ofCategory),
-            ...joined(shown(holding.statuses), shown(second?.statuses)).map(ofStatus),
-          ]
-        : [],
-      state: having.length === 2 ? stateOf(having) : null,
-      standingOf: having.length === 2 && !doAgree(having) ? (holding?.row.personId ?? null) : null,
+      needsStanding: isOpen,
+      standingOf: isOpen ? (holding?.row.personId ?? null) : null,
+      standing: holding ? await this.#joined(having, holding, seesPlans) : [],
+    };
+  }
+
+  /** The Category and Status from the beginning. */
+  async #joined(having: Side[], holding: Side, seesPlans: boolean): Promise<MergePeriod[]> {
+    const other = having.find((side) => side !== holding);
+    const today = this.clock.today();
+    const [all, now] = [
+      other && seesPlans && (await this.#after(holding, other)),
+      { categories: other?.categories ?? [], statuses: other?.statuses ?? [] },
+    ];
+    if (all) {
+      return [
+        ...covering([...all.holding.categories, ...all.other.categories]).map(ofCategory),
+        ...covering([...all.holding.statuses, ...all.other.statuses]).map(ofStatus),
+      ];
+    }
+    const shown = <T extends Period>(periods: readonly T[]) =>
+      seesPlans ? periods : withoutPlans(periods, today);
+    return [
+      ...joined(shown(holding.categories), shown(now.categories)).map(ofCategory),
+      ...joined(shown(holding.statuses), shown(now.statuses)).map(ofStatus),
+    ];
+  }
+
+  /** The periods of both once they are joined. */
+  async #after(holding: Side, other: Side) {
+    const today = this.clock.today();
+    const decisions = await this.database.connection
+      .select({ id: decision.id, recordedAt: decision.recordedAt })
+      .from(decision)
+      .where(inArray(decision.membershipId, [holding.row.id, other.row.id]));
+    const recordedAt = ({ changeId }: Period) =>
+      decisions.find(({ id }) => id === changeId)?.recordedAt;
+    // Whoever says which one is right has seen what is planned.
+    const isChosen = !this.#doAgree([holding, other]);
+    const after = <T extends Period>(ofHolding: T[], ofOther: T[]) =>
+      afterJoining(
+        {
+          ...{ holding: ofHolding, other: ofOther },
+          plansOf: isChosen ? 'holding' : plansToKeep(ofHolding, ofOther, today, recordedAt),
+        },
+        today,
+      );
+    const categories = after(holding.categories, other.categories);
+    const statuses = after(holding.statuses, other.statuses);
+    return {
+      holding: { categories: categories.holding, statuses: statuses.holding },
+      other: { categories: categories.other, statuses: statuses.other },
     };
   }
 
@@ -87,7 +136,7 @@ export class MembershipMerge {
   /** Records what an HR Head says. Call it in a transaction that has locked both people. */
   async chooseStanding({ rightId, otherId, reason, decisionReference }: StandingChoice) {
     const [right, other] = [await this.#sideOf(rightId), await this.#sideOf(otherId)];
-    if (!right || !other || doAgree([right, other])) {
+    if (!right || !other || this.#doAgree([right, other])) {
       throw new ApiError(
         HttpStatus.CONFLICT,
         'merging.standing_agrees',
@@ -125,7 +174,7 @@ export class MembershipMerge {
       const both = [ofTo, ofFrom];
       const holding = await this.#holding(both);
       if (!holding) throw standingNeeded();
-      await this.#makeRoom(both.find((side) => side !== holding)!, holding);
+      await this.#makeRoom(holding, both.find((side) => side !== holding)!);
       const kept = firstOf(both).row;
       const { id: otherId, oldPaperId } = both.find(({ row }) => row !== kept)!.row;
       for (const table of [categoryPeriod, statusPeriod, form, decision]) {
@@ -149,16 +198,21 @@ export class MembershipMerge {
       .where(eq(membership.personId, from));
   }
 
-  /** The other one ends before the one that holds begins, so that no two periods overlap. */
-  async #makeRoom(other: Side, holding: Side): Promise<void> {
-    const { row, categories, statuses } = other;
-    await this.periods.saveCategories(row.id, categories, givingWay(categories, holding.categories));
-    await this.periods.saveStatuses(row.id, statuses, givingWay(statuses, holding.statuses));
+  /** Lets no two periods overlap once they are all of one Membership. */
+  async #makeRoom(holding: Side, other: Side): Promise<void> {
+    const after = await this.#after(holding, other);
+    for (const [side, to] of [
+      [holding, after.holding],
+      [other, after.other],
+    ] as const) {
+      await this.periods.saveCategories(side.row.id, side.categories, to.categories);
+      await this.periods.saveStatuses(side.row.id, side.statuses, to.statuses);
+    }
   }
 
   /** The one whose Category and Status hold as soon as it begins. Undefined if nobody knows. */
   async #holding(having: Side[]): Promise<Side | undefined> {
-    if (having.length < 2 || doAgree(having)) return having[0] && firstOf(having);
+    if (having.length < 2 || this.#doAgree(having)) return having[0] && firstOf(having);
     const ids = having.map(({ row }) => row.id);
     const [said] = await this.database.connection
       .select({ rightId: standingChoice.rightId, state: standingChoice.state })
@@ -169,6 +223,26 @@ export class MembershipMerge {
     // Whatever was recorded since then, the HR Head has not seen.
     if (said?.state !== stateOf(having)) return undefined;
     return having.find(({ row }) => row.id === said.rightId);
+  }
+
+  /**
+   * Whether both say the same about every day on which both were Members, as far as it has come. What
+   * is planned is left out, because a Records Officer who is told that they differ must not learn it.
+   */
+  #doAgree(sides: Side[]): boolean {
+    const today = this.clock.today();
+    const [one, other] = sides.map(({ categories, statuses }) => ({
+      categories: withoutPlans(categories, today),
+      statuses: withoutPlans(statuses, today),
+    }));
+    return (
+      agree(one!.categories, other!.categories, ({ category }) => category) &&
+      agree(
+        one!.statuses,
+        other!.statuses,
+        ({ status, probationEndsOn }) => `${status} ${probationEndsOn}`,
+      )
+    );
   }
 
   async #sideOf(personId: string): Promise<Side | undefined> {
@@ -189,14 +263,6 @@ const firstOf = (sides: Side[]): Side =>
       one.row.joinedOn.localeCompare(other.row.joinedOn) ||
       one.row.memberNumber.localeCompare(other.row.memberNumber),
   )[0]!;
-
-const doAgree = ([one, other]: Side[]): boolean =>
-  agree(one!.categories, other!.categories, ({ category }) => category) &&
-  agree(
-    one!.statuses,
-    other!.statuses,
-    ({ status, probationEndsOn }) => `${status} ${probationEndsOn}`,
-  );
 
 /** Stands for both timelines, whichever comes first. */
 const stateOf = (sides: Side[]): string =>
