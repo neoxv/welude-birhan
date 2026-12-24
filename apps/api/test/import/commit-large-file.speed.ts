@@ -1,7 +1,9 @@
 import { expect } from 'vitest';
 import { checkIn, createProgram, openSession } from '../support/attendance.ts';
+import { codesOf } from '../support/cards.ts';
 import { file, FIRST_SEMESTER } from '../support/membership.ts';
 import { bornOn, register, YONAS } from '../support/people.ts';
+import { search } from '../support/searching.ts';
 import { check, HANA_ROW, peopleFile, REGULAR_ROW, tryToCommit } from '../support/spreadsheets.ts';
 import { test } from '../support/test.ts';
 import { signInWith } from '../support/users.ts';
@@ -15,7 +17,7 @@ import { signInWith } from '../support/users.ts';
 const ROWS = 5_000;
 /** What the officer, and those who register people meanwhile, wait for at most. */
 const WITHIN_SECONDS = 60;
-/** How long views and check-ins may wait. */
+/** How long everyone may wait who neither registers people nor files Forms. */
 const OTHERS_WITHIN_MS = 1_500;
 
 const SOUNDS = ['Ba', 'De', 'Fi', 'Go', 'Ku', 'La', 'Me', 'Ni', 'Ro', 'Su'];
@@ -33,6 +35,7 @@ test(
     const other = await signInWith(system, { role: 'records_officer' });
     const operator = await signInWith(system, { role: 'hr_officer' });
     const session = await openSession(operator, await createProgram(system, 'Sunday school'));
+    const atTheDoor = await openSession(operator, await createProgram(system, 'Liturgy'));
     const applicants: string[] = [];
     for (let number = 0; number < 100; number++) {
       applicants.push(
@@ -43,6 +46,7 @@ test(
         }),
       );
     }
+    const cards = await codesOf(operator, ...applicants);
     const fileFrom = (first: number) =>
       peopleFile(...Array.from({ length: ROWS }, (_, index) => rowOf(first + index)));
     const rowOf = (index: number) => ({
@@ -66,10 +70,14 @@ test(
     const committing = tryToCommit(officer, id, readyRows).finally(
       () => (took = performance.now() - begun),
     );
-    const waits = { view: [], checkIn: [], form: [], registration: [] } as Record<
-      'view' | 'checkIn' | 'form' | 'registration',
+    const waits = {
+      ...{ scan: [], checkIn: [], view: [], search: [], batch: [] },
+      ...{ form: [], registration: [] },
+    } as Record<
+      'scan' | 'checkIn' | 'view' | 'search' | 'batch' | 'form' | 'registration',
       number[]
     >;
+    const see = async (path: string) => expect((await other.get(path)).status).toBe(200);
     /** Someone who does one thing after the other until the commit has ended. */
     const goOn = async (what: keyof typeof waits, work: (number: number) => Promise<unknown>) => {
       for (let number = 0; took === undefined && number < applicants.length; number++) {
@@ -80,11 +88,18 @@ test(
       }
     };
     await Promise.all([
-      goOn('view', async (number) => {
-        const { status } = await other.get(`/api/people/${applicants[number]}`);
-        expect(status).toBe(200);
+      goOn('scan', async (number) => {
+        const scans = `/api/attendance/sessions/${atTheDoor}/scans`;
+        const { body } = await operator.post(scans, { text: cards[number] });
+        expect(body.outcome).toBe('checked_in');
       }),
       goOn('checkIn', (number) => checkIn(operator, session, applicants[number]!)),
+      goOn('view', (number) => see(`/api/people/${applicants[number]}`)),
+      goOn('search', async (number) => {
+        const { body } = await search(other, { text: nameOf(9_999 - number) });
+        expect(body.total).toBeGreaterThan(0);
+      }),
+      goOn('batch', () => see(`/api/import/batches/${id}/rows`)),
       goOn('form', async (number) => {
         expect((await file(other, applicants[number]!, FIRST_SEMESTER)).status).toBe(201);
       }),
@@ -108,8 +123,9 @@ test(
     expect(body.commit.rows + body.waiting.length).toBe(readyRows.length);
     expect(body.commit.rows).toBeGreaterThan(0.95 * ROWS);
     expect(took!).toBeLessThan(WITHIN_SECONDS * 1_000);
-    expect(Math.max(...waits.view)).toBeLessThan(OTHERS_WITHIN_MS);
-    expect(Math.max(...waits.checkIn)).toBeLessThan(OTHERS_WITHIN_MS);
+    for (const what of ['scan', 'checkIn', 'view', 'search', 'batch'] as const) {
+      expect(Math.max(...waits[what]), what).toBeLessThan(OTHERS_WITHIN_MS);
+    }
 
     // The answer was lost, so the officer sends the same request again.
     const again = await tryToCommit(officer, id, readyRows);
