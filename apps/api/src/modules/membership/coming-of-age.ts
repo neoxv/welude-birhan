@@ -1,7 +1,14 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { Access } from '@wbssms/shared/access';
-import { daysAfter, type IsoDate, isMinor, turns18, yearsBefore } from '@wbssms/shared/calendar';
-import { and, eq, gte, max } from 'drizzle-orm';
+import {
+  daysAfter,
+  type IsoDate,
+  isMinor,
+  type RecordedDate,
+  turns18,
+  yearsBefore,
+} from '@wbssms/shared/calendar';
+import { and, eq, gte, lt, max } from 'drizzle-orm';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { DailyJobs } from '../../platform/daily-jobs.ts';
@@ -61,17 +68,16 @@ export class ComingOfAge {
       const present = await this.memberships.current(personId);
       if (!birthDate || birthDate.precision !== 'day') return;
       if (present?.category !== 'child' || present.status === 'terminated') return;
-      const birthday = turns18(birthDate).latest;
-      if (birthday > this.clock.today()) return;
-      const returnedOn = await this.#returnedAfter(birthday, present.id);
-      await this.#makeCandidate(present, latestOf(birthday, present.categorySince, returnedOn));
+      if (isMinor(birthDate, this.clock.today())) return;
+      await this.#makeCandidate(present, await this.#adultSince(birthDate, present));
     });
   }
 
   /**
    * An officer makes a Child a Candidate, for whom the job does not: someone whose exact birth date
    * nobody knows, but who is 18 even if it is the last possible one. The change dates from today,
-   * because there is no birthday that it could date from.
+   * because there is no birthday that it could date from. If somebody has found out the exact date in
+   * the meantime, the change is the one that the job would make.
    */
   async confirm(personId: string, access: Access): Promise<void> {
     await this.database.transaction(async () => {
@@ -86,15 +92,30 @@ export class ComingOfAge {
         );
       }
       if (present.status === 'terminated') throw hasLeft();
-      if (isMinor(birthDate, this.clock.today())) {
+      if (!birthDate || isMinor(birthDate, this.clock.today())) {
         throw new ApiError(
           HttpStatus.CONFLICT,
           'membership.perhaps_not_18',
           'The birth date leaves open that the person is under 18',
         );
       }
-      await this.#makeCandidate(present, this.clock.today());
+      await this.#makeCandidate(
+        present,
+        birthDate.precision === 'day'
+          ? await this.#adultSince(birthDate, present)
+          : this.clock.today(),
+      );
     });
+  }
+
+  /** The first day as an adult Member, for an exact birth date. */
+  async #adultSince(
+    birthDate: RecordedDate,
+    present: { id: string; categorySince: IsoDate },
+  ): Promise<IsoDate> {
+    const birthday = turns18(birthDate).latest;
+    const returnedOn = await this.#returnedAfter(birthday, present.id);
+    return latestOf(birthday, present.categorySince, returnedOn);
   }
 
   async #makeCandidate(
@@ -115,7 +136,10 @@ export class ComingOfAge {
     });
   }
 
-  /** The day of coming back for someone who had left the school on that day or later. */
+  /**
+   * The day of coming back for someone who had left the school on that day or later. A return that is
+   * only planned does not count, because until then the person is still here.
+   */
   async #returnedAfter(day: IsoDate, membershipId: string): Promise<IsoDate | null> {
     const [left] = await this.database.connection
       .select({ until: max(statusPeriod.endsOn) })
@@ -126,6 +150,7 @@ export class ComingOfAge {
           eq(statusPeriod.status, 'terminated'),
           gte(statusPeriod.endsOn, statusPeriod.startsOn),
           gte(statusPeriod.endsOn, day),
+          lt(statusPeriod.endsOn, this.clock.today()),
         ),
       );
     return left?.until ? daysAfter(left.until, 1) : null;
