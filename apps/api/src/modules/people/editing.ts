@@ -27,6 +27,7 @@ import {
   requireReason,
   requireSameVersion,
 } from './record-change.ts';
+import { People } from './people.ts';
 import { Standings } from './standings.ts';
 import { detailChange, person } from './tables.ts';
 
@@ -42,6 +43,7 @@ export class Editing {
     @Inject(AuditTrail) private readonly audit: AuditTrail,
     @Inject(Lists) private readonly lists: Lists,
     @Inject(Family) private readonly family: Family,
+    @Inject(People) private readonly people: People,
     @Inject(Standings) private readonly standings: Standings,
   ) {}
 
@@ -181,7 +183,8 @@ export class Editing {
       .select()
       .from(person)
       .where(eq(person.id, personId));
-    return row!;
+    if (!row) throw await this.people.whyGone(personId);
+    return row;
   }
 }
 
@@ -231,7 +234,7 @@ function requireLearnerDetails(details: EditableDetails): void {
 }
 
 /** Not a mistake for certain: the paper with the birth date is right, whatever the Category is. */
-const unlikeCategory = () =>
+export const unlikeCategory = () =>
   new ApiError(
     HttpStatus.CONFLICT,
     'editing.age_unlike_category',

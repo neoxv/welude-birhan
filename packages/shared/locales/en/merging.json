@@ -7,7 +7,7 @@
     "title": "People who may be the same",
     "none": "Nobody seems to be on record twice.",
     "pair": "{{one}} and {{other}}",
-    "needsStanding": "An HR Head decides first"
+    "needsHrHead": "An HR Head decides first"
   },
   "other": {
     "title": "Compare two other people",
@@ -71,26 +71,38 @@
     "change": "Change it",
     "submit": "Join the records for good"
   },
-  "standing": {
-    "title": "Which Category and Status are right?",
-    "explanation": "The two Memberships do not agree. Say which one is right on the days on which both have a Category and a Status. A Records Officer can join the records after that.",
+  "hrHead": {
+    "title": "Can these records be joined?",
+    "explanation": "A Records Officer can join the records once you agree. Look at what follows.",
+    "because": {
+      "own_decision": "A decision about one of them was recorded by a user who may be the other one. If you agree, it holds.",
+      "regular_since": "The person would have been a Regular Member for another time than one of the records says. Special Regular depends on it."
+    },
+    "after": "Joined, the person would have:",
+    "contested": "Which Category and Status are right?",
+    "contestedExplanation": "The two Memberships do not agree. Say which one is right on the days on which both have a Category and a Status. A Records Officer can join the records after that.",
     "which": "Right are those of",
     "settled": "An HR Head decided that the Category and Status of record {{number}} are right.",
     "done": "The decision is recorded."
   },
   "audit": {
     "kept": "Joined with another record of the same person",
-    "merged": "Joined with another record, which was kept"
+    "merged": "Joined with another record, which was kept",
+    "hr_head_answered": "An HR Head decided whether two records can be joined"
+  },
+  "records": {
+    "hr_head_answer": "Decision of an HR Head on two records"
   },
   "fields": {
-    "with": "The other record"
+    "with": "The other record",
+    "answer": "The decision"
   },
   "errors": {
     "choice_needed": "The two records differ here. Choose what to keep.",
     "too_many_phones": "Together they have more phones than one person can have. Choose one of the two.",
     "changed_meanwhile": "One of the two records has changed since you compared them. Nothing was saved. Look at them again.",
     "related": "The two are on record as family of each other. If they are one person, end that connection first.",
-    "standing_needed": "The two Memberships do not agree. An HR Head has to say which Category and Status are right first.",
-    "standing_agrees": "The two Memberships agree, so there is nothing to decide."
+    "hr_head_needed": "An HR Head has to decide first whether these records can be joined.",
+    "nothing_to_decide": "There is nothing for an HR Head to decide about these two records."
   }
 }

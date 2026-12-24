@@ -16,6 +16,7 @@ import type { Opened, Part } from './editable-part.tsx';
 import styles from './editing.module.css';
 import { changesBetween, readDetails } from './read-details.ts';
 import { type Details, type Field, useShownDetails } from './shown-details.ts';
+import { UnlikeCategory } from './unlike-category.tsx';
 
 interface Change {
   version: number;
@@ -169,7 +170,7 @@ export function EditForm({ part, opened, reopen, save, onSaved, onCancel }: Prop
       {change.error && !needsReason && !asked && <Failure error={change.error} />}
       {asked && (
         <UnlikeCategory
-          birthDate={asked}
+          asked={asked}
           busy={change.isPending}
           onConfirm={() => form.current && submit(form.current, true)}
         />
@@ -234,37 +235,6 @@ function Meanwhile({ before, now, typed, heading }: MeanwhileProps) {
           ]}
         />
       )}
-    </section>
-  );
-}
-
-interface UnlikeCategoryProps {
-  /** What was sent. Another object each time that it is asked about, even if it is the same date. */
-  birthDate: RecordedDate;
-  busy: boolean;
-  onConfirm: () => void;
-}
-
-/** Asks whether a birth date is right that does not fit the Category. */
-function UnlikeCategory({ birthDate, busy, onConfirm }: UnlikeCategoryProps) {
-  const { t } = useTranslation();
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    heading.current?.focus();
-    // The focus brings only the heading into view, and not what there is to read and to press.
-    heading.current?.parentElement?.scrollIntoView({ block: 'nearest' });
-  }, [birthDate]);
-  return (
-    <section className={styles.warning}>
-      <h3 ref={heading} tabIndex={-1}>
-        {t('editing:unlikeCategory.title')}
-      </h3>
-      <p>{t('editing:unlikeCategory.explanation')}</p>
-      <div className={styles.actions}>
-        <Button busy={busy} onClick={onConfirm}>
-          {t('editing:unlikeCategory.confirm')}
-        </Button>
-      </div>
     </section>
   );
 }

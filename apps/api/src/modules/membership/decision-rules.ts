@@ -199,6 +199,25 @@ export function regularDaysBefore(
   );
 }
 
+/** From which days someone was a Regular Member, and from which not, as Special Regular counts it. */
+export function regularTime(
+  categories: readonly CategoryPeriod[],
+  statuses: readonly StatusPeriod[],
+): { from: IsoDate; isRegular: boolean }[] {
+  const isOn = (day: IsoDate, { startsOn, endsOn }: CategoryPeriod | StatusPeriod) =>
+    startsOn <= day && (endsOn === null || day <= endsOn);
+  const days = [...categories, ...statuses].map(({ startsOn }) => startsOn);
+  return [...new Set(days)]
+    .sort()
+    .map((from) => ({
+      from,
+      isRegular:
+        categories.some((period) => period.category === 'regular' && isOn(from, period)) &&
+        !statuses.some((period) => period.status === 'terminated' && isOn(from, period)),
+    }))
+    .filter(({ isRegular }, index, all) => isRegular !== (all[index - 1]?.isRegular ?? false));
+}
+
 /** Completed Ethiopian years, as if those days had been in a row until this one. */
 export const yearsOf = (days: number, day: IsoDate): number => ageOn(daysAfter(day, -days), day);
 

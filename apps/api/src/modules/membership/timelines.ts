@@ -115,7 +115,10 @@ export class Timelines {
       const said = { reason, decisionReference, terminationReasonId: null, letterReference: null };
       return itemOf(period, 'section', period.sectionId, {
         ...{ isAutomatic: false, form: null, decision: decidedAt ? said : null },
-        calledOff,
+        calledOff: calledOff && {
+          reason: calledOff.reason,
+          decisionReference: calledOff.decisionReference,
+        },
       });
     });
   }

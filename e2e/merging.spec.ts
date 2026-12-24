@@ -10,8 +10,14 @@ const PERMANENT = {
 };
 
 /** Puts someone on record as the signed-in officer, and decides that they are nobody else. */
-async function register(page: Page, names: Names, phone: string, form?: object): Promise<string> {
-  const birthDate = { date: '1990-01-01', precision: 'day' };
+async function register(
+  page: Page,
+  names: Names,
+  phone: string,
+  form?: object,
+  { bornOn = '1990-01-01', ...more }: { bornOn?: string; family?: object } = {},
+): Promise<string> {
+  const birthDate = { date: bornOn, precision: 'day' };
   const search = { ...names, as: 'learner', birthDate, phones: [phone] };
   const found = await page.request.post('/api/duplicates/search', { data: search });
   const { items } = (await found.json()) as { items: { id: string }[] };
@@ -22,6 +28,7 @@ async function register(page: Page, names: Names, phone: string, form?: object):
       contact: { phones: [phone] },
       notDuplicateOf: items.map(({ id }) => id),
       ...(form && { form }),
+      ...more,
     },
   });
   expect(registered.status(), await registered.text()).toBe(201);
@@ -156,7 +163,7 @@ test('an HR Head says which Membership is right before an officer joins them', a
   expect(decided.status(), await decided.text()).toBe(204);
 
   await compare(page, pair);
-  await expect(page.getByRole('main')).toContainText('An HR Head has to say which');
+  await expect(page.getByRole('main')).toContainText('An HR Head has to decide first');
   await expect(page.getByRole('button', { name: 'Continue' })).toBeHidden();
 
   await compare(head, pair);
@@ -175,4 +182,73 @@ test('an HR Head says which Membership is right before an officer joins them', a
   await page.reload();
   await expect(page.getByRole('main')).toContainText('An HR Head decided that');
   await expect(page.getByRole('button', { name: 'Continue' })).toBeVisible();
+});
+
+test('an HR Head agrees before the time as a Regular Member changes, and an officer is not told why', async ({
+  page,
+  browser,
+  system,
+}) => {
+  const names = uniquePerson('Yonas');
+  await system.setClock('2026-12-20T09:00:00Z');
+  await signInAs(page, 'records_officer');
+  const first = await register(page, names, '0911 23 45 67', PERMANENT);
+  await system.setClock('2026-12-30T09:00:00Z');
+  // Nobody stays signed in for ten days.
+  await page.context().clearCookies();
+  await signInAs(page, 'records_officer');
+  const second = await register(page, names, '0911 23 45 67', PERMANENT);
+
+  await compare(page, { first, second });
+  const main = page.getByRole('main');
+  await expect(main).toContainText('An HR Head has to decide first');
+  await expect(main).not.toContainText('Special Regular depends on it');
+
+  const head = await (await browser.newContext({ baseURL: system.url })).newPage();
+  await signInAsHrHead(head);
+  await compare(head, { first, second });
+  await expect(head.getByRole('heading', { name: 'Can these records be joined?' })).toBeVisible();
+  await expect(head.getByRole('main')).toContainText('Special Regular depends on it');
+  await expectAccessible(head);
+  await head.getByRole('button', { name: 'Record the decision' }).click();
+  await expect(head.getByLabel('Reason', { exact: true })).toBeFocused();
+  await head.getByLabel('Reason', { exact: true }).fill('Registered twice by mistake');
+  await head.getByRole('button', { name: 'Record the decision' }).click();
+  await expect(head.getByText('The decision is recorded.')).toBeVisible();
+  await head.context().close();
+
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Continue' })).toBeVisible();
+});
+
+test('a birth date that does not fit the Category is kept once the officer has confirmed it', async ({
+  page,
+  system,
+}) => {
+  await system.setClock('2026-12-20T09:00:00Z');
+  await signInAs(page, 'records_officer');
+  const names = uniquePerson('Yonas');
+  const family = {
+    guardian: { relative: { kind: 'new', ...uniquePerson('Sara'), phones: ['0933 00 00 01'] } },
+  };
+  const first = await register(page, names, '0911 23 45 67', PERMANENT);
+  const second = await register(page, names, '0911 23 45 67', undefined, {
+    ...{ bornOn: '2011-10-01', family },
+  });
+  await compare(page, { first, second });
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('radio', { name: 'Birth date: keep 20 Meskerem 2004 E.C.' }).check();
+  const sections = page.getByRole('group', { name: 'Whose Sections are right?' });
+  await sections.getByRole('radio').first().check();
+  const record = page.getByRole('group', { name: 'Which record goes on?' });
+  await record.getByRole('radio').first().check();
+  await page.getByLabel('How you know that they are one person').fill('He told us so');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Join the records for good' }).click();
+
+  const question = page.getByRole('heading', { name: 'The new age does not fit the Category' });
+  await expect(question).toBeFocused();
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'The birth date is right, save it' }).click();
+  await expect(page.getByText('The two records are joined.')).toBeVisible();
 });

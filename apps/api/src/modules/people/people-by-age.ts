@@ -93,7 +93,7 @@ export class PeopleByAge {
     const found = await this.#onDay(day, {})
       .where(and(isMeant, isPresent(sections)))
       .orderBy(...byName);
-    const people = await this.people.byIds(
+    const people = await this.people.stillThere(
       found.map(({ id }) => id),
       day,
     );

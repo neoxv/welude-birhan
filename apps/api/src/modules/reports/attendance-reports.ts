@@ -119,7 +119,7 @@ export class AttendanceReports {
     access: Access,
   ): Promise<PeopleAttendanceList> {
     const { items, ...rest } = pageOf(await this.allPeople(asked, access), page);
-    const today = await this.people.byIds(items.map(({ personId }) => personId));
+    const today = await this.people.stillThere(items.map(({ personId }) => personId));
     return {
       ...rest,
       items: items.map((item) => ({
