@@ -22,8 +22,9 @@ export const Permission = z.enum([
   'import.upload',
   'import.commit',
   'decisions.record',
-  /** The follow-up lists, each for the role that acts on it. */
+  /** The follow-up lists, each for the roles that act on it. */
   'follow_up.turned_18',
+  'follow_up.ages',
   'follow_up.probations',
   'follow_up.sections',
   'cards.manage',
@@ -67,6 +68,7 @@ export const permissionsOf: Record<Role, readonly Permission[]> = {
     'import.upload',
     'import.commit',
     'follow_up.turned_18',
+    'follow_up.ages',
     'cards.manage',
     'reports.view',
     'reports.view_totals',
@@ -81,6 +83,7 @@ export const permissionsOf: Record<Role, readonly Permission[]> = {
     'decision_details.view',
     'people.register',
     'import.upload',
+    'follow_up.ages',
     'follow_up.probations',
     'cards.manage',
     'programs.manage',

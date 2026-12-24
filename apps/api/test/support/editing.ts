@@ -21,6 +21,22 @@ export const edit = async (browser: TestClient, id: string, ...change: Parameter
 export const editSpiritual = async (browser: TestClient, id: string, ...change: Parameters<Save>) =>
   (await openSpiritual(browser, id))(...change);
 
+/** Corrects a birth date and confirms it, whether or not it fits the Category. */
+export async function correctBirth(
+  officer: TestClient,
+  id: string,
+  date: string,
+  precision = 'day',
+): Promise<void> {
+  const path = `/api/people/${id}/details`;
+  const { version } = (await officer.get(path)).body;
+  const { status, body } = await officer.patch(path, {
+    ...{ version, reason: 'The paper says so', ageConfirmed: true },
+    changes: { birthDate: { date, precision } },
+  });
+  if (status !== 204) throw new Error(`Not corrected: ${status} ${JSON.stringify(body)}`);
+}
+
 export const historyOf = async (browser: TestClient, id: string) =>
   (await browser.get(`/api/people/${id}/history`)).body.items;
 

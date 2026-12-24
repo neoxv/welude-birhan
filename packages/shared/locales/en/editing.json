@@ -27,6 +27,11 @@
     "kept": "Kept as it is now",
     "nothingElse": "None of these details differs any more from when you began."
   },
+  "unlikeCategory": {
+    "title": "The new age does not fit the Category",
+    "explanation": "Nothing is saved yet. Members of this Category are not of the age that this birth date gives. Compare it with the paper once more. If it is right, save it all the same, and the person will be on a follow-up list. The Category stays as it is, except that a Child whose exact birth date makes them 18 or older becomes a Candidate within a day.",
+    "confirm": "The birth date is right, save it"
+  },
   "history": {
     "title": "Change history",
     "none": "Nothing has been changed since the person was put on record.",
@@ -42,6 +47,7 @@
     "ofOther": "In the record that was joined with this one"
   },
   "errors": {
+    "age_unlike_category": "The new age does not fit the Category of this Member. Compare the birth date with the paper, and confirm it if it is right.",
     "changed_meanwhile": "Someone else has changed this record since you opened it. Nothing of yours is saved. Open it again to see it as it is now.",
     "reason_needed": "Say why, because this changes or clears something that is recorded.",
     "still_needed": "Everyone who is registered needs a gender and a birth date. They can be corrected, but not cleared."

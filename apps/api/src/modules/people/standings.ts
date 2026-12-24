@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { IsoDate } from '@wbssms/shared/calendar';
+import type { IsoDate, RecordedDate } from '@wbssms/shared/calendar';
 import type { Category, Status } from '@wbssms/shared/standing';
 import { type SQL, sql } from 'drizzle-orm';
 
@@ -11,25 +11,37 @@ import { type SQL, sql } from 'drizzle-orm';
  */
 export type StandingSource = (day: IsoDate) => SQL;
 
+/** Whether someone's Category today is one that people of this birth date have. */
+export type AgeRule = (personId: string, birthDate: RecordedDate) => Promise<boolean>;
+
 /**
  * What a Membership says about people. It belongs to the membership module, which depends on this one
- * and so cannot be asked: it registers a source here instead. The people module does not know where
- * the rows come from, only what is in them, and can show, sort and filter by them in one query.
+ * and so cannot be asked: it registers a source and a rule here instead. The people module does not
+ * know where the rows come from, only what is in them, and can show, sort and filter by them in one
+ * query.
  */
 @Injectable()
 export class Standings {
   #source: StandingSource | undefined;
+  #ageRule: AgeRule | undefined;
 
   /** Called once, in the constructor of a service of the membership module. */
-  register(source: StandingSource): void {
+  register(source: StandingSource, ageRule: AgeRule): void {
     if (this.#source) throw new Error('The standing of people is registered twice');
     this.#source = source;
+    this.#ageRule = ageRule;
   }
 
   /** To join as `standing`, on `standing.person_id`. */
   on(day: IsoDate): SQL {
     if (!this.#source) throw new Error('No module has registered the standing of people');
     return sql`(${this.#source(day)}) AS standing`;
+  }
+
+  /** Whether a birth date fits the Category that someone has today. Any fits whoever has none. */
+  async fitsCategory(personId: string, birthDate: RecordedDate): Promise<boolean> {
+    if (!this.#ageRule) throw new Error('No module has registered the standing of people');
+    return this.#ageRule(personId, birthDate);
   }
 }
 

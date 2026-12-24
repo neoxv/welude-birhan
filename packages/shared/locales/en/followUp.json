@@ -26,6 +26,10 @@
     "correct": "Find out the birth date",
     "done": "{{name}} is a Candidate now and owes a Permanent Form."
   },
+  "ages": {
+    "title": "Age does not fit the Category",
+    "explanation": "By the birth date on record, these Members are too young for their Category. Compare the birth date with the paper, and correct it in the profile if it is wrong. If it is right, clear up with the HR Head how they came to this Category."
+  },
   "probations": {
     "title": "Probation ending",
     "explanation": "The Probation of these Members ends within 14 days, or should have ended already.",

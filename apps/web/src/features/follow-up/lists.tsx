@@ -81,6 +81,17 @@ export const followUpLists: readonly FollowUpList[] = [
       section,
     ],
   }),
+  list<'ages'>({
+    path: 'ages',
+    needs: 'follow_up.ages',
+    title: 'followUp:ages.title',
+    explanation: 'followUp:ages.explanation',
+    columns: [
+      { label: 'membership:fields.category', Cell: CategoryName, main: true },
+      section,
+      status,
+    ],
+  }),
   list<'sections'>({
     path: 'sections',
     needs: 'follow_up.sections',
@@ -149,6 +160,11 @@ function SectionName({ id }: { id: string | null }) {
 function StatusName({ status }: { status: PersonSummary['status'] }) {
   const { t } = useTranslation();
   return status && t(`membership:statuses.${status}`);
+}
+
+function CategoryName({ row: { category } }: { row: ListRow<'ages'> }) {
+  const { t } = useTranslation();
+  return category && t(`membership:categories.${category}`);
 }
 
 function Turned18({ row }: { row: ListRow<'turned-18'> }) {
