@@ -165,14 +165,16 @@ export const SchoolAttendanceFile = z.strictObject({
 });
 export type SchoolAttendanceFile = z.infer<typeof SchoolAttendanceFile>;
 
-/** The months that are over, the first one first. The days of Pagume belong to Nehase. */
+/**
+ * The months that are over, the first one first. The days of Pagume belong to Nehase. The numbers of
+ * a month never change, whatever is corrected, merged or closed later.
+ */
 export const SchoolAttendance = z.object({
   year: z.int(),
   months: z.array(
     z.object({
       from: IsoDate,
       to: IsoDate,
-      /** Only Locked Sessions, because a correction would otherwise show in the numbers. */
       sessions: z.int(),
       /** How often someone who was expected came. */
       came: z.int(),
@@ -184,6 +186,8 @@ export const SchoolAttendance = z.object({
       visits: z.int(),
     }),
   ),
+  /** Months that are over, but have a Session that can still be closed or corrected. */
+  waiting: z.array(z.object({ from: IsoDate, to: IsoDate })),
 });
 export type SchoolAttendance = z.infer<typeof SchoolAttendance>;
 

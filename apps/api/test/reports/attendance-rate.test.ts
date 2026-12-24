@@ -17,7 +17,14 @@ import {
   summaryOf,
 } from '../support/attendance-reports.ts';
 import type { TestClient } from '../support/client.ts';
-import { leave, record, signInAsHrHead, suspension, termination } from '../support/decisions.ts';
+import {
+  leave,
+  readmission,
+  record,
+  signInAsHrHead,
+  suspension,
+  termination,
+} from '../support/decisions.ts';
 import {
   HONORARY_FORM,
   PERMANENT_FORM,
@@ -91,6 +98,20 @@ test('an Excused Session neither ends nor adds to a row of absences', async () =
   for (const day of SUNDAYS.slice(1)) await hold(system, officer, lesson, day);
 
   expect(await report()).toEqual({ Abel: [1, 0, 1, 2, 0, 33, 2] });
+});
+
+test('a row of absences goes on over a termination and a readmission', async () => {
+  const abel = await member('Abel');
+  const head = await signInAsHrHead(system);
+  await hold(system, officer, lesson, SUNDAYS[0]);
+  await record(head, abel, await termination(head, '2026-12-21'));
+  // Not expected, so nothing is recorded.
+  await hold(system, officer, lesson, SUNDAYS[1]);
+  await record(head, abel, readmission('2027-01-01'));
+  await hold(system, officer, lesson, SUNDAYS[2]);
+
+  expect(await report()).toEqual({ Abel: [0, 0, 0, 2, 0, 0, 2] });
+  expect(byName(await peopleOf(officer, { missedInARow: 2 }))).toHaveProperty('Abel');
 });
 
 test('who comes without being expected is counted as a visit, and has no rate from it', async () => {

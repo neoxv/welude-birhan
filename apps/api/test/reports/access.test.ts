@@ -238,7 +238,11 @@ describe('the audit log', () => {
     const entries = await logged();
     const hidden = { sensitive: true };
     for (const { details } of entries) {
-      expect(details).toMatchObject({ category: hidden, status: hidden, kind: 'member' });
+      expect(details).toMatchObject({
+        ...{ category: hidden, status: hidden, kind: 'member' },
+        // Otherwise it would tell how many people have what was looked for.
+        rows: hidden,
+      });
     }
     expect(entries).toHaveLength(2);
     expect(JSON.stringify(entries)).not.toMatch(/child|suspended/);
@@ -246,7 +250,7 @@ describe('the audit log', () => {
     const auditor = await signInWith(system, { role: 'auditor' });
     const { items } = (await auditor.get('/api/audit-log/entries?action=reports.exported')).body;
     const { body } = await auditor.get(`/api/audit-log/entries/${items[0].id}`);
-    expect(body.details).toMatchObject({ category: hidden, status: hidden });
+    expect(body.details).toMatchObject({ category: hidden, status: hidden, rows: hidden });
   });
 
   test('has a view of each child, and of each guardian of one, whose details are given out', async () => {
