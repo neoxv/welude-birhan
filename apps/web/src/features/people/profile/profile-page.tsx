@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { fullName, type PersonProfile } from '@wbssms/shared/people';
 import { useTranslation } from 'react-i18next';
-import { Link, NavLink, useLocation, useParams } from 'react-router';
+import { Link, useLocation, useParams } from 'react-router';
 import { profileTabs } from '../../../app/features.ts';
 import { NotFoundPage } from '../../../app/not-found-page.tsx';
 import { Failure } from '../../../ui/failure.tsx';
 import { Notice } from '../../../ui/notice.tsx';
 import { Page } from '../../../ui/page.tsx';
+import { Tabs } from '../../../ui/tabs.tsx';
 import { Missing } from '../../family/missing.tsx';
 import { useAccess } from '../../identity/session.ts';
 import { personQuery, useSectionNames } from '../people.ts';
@@ -51,17 +52,14 @@ function Profile({ person }: { person: PersonProfile }) {
       <Notice>{state?.justRegistered ? registered : undefined}</Notice>
       <Standing person={person} />
       <Missing details={person.missing} />
-      <nav aria-label={t('people:profile.tabs')} className={styles.tabs}>
-        {tabs.map((tab, index) => (
-          <NavLink
-            key={tab.path}
-            to={index === 0 ? `/members/${person.id}` : `/members/${person.id}/${tab.path}`}
-            end
-          >
-            {t(tab.label)}
-          </NavLink>
-        ))}
-      </nav>
+      <Tabs
+        name={t('people:profile.tabs')}
+        tabs={tabs.map((tab, index) => ({
+          to: index === 0 ? `/members/${person.id}` : `/members/${person.id}/${tab.path}`,
+          label: t(tab.label),
+          isOpen: tab === open,
+        }))}
+      />
       <section className={styles.content} aria-label={t(open.label)}>
         <Content person={person} />
       </section>
