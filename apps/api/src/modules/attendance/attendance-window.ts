@@ -19,6 +19,9 @@ export function windowOf({ startsAt }: Pick<Session, 'startsAt'>, now: Date): At
   };
 }
 
+/** Attendance can no longer be taken at the Sessions that began before this moment. */
+export const overIfBegunBefore = (now: Date): Date => new Date(now.getTime() - AFTER);
+
 /** Refuses what may only be done while attendance can be taken. */
 export function requireWindow(session: Pick<Session, 'startsAt'>, now: Date): void {
   const { timing, from, until } = windowOf(session, now);
