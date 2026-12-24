@@ -38,7 +38,10 @@ export class ClosingController {
     return { items: await this.sessions.leftOpen(access) };
   }
 
-  /** Closes an open Session. Whoever was expected and has no record becomes Excused or Absent. */
+  /**
+   * Closes an open Session. Whoever was expected and has no record becomes Excused or Absent. Until
+   * when it can be corrected is fixed now, and that day may have passed.
+   */
   @AllowInSection('sessions.run')
   @Post('sessions/:id/close')
   @Returns(SessionDetails)

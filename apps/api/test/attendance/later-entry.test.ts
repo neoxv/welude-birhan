@@ -30,8 +30,8 @@ import { CHILDREN, signInWith, YOUTH } from '../support/users.ts';
 
 /**
  * The attendance of a Session that nobody could take at the door, entered from a paper list. The
- * Session began at 09:00 on 20 December 2026, so it could be opened until 21:00. If it had been closed
- * on its day, it would lock at the end of 27 December.
+ * Session began at 09:00 on 20 December 2026, so it could be opened until 21:00. Whenever it is
+ * closed, it locks at the end of 27 December.
  */
 
 const refusal = ({ status, body }: TestResponse) => [status, body?.code];
@@ -72,8 +72,8 @@ describe('a Session that nobody opened in time', () => {
 
     expect(closed).toMatchObject({
       ...{ state: 'closed', present: 1, late: 1, canEnterUntil: null },
-      // Seven days after it was closed.
-      closing: { lastDayToCorrect: '2026-12-29' },
+      // It is closed on the 22nd, and the seven days count from its own.
+      closing: { lastDayToCorrect: '2026-12-27' },
     });
     // Joined was registered after that day, so nobody expected them.
     expect(await attendanceAt(officer, id)).toEqual({

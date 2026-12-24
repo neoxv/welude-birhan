@@ -214,15 +214,15 @@ export class AttendanceFigures {
   }
 
   /**
-   * The whole school at the Sessions of these days that were closed before a moment, for
-   * `SchoolMonths`, which decides when it may be told to whom. One query answers all of it, so
-   * nothing that happens meanwhile is in one number and not in another.
+   * The whole school at the Sessions of these days that are Locked on a day, for `SchoolMonths`,
+   * which decides when it may be told to whom. One query answers all of it, so nothing that happens
+   * meanwhile is in one number and not in another.
    */
   async ofSchool(
     days: { from: IsoDate; to: IsoDate },
-    { closedBefore }: { closedBefore: Date },
+    { lockedOn }: { lockedOn: IsoDate },
   ): Promise<MonthFigures> {
-    const counted = and(held(days), lt(session.closedAt, closedBefore));
+    const counted = and(held(days), lt(session.lastDayToCorrect, lockedOn));
     const sessions = this.database.connection
       .select({ count: count() })
       .from(session)

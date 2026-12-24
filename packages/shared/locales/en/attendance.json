@@ -166,6 +166,7 @@
     "cancel": "Not yet",
     "closed": "Closed on {{time}}. An HR Officer can correct it until the end of {{day}}, and then it is locked.",
     "locked": "Closed on {{time}}. It could be corrected until {{day}} and is now locked.",
+    "lockedByMonth": "Closed on {{time}}. Its month is stored for the Auditors, so it is locked.",
     "didNotCome": "Did not come",
     "takenOff": "Taken off by a correction",
     "nobody": "Nobody was recorded."
@@ -283,6 +284,7 @@
     "cannot_close": "Only an open Session can be closed. This one was not opened, or somebody has already closed it.",
     "session_not_closed": "The Session has not been closed yet, so there is nothing to correct.",
     "session_locked": "The Session is locked. Its attendance can no longer be changed.",
+    "month_stored": "The month of this Session is stored for the Auditors. Its attendance can no longer be changed.",
     "nothing_to_correct": "This is already what is recorded. Nothing was changed.",
     "not_by_standing": "This does not fit what is on record about the person for that day. Load the page again to see what is possible."
   }

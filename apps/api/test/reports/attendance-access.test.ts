@@ -32,6 +32,9 @@ let [hana, abel, beza] = ['', '', ''];
 let [first, second, together, liturgySession] = ['', '', '', ''];
 beforeAll(async () => {
   system = await startTestSystem();
+  // Long enough to correct the first Sunday at the end of January. It counts when a Session closes.
+  const administrator = await system.signInAsAdministrator();
+  await administrator.patch('/api/settings/thresholds', { lockingDays: 90 });
   officer = await signInWith(system, { role: 'hr_officer' });
   hana = await register(officer, HANA);
   abel = (await registerMember(officer, { ...HANA, givenName: 'Abel' }, CHILD_FORM)).id;
@@ -187,9 +190,6 @@ test('a role in one Section and another for totals do not add up to more names',
 test('a correction judges by the Section on record now, and the reports follow it', async () => {
   // Beza was in Juniors on the first Sunday after all, so this makes her a guest of the lesson.
   system.clock.set('2027-01-31T09:00:00Z');
-  const administrator = await system.signInAsAdministrator();
-  const changed = await administrator.patch('/api/settings/thresholds', { lockingDays: 90 });
-  expect(changed.status).toBe(200);
   expect((await correct(officer, first, beza, 'present')).status).toBe(204);
 
   expect(byName(await peopleOf(juniorsHead)).Beza).toEqual([0, 0, 0, 2, 1, 0, 2]);

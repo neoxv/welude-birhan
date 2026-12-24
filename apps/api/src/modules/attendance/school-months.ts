@@ -7,7 +7,7 @@ import {
   toEthiopian,
   toGregorian,
 } from '@wbssms/shared/calendar';
-import { and, gte, inArray, isNotNull, isNull, min, or } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNotNull, isNull, min, or } from 'drizzle-orm';
 import { Clock } from '../../platform/clock.ts';
 import { DailyJobs } from '../../platform/daily-jobs.ts';
 import { Database } from '../../platform/database/database.ts';
@@ -15,7 +15,7 @@ import { SafeLogger } from '../../platform/safe-log.ts';
 import { Thresholds } from '../settings/index.ts';
 import { AttendanceFigures, begunIn, type MonthFigures } from './attendance-figures.ts';
 import { overIfBegunBefore } from './attendance-window.ts';
-import { lockedIfClosedBefore } from './locking.ts';
+import { lastDayToChange, tooLateIfBegunBefore } from './locking.ts';
 import { schoolMonth, session } from './tables.ts';
 
 /**
@@ -74,6 +74,7 @@ export class SchoolMonths {
       .select({ startsAt: min(session.startsAt) })
       .from(session);
     if (!first?.startsAt) return;
+    await this.#giveLastDays();
     const [since, today] = [dateInAddisAbaba(first.startsAt), this.clock.today()];
     const months: Month[] = [];
     for (let { year } = toEthiopian(since); year <= toEthiopian(today).year; year += 1) {
@@ -94,24 +95,46 @@ export class SchoolMonths {
   }
 
   /**
+   * Gives every Session that was closed before its last day to correct was stored that day, by the
+   * setting of today. Until then the month waits for it.
+   */
+  async #giveLastDays(): Promise<void> {
+    const without = await this.database.connection
+      .select({ id: session.id, startsAt: session.startsAt })
+      .from(session)
+      .where(and(isNotNull(session.closedAt), isNull(session.lastDayToCorrect)));
+    if (without.length === 0) return;
+    const { lockingDays } = await this.thresholds.current();
+    for (const { id, startsAt } of without) {
+      await this.database.connection
+        .update(session)
+        .set({ lastDayToCorrect: lastDayToChange(startsAt, lockingDays) })
+        .where(and(eq(session.id, id), isNull(session.lastDayToCorrect)));
+    }
+  }
+
+  /**
    * Does nothing if the month has to wait, or if another copy of the API was faster. It needs no lock,
-   * so it holds nobody up: a Session that is closed after the question is not Locked, and so not
-   * counted.
+   * so it holds nobody up. A Session that is closed after the question was either left open for too
+   * long, or is counted as a whole if it is Locked at once: one query counts everything.
    */
   async #store(month: Month): Promise<void> {
-    const { lockingDays } = await this.thresholds.current();
-    const closedBefore = lockedIfClosedBefore(this.clock.today(), lockingDays);
-    if (await this.#mustWait(month, closedBefore)) return;
-    const figures = await this.figures.ofSchool(month, { closedBefore });
+    const today = this.clock.today();
+    if (await this.#mustWait(month, today)) return;
+    const figures = await this.figures.ofSchool(month, { lockedOn: today });
     await this.database.connection
       .insert(schoolMonth)
       .values({ ...figures, firstDay: month.from, storedAt: this.clock.now() })
       .onConflictDoNothing();
   }
 
-  /** Whether a Session of the month can still be opened, closed or corrected. */
-  async #mustWait(month: Month, closedBefore: Date): Promise<boolean> {
-    const waitsForOpen = this.clock.today() <= daysAfter(month.to, DAYS_FOR_OPEN_SESSIONS);
+  /**
+   * Whether a Session of the month can still be opened, entered, closed or corrected. A closed one
+   * goes by the day that was stored at its closing, and every other by the setting of today.
+   */
+  async #mustWait(month: Month, today: IsoDate): Promise<boolean> {
+    const waitsForOpen = today <= daysAfter(month.to, DAYS_FOR_OPEN_SESSIONS);
+    const { lockingDays } = await this.thresholds.current();
     const [unsettled] = await this.database.connection
       .select({ id: session.id })
       .from(session)
@@ -119,13 +142,16 @@ export class SchoolMonths {
         and(
           begunIn(month),
           or(
-            gte(session.closedAt, closedBefore),
+            and(
+              isNotNull(session.closedAt),
+              or(isNull(session.lastDayToCorrect), gte(session.lastDayToCorrect, today)),
+            ),
             and(
               isNull(session.closedAt),
               or(
                 gte(session.startsAt, overIfBegunBefore(this.clock.now())),
                 // Its attendance can still be entered from a paper list.
-                gte(session.startsAt, closedBefore),
+                gte(session.startsAt, tooLateIfBegunBefore(today, lockingDays)),
                 waitsForOpen ? isNotNull(session.openedAt) : undefined,
               ),
             ),

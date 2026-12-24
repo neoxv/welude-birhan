@@ -107,7 +107,8 @@ docker compose up --detach --wait
 
 ## Every day and every month
 
-- **Close every Session** on the day itself. One that is still open 30 days after the end of its month is left out of the figures of the school for good. The page "Sessions" lists those that were left open.
+- **Close every Session** on the day itself. It can be corrected for 7 days after the day of the Session, however late it is closed, so one that is closed later than that cannot be corrected at all. One that is still open 30 days after the end of its month is left out of the figures of the school for good. The page "Sessions" lists those that were left open.
+- **The number of days until a Session locks** is one of the "Settings". A new number applies only to Sessions that are closed after the change. It never opens a Session that is locked.
 - **After a power cut**, write down on paper who came. An HR Officer opens the Session on the page "Sessions", where it says "Not opened", chooses "Enter the attendance later", says why, enters everyone on the list and closes the Session. That is possible until the day on which it would lock, so 7 days after the Session if nobody changed the setting.
 - **When a Learner leaves or dies**, an HR Officer records it on the tab "Membership" of the person, under "Record that this Learner leaves or comes back". Otherwise they stay on the Roster and are Absent at every Session. The same form says that they are back, or that it was a mistake. For a Member, the HR Head records a Termination.
 - **Look at "Follow-up lists"** each week: Records Officers for people who turned 18 and birth dates to review, HR Officers for Probations that end, both for children whose guardian has died, HR Heads for people whose Section does not fit and for old dates to compare with the papers.

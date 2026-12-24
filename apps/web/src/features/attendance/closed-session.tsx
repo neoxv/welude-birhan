@@ -150,7 +150,7 @@ export function ClosedOn({
   hasJustClosed: boolean;
 }) {
   const { t } = useTranslation();
-  const { showDate, showMoment } = useDates();
+  const { showDate, showMoment, today } = useDates();
   const text = useRef<HTMLParagraphElement>(null);
   // The button that closed it is gone, so the focus moves on to what came of it.
   const isClosed = closing !== null;
@@ -158,10 +158,17 @@ export function ClosedOn({
     if (hasJustClosed && isClosed) text.current?.focus();
   }, [hasJustClosed, isClosed]);
   if (!closing) return null;
+  // Locked before its last day to correct: then its month is stored for Auditors.
+  const said =
+    state !== 'locked'
+      ? 'attendance:closing.closed'
+      : today > closing.lastDayToCorrect
+        ? 'attendance:closing.locked'
+        : 'attendance:closing.lockedByMonth';
 
   return (
     <p ref={text} tabIndex={-1}>
-      {t(state === 'locked' ? 'attendance:closing.locked' : 'attendance:closing.closed', {
+      {t(said, {
         time: showMoment(closing.closedAt),
         day: showDate(closing.lastDayToCorrect),
       })}

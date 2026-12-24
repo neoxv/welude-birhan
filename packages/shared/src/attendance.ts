@@ -105,8 +105,9 @@ export const SessionDetails = Session.extend({
   /** How many on the Roster have no record yet. Null for an open Program, which has no Roster. */
   missing: z.int().nullable(),
   /**
-   * The last day on which its attendance can be entered from a paper list. Null while it can be taken
-   * at the door, once it is closed, and when it is too late.
+   * The last day on which its attendance can be entered from a paper list, by the setting of today:
+   * the day on which it would lock if it were closed now. Null while it can be taken at the door, once
+   * it is closed, when it is too late, and once its month is stored for Auditors.
    */
   canEnterUntil: IsoDate.nullable(),
   /** Since when and by whom the attendance is or was entered from a paper list. */
@@ -123,7 +124,11 @@ export const SessionDetails = Session.extend({
   closing: z
     .object({
       closedAt: z.iso.datetime(),
-      /** The last day on which it can be corrected. After that day it is locked. */
+      /**
+       * The last day on which it can be corrected: its own day and the days of the setting as it was
+       * at the closing. After that day it is locked, and before it if its month is stored for
+       * Auditors.
+       */
       lastDayToCorrect: IsoDate,
       /** How many were expected and did not come, of those whom the user may know about. */
       didNotCome: z.int(),

@@ -292,8 +292,9 @@ test('a Session left open is closed, corrected and locked', async ({ page, syste
   expect(checkIn.status()).toBe(200);
   await page.context().clearCookies();
 
-  // An operator finds it a week later, on a page that shows another week.
-  await system.setClock('2026-12-28T09:00:00Z');
+  // An operator finds it a week later, on a page that shows another week. It is the evening of the
+  // last day on which it can be corrected, which counts from the day of the Session.
+  await system.setClock('2026-12-27T19:00:00Z');
   await signInAs(page, 'attendance_operator');
   await (await openMenu(page)).getByRole('link', { name: 'Sessions' }).click();
   const leftOpen = page.getByRole('region', { name: 'Left open' });
@@ -307,8 +308,8 @@ test('a Session left open is closed, corrected and locked', async ({ page, syste
   await expect(main).toContainText('become Absent, or Excused if they were On Leave that day.');
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Close it' }).click();
-  const closed = page.getByText('Closed on 19 Tahsas 2019 E.C., 12:00.');
-  await expect(closed).toContainText('until the end of 26 Tahsas 2019 E.C.');
+  const closed = page.getByText('Closed on 18 Tahsas 2019 E.C., 22:00.');
+  await expect(closed).toContainText('until the end of 18 Tahsas 2019 E.C.');
   await expect(closed).toBeFocused();
   await expect(main).toContainText('You see the names only while attendance is being taken.');
   await expect(main).not.toContainText(abel);
@@ -374,7 +375,8 @@ test('a Session left open is closed, corrected and locked', async ({ page, syste
   await expect(here.getByRole('row', { name: hana })).toContainText('Late (corrected)');
   await expectAccessible(page);
 
-  await system.setClock('2027-01-04T21:00:00Z');
+  // Midnight at the school.
+  await system.setClock('2026-12-27T21:00:00Z');
   await page.goto(`/attendance/sessions/${id}`);
   await expect(main).toContainText('and is now locked.');
   await expect(corrected).toContainText('On the paper list');

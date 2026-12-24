@@ -202,13 +202,13 @@ test('the thresholds are changed within their limits', async ({ page }) => {
   await page.reload();
   await expect(lateness).toHaveValue('15');
 
+  // It says before saving whom a new number concerns, and no longer that it unlocks anything.
   const locking = page.getByLabel('Days after which a Session locks');
-  const warning = page.getByText('Every Session that was closed at most 30 days ago can be');
+  await expect(locking).toHaveAccessibleDescription(
+    'A whole number from 1 to 90. A new number applies only to Sessions that are closed from then on.',
+  );
   await locking.fill('30');
-  await expect(warning).toBeVisible();
-  await expectAccessible(page);
-  await locking.fill('5');
-  await expect(warning).toBeHidden();
+  await expect(page.getByText(/unlock|corrected again/)).toHaveCount(0);
 });
 
 test('names that the school began with are shown in Amharic', async ({ page, system }) => {

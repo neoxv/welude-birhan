@@ -208,7 +208,7 @@
     "lateGraceMinutes": "Minutes after the start before someone is Late",
     "lockingDays": "Days after which a Session locks",
     "range": "A whole number from {{first}} to {{last}}",
-    "unlocks": "A higher number unlocks old Sessions. Every Session that was closed at most {{days}} days ago can be corrected again as soon as you save. Figures already stored for Auditors do not follow such corrections."
+    "lockingDaysHint": "A whole number from {{first}} to {{last}}. A new number applies only to Sessions that are closed from then on."
   },
   "numberFormat": {
     "title": "Member Number format",
