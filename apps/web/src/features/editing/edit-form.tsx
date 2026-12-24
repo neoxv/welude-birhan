@@ -94,8 +94,10 @@ export function EditForm({ part, opened, reopen, save, onSaved, onCancel }: Prop
     },
     onSuccess: (now, sent) => (now ? beginAgain(now, sent) : onSaved()),
     onError: (error, { changes: { birthDate } }) => {
-      if (!(error instanceof ApiFailure)) return;
-      setAsked(error.code === 'editing.age_unlike_category' ? birthDate : undefined);
+      const isRefusal = error instanceof ApiFailure;
+      const isUnlike = isRefusal && error.code === 'editing.age_unlike_category';
+      setAsked(isUnlike ? birthDate : undefined);
+      if (!isRefusal) return;
       setWrong(error.fields.map(({ path }) => path.replace(/^(changes|contact)\./, '')));
     },
   });

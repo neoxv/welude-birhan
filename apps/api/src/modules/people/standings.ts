@@ -15,8 +15,9 @@ export type AgeRule = (personId: string, birthDate: RecordedDate) => Promise<boo
 
 /**
  * What a Membership says about people. It belongs to the membership module, which depends on this one
- * and so cannot be asked: it registers a source and a rule here instead. The people module does not know where
- * the rows come from, only what is in them, and can show, sort and filter by them in one query.
+ * and so cannot be asked: it registers a source and a rule here instead. The people module does not
+ * know where the rows come from, only what is in them, and can show, sort and filter by them in one
+ * query.
  */
 @Injectable()
 export class Standings {
