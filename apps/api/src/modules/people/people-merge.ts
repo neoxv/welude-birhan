@@ -71,14 +71,9 @@ export class PeopleMerge {
     });
   }
 
-  /** What was recorded about the Sections of either, and the ids of the changes that have begun. */
-  async recorded(one: string, other: string): Promise<OnRecord> {
-    const [a, b] = [await this.sections.recorded(one), await this.sections.recorded(other)];
-    return {
-      begun: [...a.begun, ...b.begun],
-      planned: [...a.planned, ...b.planned],
-      recorded: [...a.recorded, ...b.recorded],
-    };
+  /** What was recorded about the Sections of each, and the ids of the changes that have begun. */
+  recorded(personIds: readonly string[]): Promise<Map<string, OnRecord>> {
+    return this.sections.recorded(personIds);
   }
 
   /**

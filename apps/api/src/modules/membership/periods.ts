@@ -2,10 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { daysAfter, type IsoDate } from '@wbssms/shared/calendar';
 import type { Category, Status } from '@wbssms/shared/standing';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, inArray } from 'drizzle-orm';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
 import {
+  byOwner,
   isReplaced,
   type Period,
   placeFor,
@@ -63,26 +64,36 @@ export class Periods {
 
   /** All Categories on record, the first one first. */
   async categories(membershipId: string): Promise<CategoryPeriod[]> {
+    return (await this.categoriesOf([membershipId])).get(membershipId)!;
+  }
+
+  /** The same of several Memberships, by their ids. */
+  async categoriesOf(membershipIds: readonly string[]): Promise<Map<string, CategoryPeriod[]>> {
     const found = await this.database.connection
       .select({ period: categoryPeriod, ...days })
       .from(categoryPeriod)
       .leftJoin(form, eq(form.id, categoryPeriod.formId))
       .leftJoin(decision, eq(decision.id, categoryPeriod.decisionId))
-      .where(eq(categoryPeriod.membershipId, membershipId))
+      .where(inArray(categoryPeriod.membershipId, [...membershipIds]))
       .orderBy(asc(categoryPeriod.startsOn));
-    return found.map(onRecord);
+    return byOwner(membershipIds, found.map(onRecord), ({ membershipId }) => membershipId);
   }
 
   /** All Statuses on record, the first one first. */
   async statuses(membershipId: string): Promise<StatusPeriod[]> {
+    return (await this.statusesOf([membershipId])).get(membershipId)!;
+  }
+
+  /** The same of several Memberships, by their ids. */
+  async statusesOf(membershipIds: readonly string[]): Promise<Map<string, StatusPeriod[]>> {
     const found = await this.database.connection
       .select({ period: statusPeriod, ...days })
       .from(statusPeriod)
       .leftJoin(form, eq(form.id, statusPeriod.formId))
       .leftJoin(decision, eq(decision.id, statusPeriod.decisionId))
-      .where(eq(statusPeriod.membershipId, membershipId))
+      .where(inArray(statusPeriod.membershipId, [...membershipIds]))
       .orderBy(asc(statusPeriod.startsOn));
-    return found.map(onRecord);
+    return byOwner(membershipIds, found.map(onRecord), ({ membershipId }) => membershipId);
   }
 
   /** Gives the Membership a Category from this day on. It may also come by age, without any paper. */

@@ -28,6 +28,7 @@ const OF_SOMETHING_ELSE = new Set([
   ...['import.commit.committed_by', 'import.possible_duplicate.answered_by'],
   ...['people.detail_change.changed_by', 'people.spiritual_change.changed_by'],
   ...['people.merge.merged_by', 'merging.hr_head_answer.recorded_by'],
+  'merging.hr_head_request.recorded_by',
   ...['membership.decision.recorded_by', 'membership.called_off.recorded_by'],
   ...['people.section_period.decided_by', 'people.called_off_move.recorded_by'],
   // Sections, and items of the lists in the settings.

@@ -23,7 +23,9 @@ import {
   PersonalViews,
   type PersonOnDay,
 } from '../people/index.ts';
-import { HrHeadAnswers } from './hr-head-answers.ts';
+import { HrHeadAnswers, nothingToDecide } from './hr-head-answers.ts';
+import { HrHeadRequests } from './hr-head-requests.ts';
+import { keyOf } from './pairs.ts';
 
 /** Who is asking, and what they may do. */
 export interface Asking {
@@ -52,27 +54,41 @@ export class Merges {
     @Inject(LinkMerge) private readonly linkMerge: LinkMerge,
     @Inject(ImportMerge) private readonly importMerge: ImportMerge,
     @Inject(HrHeadAnswers) private readonly hrHeadAnswers: HrHeadAnswers,
+    @Inject(HrHeadRequests) private readonly hrHeadRequests: HrHeadRequests,
     @Inject(AttendanceMerge) private readonly attendanceMerge: AttendanceMerge,
   ) {}
 
   /**
    * People who may be the same, ordered by name. A Records Officer gets those of whom they may join
-   * both, and nothing tells them of others. An HR Head gets those about whom one has to decide.
+   * both, and nothing tells them of others. An HR Head gets those about whom one has to decide. Those
+   * whom an officer has sent to the HR Heads are among them.
    */
   async pairs(access: Access): Promise<DuplicatePairs> {
-    const pairs = await this.duplicates.undecidedPairs();
+    const pairs = await this.#listedPairs();
+    const about = await this.hrHeadAnswers.aboutAll(pairs.map(({ ids }) => ids));
     const people = await this.people.stillThere(pairs.flatMap(({ ids }) => ids));
     const items: DuplicatePairs['items'] = [];
-    for (const { ids, reasons } of pairs) {
+    for (const [index, { ids, reasons }] of pairs.entries()) {
       const both = ids.map((id) => people.get(id)!) as [PersonOnDay, PersonOnDay];
       const mayJoin = both.every((person) => access.may('duplicates.resolve', person));
       if (!mayJoin && !both.every((person) => access.may('decisions.record', person))) continue;
-      const needsHrHead = (await this.hrHeadAnswers.about(...ids)).question !== null;
+      const needsHrHead = about[index]!.question !== null;
       if (mayJoin || needsHrHead) items.push({ people: both, reasons, needsHrHead });
     }
     const nameOf = ({ people: [{ givenName, fatherName }] }: (typeof items)[number]) =>
       `${givenName} ${fatherName}`;
     return { items: items.sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'en')) };
+  }
+
+  async #listedPairs() {
+    const pairs = await this.duplicates.undecidedPairs();
+    const isThere = new Set(pairs.map(({ ids }) => keyOf(ids)));
+    for (const [one, other] of await this.hrHeadRequests.open()) {
+      if (isThere.has(keyOf([one, other]))) continue;
+      const { reasons } = await this.duplicates.between(one, other);
+      pairs.push({ ids: [one, other], reasons });
+    }
+    return pairs;
   }
 
   /** Both records side by side. Seeing the details of a child, or of a guardian, is logged. */
@@ -89,6 +105,16 @@ export class Merges {
   async decideNotDuplicate({ one, other }: Pair, access: Access): Promise<void> {
     await this.people.requireAllFor(access, 'duplicates.resolve', [one, other]);
     await this.duplicates.decideNotDuplicate(one, other);
+    await this.hrHeadRequests.withdraw([one, other]);
+  }
+
+  /** Sends the pair to the HR Heads, one of whom has to decide before the two can be joined. */
+  async askHrHead({ one, other }: Pair, asking: Asking): Promise<void> {
+    const both = await this.people.requireAllFor(asking.access, 'duplicates.resolve', [one, other]);
+    const { blockedBy, outcome } = await this.#comparison(both, asking);
+    requireNotBlocked(blockedBy, one);
+    if (!outcome.needsHrHead) throw nothingToDecide();
+    await this.hrHeadRequests.ask([one, other], asking.user);
   }
 
   /** Records what an HR Head says about the two, which is a decision like any other. */
@@ -115,14 +141,7 @@ export class Merges {
     await this.peopleMerge.whileJoining(keptId, mergedId, async () => {
       const both = await this.people.requireAllFor(access, 'duplicates.resolve', ids);
       const { state, blockedBy } = await this.#comparison(both, { user, access });
-      if (blockedBy === 'own_record') throw new NoAccess(['duplicates.resolve'], keptId);
-      if (blockedBy === 'related') {
-        throw new ApiError(
-          HttpStatus.CONFLICT,
-          'merging.related',
-          'They are on record as family of each other. End that first, if they are one person',
-        );
-      }
+      requireNotBlocked(blockedBy, keptId);
       if (state !== answers.state) throw changedMeanwhile();
 
       const { question, said } = await this.hrHeadAnswers.about(keptId, mergedId);
@@ -190,6 +209,9 @@ export class Merges {
       sides: [side(first, 0), side(second, 1)],
       reasons: records.reasons,
       isDecidedNotDuplicate: records.isDecidedNotDuplicate,
+      isListed:
+        (records.reasons.length > 0 && !records.isDecidedNotDuplicate) ||
+        (await this.hrHeadRequests.isOpen(ids)),
       blockedBy: isOneOfThem ? 'own_record' : records.isRelated ? 'related' : null,
       mayJoin: may('duplicates.resolve'),
       question: mayAnswer ? question : null,
@@ -226,6 +248,17 @@ export class Merges {
       comparing.find((one) => access.mayAnywhere(one)) ??
       'duplicates.resolve';
     return this.people.requireAllFor(access, permission, ids);
+  }
+}
+
+function requireNotBlocked(blockedBy: MergeComparison['blockedBy'], personId: string): void {
+  if (blockedBy === 'own_record') throw new NoAccess(['duplicates.resolve'], personId);
+  if (blockedBy === 'related') {
+    throw new ApiError(
+      HttpStatus.CONFLICT,
+      'merging.related',
+      'They are on record as family of each other. End that first, if they are one person',
+    );
   }
 }
 

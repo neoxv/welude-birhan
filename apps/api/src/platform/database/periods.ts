@@ -21,6 +21,17 @@ export interface Period {
   replacedBy: string | null;
 }
 
+/** Those of each owner, such as a person, in the order in which they are given. */
+export function byOwner<T>(
+  owners: readonly string[],
+  periods: readonly T[],
+  ownerOf: (period: T) => string,
+): Map<string, T[]> {
+  const found = new Map<string, T[]>(owners.map((id) => [id, []]));
+  for (const period of periods) found.get(ownerOf(period))!.push(period);
+  return found;
+}
+
 export interface Place<T> {
   /** The period that covers the day. */
   present: T | undefined;

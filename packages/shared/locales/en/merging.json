@@ -42,6 +42,12 @@
     "done": "{{one}} and {{other}} are remembered as two people.",
     "already": "An officer decided earlier that these are two people."
   },
+  "ask": {
+    "explanation": "This pair is not in the list of the HR Heads, so nobody will decide by themselves.",
+    "submit": "Ask an HR Head",
+    "done": "The HR Heads now find this pair in their list.",
+    "listed": "The HR Heads find this pair in their list."
+  },
   "choose": {
     "explanation": "Choose what to keep wherever the two differ. What only one of them says is kept.",
     "keep": "{{field}}: keep {{value}}",
@@ -88,10 +94,13 @@
   "audit": {
     "kept": "Joined with another record of the same person",
     "merged": "Joined with another record, which was kept",
-    "hr_head_answered": "An HR Head decided whether two records can be joined"
+    "hr_head_answered": "An HR Head decided whether two records can be joined",
+    "hr_head_asked": "An HR Head was asked to decide about two records",
+    "hr_head_not_asked": "An HR Head no longer has to decide about two records, because they are of two people"
   },
   "records": {
-    "hr_head_answer": "Decision of an HR Head on two records"
+    "hr_head_answer": "Decision of an HR Head on two records",
+    "hr_head_request": "Request to the HR Heads about two records"
   },
   "fields": {
     "with": "The other record",

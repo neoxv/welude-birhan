@@ -204,9 +204,15 @@ test('an HR Head agrees before the time as a Regular Member changes, and an offi
   await expect(main).toContainText('An HR Head has to decide first');
   await expect(main).not.toContainText('Special Regular depends on it');
 
+  // They were taken for two people when the second was registered, so nobody else would look at them.
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Ask an HR Head' }).click();
+  await expect(main).toContainText('The HR Heads now find this pair in their list.');
+
   const head = await (await browser.newContext({ baseURL: system.url })).newPage();
   await signInAsHrHead(head);
-  await compare(head, { first, second });
+  await head.goto('/members/duplicates');
+  await head.getByRole('link', { name: `${names.givenName} ${names.fatherName}` }).click();
   await expect(head.getByRole('heading', { name: 'Can these records be joined?' })).toBeVisible();
   await expect(head.getByRole('main')).toContainText('Special Regular depends on it');
   await expectAccessible(head);

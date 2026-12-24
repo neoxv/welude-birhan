@@ -7,6 +7,7 @@ import MembershipModule from '../membership/index.ts';
 import PeopleModule from '../people/index.ts';
 import { MergesController } from './merges.controller.ts';
 import { HrHeadAnswers } from './hr-head-answers.ts';
+import { HrHeadRequests } from './hr-head-requests.ts';
 import { Merges } from './merges.ts';
 
 @Module({
@@ -19,6 +20,6 @@ import { Merges } from './merges.ts';
     PeopleModule,
   ],
   controllers: [MergesController],
-  providers: [HrHeadAnswers, Merges],
+  providers: [HrHeadAnswers, HrHeadRequests, Merges],
 })
 export class MergingModule {}
