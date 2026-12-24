@@ -100,7 +100,9 @@ test.beforeEach(({ system }) => system.setClock('2026-12-20T05:50:00Z'));
 test('a phone with a camera scans a printed card once each time it is shown', async ({
   page,
   system,
+  browserName,
 }, testInfo) => {
+  test.skip(browserName !== 'chromium', 'Only Chromium can make a camera from a file');
   await signInAs(page, 'hr_officer');
   const hana = await withCard(page, 'Hana');
   const { id, program } = await openSession(page);
@@ -427,7 +429,11 @@ function damaged({ data, width, height }: Picture): Picture {
   return { data: picture, width, height };
 }
 
-test('a result can be seen even if the next card is there before the answer', async ({ page }) => {
+test('a result can be seen even if the next card is there before the answer', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'Only Chromium can be slowed down like a phone');
   await installCamera(page);
   await signInAs(page, 'hr_officer');
   const [hana, abel] = [await withCard(page, 'Hana'), await withCard(page, 'Abel')];

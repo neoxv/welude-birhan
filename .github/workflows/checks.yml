@@ -61,10 +61,28 @@ jobs:
       - run: npm ci
       - run: npm run test:speed
 
+  # Each part runs a share of the tests of its browser. Together they run every test once on a computer
+  # and once on a phone, both with Chromium, and once with Firefox.
   browser:
-    name: test:browser
+    name: test:browser ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: chromium-1
+            install: --only-shell chromium
+            run: --project=computer --project=phone --shard=1/3
+          - name: chromium-2
+            install: --only-shell chromium
+            run: --project=computer --project=phone --shard=2/3
+          - name: chromium-3
+            install: --only-shell chromium
+            run: --project=computer --project=phone --shard=3/3
+          - name: firefox
+            install: firefox
+            run: --project=firefox
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -72,23 +90,27 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps --only-shell chromium
-      - run: npm run test:browser
+      - run: npx playwright install --with-deps ${{ matrix.install }}
+      - run: npm run test:browser -- ${{ matrix.run }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: browser-test-report
+          name: browser-test-report-${{ matrix.name }}
           path: |
             playwright-report
             test-results
 
   compose:
-    name: check:compose
+    name: ${{ matrix.check }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        check: ['check:compose', 'check:restore']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: npm run check:compose
+      - run: npm run ${{ matrix.check }}
