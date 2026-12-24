@@ -7,7 +7,7 @@ import {
   toEthiopian,
   toGregorian,
 } from '@wbssms/shared/calendar';
-import { and, gte, inArray, isNotNull, isNull, min, or, sql } from 'drizzle-orm';
+import { and, gte, inArray, isNotNull, isNull, min, or } from 'drizzle-orm';
 import { Clock } from '../../platform/clock.ts';
 import { DailyJobs } from '../../platform/daily-jobs.ts';
 import { Database } from '../../platform/database/database.ts';
@@ -65,7 +65,10 @@ export class SchoolMonths {
     return answer;
   }
 
-  /** The daily job. It also stores what became ready while it did not run. */
+  /**
+   * The daily job. It also stores what became ready while it did not run: each month by itself, so if it
+   * is interrupted, the next run goes on with those that are missing.
+   */
   async #storeAll(): Promise<void> {
     const [first] = await this.database.connection
       .select({ startsAt: min(session.startsAt) })
@@ -90,28 +93,25 @@ export class SchoolMonths {
     if (failures > 0) throw new Error(`Months that could not be stored: ${failures}`);
   }
 
-  /** Does nothing if the month has to wait, or if another copy of the API was faster. */
+  /**
+   * Does nothing if the month has to wait, or if another copy of the API was faster. It needs no lock,
+   * so it holds nobody up: a Session that is closed after the question is not Locked, and so not
+   * counted.
+   */
   async #store(month: Month): Promise<void> {
-    await this.database.transaction(async () => {
-      // Holds up merges and closings, which would otherwise change it between two queries, but no
-      // check-in. Nothing that they wait for is locked after it.
-      await this.database.connection.execute(sql`LOCK TABLE ${session} IN SHARE MODE`);
-      if (await this.#mustWait(month)) return;
-      await this.database.connection
-        .insert(schoolMonth)
-        .values({
-          ...(await this.figures.ofSchool(month)),
-          ...{ firstDay: month.from, storedAt: this.clock.now() },
-        })
-        .onConflictDoNothing();
-    });
+    const { lockingDays } = await this.thresholds.current();
+    const closedBefore = lockedIfClosedBefore(this.clock.today(), lockingDays);
+    if (await this.#mustWait(month, closedBefore)) return;
+    const figures = await this.figures.ofSchool(month, { closedBefore });
+    await this.database.connection
+      .insert(schoolMonth)
+      .values({ ...figures, firstDay: month.from, storedAt: this.clock.now() })
+      .onConflictDoNothing();
   }
 
   /** Whether a Session of the month can still be opened, closed or corrected. */
-  async #mustWait(month: Month): Promise<boolean> {
-    const today = this.clock.today();
-    const { lockingDays } = await this.thresholds.current();
-    const waitsForOpen = today <= daysAfter(month.to, DAYS_FOR_OPEN_SESSIONS);
+  async #mustWait(month: Month, closedBefore: Date): Promise<boolean> {
+    const waitsForOpen = this.clock.today() <= daysAfter(month.to, DAYS_FOR_OPEN_SESSIONS);
     const [unsettled] = await this.database.connection
       .select({ id: session.id })
       .from(session)
@@ -119,7 +119,7 @@ export class SchoolMonths {
         and(
           begunIn(month),
           or(
-            gte(session.closedAt, lockedIfClosedBefore(today, lockingDays)),
+            gte(session.closedAt, closedBefore),
             and(
               isNull(session.closedAt),
               or(

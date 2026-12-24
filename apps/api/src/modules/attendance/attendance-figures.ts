@@ -214,30 +214,39 @@ export class AttendanceFigures {
     };
   }
 
-  /** The whole school on these days, for `SchoolMonths`, which decides when it may be told to whom. */
-  async ofSchool(days: { from: IsoDate; to: IsoDate }): Promise<MonthFigures> {
-    const [sessions] = await this.database.connection
+  /**
+   * The whole school at the Sessions of these days that were closed before a moment, for
+   * `SchoolMonths`, which decides when it may be told to whom. One query answers all of it, so
+   * nothing that happens meanwhile is in one number and not in another.
+   */
+  async ofSchool(
+    days: { from: IsoDate; to: IsoDate },
+    { closedBefore }: { closedBefore: Date },
+  ): Promise<MonthFigures> {
+    const counted = and(held(days), lt(session.closedAt, closedBefore));
+    const sessions = this.database.connection
       .select({ count: count() })
       .from(session)
-      .where(held(days));
+      .where(counted);
     const people = this.database.connection
       .select(countsOf(record))
       .from(session)
       .innerJoin(record, eq(record.sessionId, session.id))
-      .where(held(days))
+      .where(counted)
       .groupBy(record.personId)
       .as('people');
     const sum = (what: SQL) => sql<number>`coalesce(sum(${what}), 0)`.mapWith(Number);
     const wasExpected = sql`${people.present} + ${people.late} + ${people.excused} + ${people.absent}`;
     const [all] = await this.database.connection
       .select({
+        sessions: sql<number>`(${sessions})`.mapWith(Number),
         came: sum(sql`${people.present} + ${people.late}`),
         didNotCome: sum(sql`${people.excused} + ${people.absent}`),
         visits: sum(sql`${people.visits}`),
         peopleExpected: times(sql`${wasExpected} > 0`),
       })
       .from(people);
-    return { sessions: sessions!.count, ...all! };
+    return all!;
   }
 
   /**
