@@ -1,15 +1,25 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { daysAfter, type IsoDate } from '@wbssms/shared/calendar';
-import { and, asc, eq } from 'drizzle-orm';
+import type { IsoDate } from '@wbssms/shared/calendar';
+import type { CalledOff } from '@wbssms/shared/decisions';
+import { asc, eq } from 'drizzle-orm';
+import { Clock } from '../../platform/clock.ts';
 import { coversDay } from '../../platform/database/covers-day.ts';
 import { Database } from '../../platform/database/database.ts';
-import { endedBefore, isReplaced, type Period } from '../../platform/database/periods.ts';
-import { sectionPeriod } from './tables.ts';
+import {
+  type Period,
+  stepsBetween,
+  withChange,
+  withChangeBeforePlans,
+  withoutChange,
+} from '../../platform/database/periods.ts';
+import { calledOffMove, sectionPeriod } from './tables.ts';
 
 type Row = typeof sectionPeriod.$inferSelect;
 export type SectionPeriodOnRecord = Period &
-  Pick<Row, 'id' | 'sectionId' | 'reason' | 'decisionReference' | 'decidedAt'>;
+  Pick<Row, 'sectionId' | 'reason' | 'decisionReference' | 'decidedAt'> & {
+    calledOff: CalledOff | null;
+  };
 
 /**
  * Which Section each person belonged to, and when. The database refuses two periods of the same
@@ -17,44 +27,96 @@ export type SectionPeriodOnRecord = Period &
  */
 @Injectable()
 export class SectionPeriods {
-  constructor(@Inject(Database) private readonly database: Database) {}
+  constructor(
+    @Inject(Database) private readonly database: Database,
+    @Inject(Clock) private readonly clock: Clock,
+  ) {}
 
   /**
    * Begins the first period of a person. Call it in the transaction that records them. It lasts until
    * a move that is planned already, if there is one.
    */
   async begin(personId: string, sectionId: string, startsOn: IsoDate): Promise<void> {
-    const planned = (await this.of(personId)).find((period) => !isReplaced(period));
-    const endsOn = planned && daysAfter(planned.startsOn, -1);
-    await this.database.connection
-      .insert(sectionPeriod)
-      .values({ id: randomUUID(), personId, sectionId, startsOn, endsOn });
+    const before = await this.of(personId);
+    const first = newPeriod({
+      ...{ sectionId, startsOn, reason: null, decisionReference: null, decidedAt: null },
+    });
+    await this.#save(personId, before, withChangeBeforePlans(before, [first], this.clock.today()));
   }
 
   /** All periods of a person, the first one first. */
   async of(personId: string): Promise<SectionPeriodOnRecord[]> {
     const found = await this.database.connection
-      .select()
+      .select({ period: sectionPeriod, calledOff: calledOffMove })
       .from(sectionPeriod)
+      .leftJoin(calledOffMove, eq(calledOffMove.sectionPeriodId, sectionPeriod.id))
       .where(eq(sectionPeriod.personId, personId))
       .orderBy(asc(sectionPeriod.startsOn));
-    return found.map((row) => ({ ...row, changeId: row.id }));
+    return found.map(({ period, calledOff }) => ({
+      ...period,
+      ...{ changeId: period.id, changedOn: period.startsOn },
+      calledOff: calledOff && {
+        reason: calledOff.reason,
+        decisionReference: calledOff.decisionReference,
+      },
+    }));
   }
 
-  /** Gives the person another Section from a day on, in place of whatever was on record. */
-  async move(
+  /**
+   * Gives the person another Section from a day on, in place of whatever was on record. Gives the id
+   * of the period.
+   */
+  async move(personId: string, to: NewPeriod): Promise<string> {
+    const before = await this.of(personId);
+    const period = newPeriod(to);
+    await this.#save(personId, before, withChange(before, [period], this.clock.today()));
+    return period.id;
+  }
+
+  /** Takes back a move that is still to come. The one before it goes on. */
+  async callOff(
     personId: string,
-    to: Pick<Row, 'sectionId' | 'startsOn' | 'reason' | 'decisionReference' | 'decidedAt'>,
+    periodId: string,
+    said: { id: string; reason: string; decisionReference: string | null },
   ): Promise<void> {
-    const { change, affected } = endedBefore(sectionPeriod, to.startsOn);
-    await this.database.connection
-      .update(sectionPeriod)
-      .set(change)
-      .where(and(eq(sectionPeriod.personId, personId), affected));
+    const before = await this.of(personId);
+    await this.#save(personId, before, withoutChange(before, periodId));
+    await this.database.connection.insert(calledOffMove).values({
+      ...said,
+      sectionPeriodId: periodId,
+      recordedAt: this.clock.now(),
+    });
+  }
+
+  /** Stores the state that a calculation has led to. */
+  async #save(
+    personId: string,
+    before: readonly SectionPeriodOnRecord[],
+    after: readonly SectionPeriodOnRecord[],
+  ): Promise<void> {
+    const { updates, added } = stepsBetween(before, after);
+    for (const { id, endsOn, replacedBy } of updates) {
+      await this.database.connection
+        .update(sectionPeriod)
+        .set({ endsOn, replacedBy })
+        .where(eq(sectionPeriod.id, id));
+    }
+    if (added.length === 0) return;
     await this.database.connection
       .insert(sectionPeriod)
-      .values({ ...to, id: randomUUID(), personId });
+      .values(added.map((period) => ({ ...period, personId })));
   }
+}
+
+type NewPeriod = Pick<Row, 'sectionId' | 'startsOn' | 'reason' | 'decisionReference' | 'decidedAt'>;
+
+function newPeriod(to: NewPeriod): SectionPeriodOnRecord {
+  const id = randomUUID();
+  return {
+    ...to,
+    ...{ id, changeId: id, changedOn: to.startsOn, endsOn: null, replacedBy: null },
+    calledOff: null,
+  };
 }
 
 /** For a join: the period that covers this day. A person has at most one. */

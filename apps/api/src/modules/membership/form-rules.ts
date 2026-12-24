@@ -41,13 +41,7 @@ export function objectionTo(
     );
   }
   if (category) {
-    if (status === 'terminated') {
-      return new ApiError(
-        HttpStatus.CONFLICT,
-        'membership.terminated',
-        'Whoever left the school returns through a readmission, not a Form',
-      );
-    }
+    if (status === 'terminated') return hasLeft();
     if (type !== 'permanent') {
       return new ApiError(HttpStatus.CONFLICT, 'membership.already_member', 'Already a Member');
     }
@@ -110,6 +104,13 @@ export function fitsCategory(category: Category, birthDate: RecordedDate, day: I
   return !objectionToAge(formFor[category], birthDate, filed);
 }
 
+export const hasLeft = () =>
+  new ApiError(
+    HttpStatus.CONFLICT,
+    'membership.terminated',
+    'Whoever left the school returns through a readmission and nothing else',
+  );
+
 /** Why someone without a Section cannot become a Member. */
 export const sectionNeeded = () =>
   new ApiError(
@@ -138,7 +139,7 @@ export function statusesFrom(form: FormToFile, startsOn: IsoDate): NewStatuses {
       if (!form.clergy) return [{ status: 'active', startsOn }];
       const endsOn = lastDayOf(startsOn, CLERGY_MONTHS);
       return [
-        { status: 'probation', startsOn, endsOn, probationEndsOn: endsOn },
+        { status: 'probation', startsOn, probationEndsOn: endsOn },
         { status: 'active', startsOn: daysAfter(endsOn, 1) },
       ];
     }
@@ -151,13 +152,11 @@ export function statusesFrom(form: FormToFile, startsOn: IsoDate): NewStatuses {
 /** The same for a Child or Candidate who files a Permanent Form. Undefined if nothing changes. */
 export function statusesAfterPermanentForm(
   form: Extract<FormToFile, { type: 'permanent' }>,
-  present: { status: Status; endsOn: IsoDate | null; probationEndsOn: IsoDate | null },
+  present: { status: Status; probationEndsOn: IsoDate | null },
   day: IsoDate,
 ): NewStatuses | undefined {
   // Only a Probation ends with it. Whoever is Active stays so, and a leave goes on.
   if (present.status !== 'probation') return undefined;
-  // It is to become something else on a day that is known, such as Terminated.
-  if (present.endsOn) return undefined;
   if (form.clergy) return statusesFrom(form, day);
   const { probationEndsOn } = present;
   const isOver = !probationEndsOn || probationEndsOn < day;

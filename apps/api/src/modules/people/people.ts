@@ -1,7 +1,12 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { Access, Permission } from '@wbssms/shared/access';
 import type { IsoDate, RecordedDate } from '@wbssms/shared/calendar';
-import type { People as PeoplePage, PersonProfile, PersonSummary } from '@wbssms/shared/people';
+import type {
+  Gender,
+  People as PeoplePage,
+  PersonProfile,
+  PersonSummary,
+} from '@wbssms/shared/people';
 import {
   and,
   asc,
@@ -39,6 +44,25 @@ interface Wanted {
   day: IsoDate;
 }
 
+/** How many people have all of this in common. */
+export interface PeopleCounted extends Pick<
+  PersonOnDay,
+  'sectionId' | 'isLearner' | 'category' | 'status'
+> {
+  /** Null for those whose gender the user may not see. */
+  gender: Gender | null;
+  count: number;
+}
+
+/** The personal details that a list of many people can show, with the Section of today. */
+export interface PersonalInList {
+  id: string;
+  sectionId: string | null;
+  gender: Gender | null;
+  birthDate: RecordedDate | null;
+  phones: string[];
+}
+
 const PAGE_SIZE = 50;
 
 /** How many people a search for one of them offers. More of the name leaves fewer. */
@@ -54,13 +78,18 @@ export class People {
     @Inject(NameSearch) private readonly names: NameSearch,
   ) {}
 
-  /** These people by id, with their Section on that day. Leaves out ids that belong to nobody. */
+  /**
+   * These people by id, with their Section on that day, in the order of their names. Leaves out ids
+   * that belong to nobody.
+   */
   async byIds(
     ids: readonly string[],
     day: IsoDate = this.clock.today(),
   ): Promise<Map<string, PersonOnDay>> {
     if (ids.length === 0) return new Map();
-    const found = await this.#onDay(day).where(inArray(person.id, [...ids]));
+    const found = await this.#onDay(day)
+      .where(inArray(person.id, [...ids]))
+      .orderBy(...byName);
     return new Map(found.map((row) => [row.id, personOnDay(row)]));
   }
 
@@ -181,6 +210,46 @@ export class People {
     return found.map(personOnDay);
   }
 
+  /** Counts everyone of whom `where` holds, and tells the gender only of those of whom `mayKnow` does. */
+  async count({
+    where,
+    mayKnow = sql`true`,
+    day,
+  }: Omit<Wanted, 'order'> & { mayKnow: SQL | undefined }): Promise<PeopleCounted[]> {
+    return this.database.connection
+      .select({
+        sectionId: sectionPeriod.sectionId,
+        isLearner: isLearnerOn(day),
+        category: standing.category,
+        status: standing.status,
+        gender: sql<Gender | null>`CASE WHEN ${mayKnow} THEN ${person.gender} END`,
+        count: count(),
+      })
+      .from(person)
+      .leftJoin(sectionPeriod, sectionOn(day))
+      .leftJoin(this.standings.on(day), ofPerson)
+      .where(where)
+      .groupBy(sql`1, 2, 3, 4, 5`);
+  }
+
+  /** For `PeopleFinder`, which leaves out what the user may not see. */
+  async personalInList(ids: readonly string[]): Promise<PersonalInList[]> {
+    if (ids.length === 0) return [];
+    const found = await this.database.connection
+      .select({
+        id: person.id,
+        sectionId: sectionPeriod.sectionId,
+        gender: person.gender,
+        birthDate: person.birthDate,
+        birthDatePrecision: person.birthDatePrecision,
+        phones: person.phones,
+      })
+      .from(person)
+      .leftJoin(sectionPeriod, sectionOn(this.clock.today()))
+      .where(inArray(person.id, [...ids]));
+    return found.map(personOnDay);
+  }
+
   /** Everything that is recorded about a person, for a route that leaves out restricted fields. */
   async profile(id: string): Promise<Required<PersonProfile>> {
     const summary = await this.require(id);
@@ -205,15 +274,22 @@ export class People {
         birthDate: person.birthDate,
         birthDatePrecision: person.birthDatePrecision,
         sectionId: sectionPeriod.sectionId,
-        isLearner: sql<boolean>`${lte(person.learnerFrom, day)} IS TRUE AND ${isNull(standing.memberNumber)}`,
+        isLearner: isLearnerOn(day),
         ...standing,
         ...(more as T),
       })
       .from(person)
-      .leftJoin(sectionPeriod, and(eq(sectionPeriod.personId, person.id), covers(day)))
-      .leftJoin(this.standings.on(day), sql`standing.person_id = ${person.id}`);
+      .leftJoin(sectionPeriod, sectionOn(day))
+      .leftJoin(this.standings.on(day), ofPerson);
   }
 }
+
+// To join the Section and the standing that someone had on a day.
+const sectionOn = (day: IsoDate) => and(eq(sectionPeriod.personId, person.id), covers(day));
+const ofPerson = sql`standing.person_id = ${person.id}`;
+
+const isLearnerOn = (day: IsoDate) =>
+  sql<boolean>`${lte(person.learnerFrom, day)} IS TRUE AND ${isNull(standing.memberNumber)}`;
 
 export const byName = [
   asc(person.givenName),

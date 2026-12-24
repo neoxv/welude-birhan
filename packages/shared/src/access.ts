@@ -22,10 +22,16 @@ export const Permission = z.enum([
   'import.upload',
   'import.commit',
   'decisions.record',
+  /** The follow-up lists, each for the role that acts on it. */
+  'follow_up.turned_18',
+  'follow_up.probations',
+  'follow_up.sections',
   'cards.manage',
   'programs.manage',
   /** Set up, open, run and close Sessions, and check people in. */
   'sessions.run',
+  /** Correct what is recorded about a closed Session, and see what was corrected and why. */
+  'attendance.correct',
   /** Reports that name people. */
   'reports.view',
   /** Reports that only count them. */
@@ -60,6 +66,7 @@ export const permissionsOf: Record<Role, readonly Permission[]> = {
     'duplicates.resolve',
     'import.upload',
     'import.commit',
+    'follow_up.turned_18',
     'cards.manage',
     'reports.view',
     'reports.view_totals',
@@ -74,9 +81,11 @@ export const permissionsOf: Record<Role, readonly Permission[]> = {
     'decision_details.view',
     'people.register',
     'import.upload',
+    'follow_up.probations',
     'cards.manage',
     'programs.manage',
     'sessions.run',
+    'attendance.correct',
     'reports.view',
     'reports.view_totals',
   ],
@@ -86,6 +95,7 @@ export const permissionsOf: Record<Role, readonly Permission[]> = {
     'spiritual_details.view',
     'decision_details.view',
     'decisions.record',
+    'follow_up.sections',
     'reports.view',
     'reports.view_totals',
   ],

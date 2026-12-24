@@ -1,6 +1,7 @@
 import type { Feature } from '../../app/feature.ts';
 import { NewSessionsPage } from './new-sessions-page.tsx';
 import { ProgramsPage } from './programs-page.tsx';
+import { ScannerPage } from './scanner/scanner-page.tsx';
 import { SessionPage } from './session-page.tsx';
 import { SessionsPage } from './sessions-page.tsx';
 
@@ -21,6 +22,12 @@ export default {
       path: '/attendance/sessions/:id',
       element: <SessionPage />,
       needsInSection: ['sessions.run'],
+    },
+    {
+      path: '/attendance/sessions/:id/scan',
+      element: <ScannerPage />,
+      needsInSection: ['sessions.run'],
+      handle: { isFullScreen: true },
     },
   ],
   navigation: [

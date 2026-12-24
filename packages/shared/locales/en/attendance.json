@@ -53,8 +53,8 @@
     "title": "Session",
     "notOpenYet": "Nobody can be checked in before the Session is open.",
     "opensLater": "The Session can be opened from {{from}} until {{until}}.",
-    "neverOpened": "The Session was not opened. That could be done until {{until}}.",
-    "over": "Attendance could be taken until {{until}}. The Session is still open, but nobody can be checked in.",
+    "neverOpened": "The Session was not opened. That could be done until {{until}}. Nobody is recorded as Absent, and nothing more has to be done.",
+    "over": "Attendance could be taken until {{until}}. The Session is still open. Close it, so that whoever did not come is recorded.",
     "open": "Open the Session",
     "counts": "How many have come",
     "missing": "Not here yet",
@@ -65,7 +65,8 @@
     "byName": "By name: {{reason}} ({{username}})",
     "namesWithheld": "You see the names only while attendance is being taken.",
     "otherSections_one": "{{count}} person of another Section is not named here.",
-    "otherSections_other": "{{count}} people of other Sections are not named here."
+    "otherSections_other": "{{count}} people of other Sections are not named here.",
+    "byCard": "By card ({{username}})"
   },
   "checkIn": {
     "title": "Check in by name",
@@ -81,12 +82,101 @@
     "why": "Why is {{name}} checked in without a card?",
     "cancel": "Choose someone else",
     "done": "{{name}}: {{status}}, {{time}}",
-    "repeat": "{{name}} was already recorded on {{time}} and is not counted again."
+    "repeat": "{{name}} was already recorded on {{time}} and is not counted again.",
+    "suspended": "This Member is Suspended. Tell an HR Officer that they came."
+  },
+  "scanner": {
+    "open": "Scan cards",
+    "title": "Scan cards: {{program}}",
+    "toSession": "The Session",
+    "connected": "Connected",
+    "disconnected": "No connection",
+    "start": "Start scanning",
+    "startHint": "The phone asks once whether this page may use the camera. Turn the sound up: each result has its own sound.",
+    "ready": "Hold a card in front of the camera.",
+    "checking": "Checking…",
+    "several": "Several codes are in sight. Show one card at a time.",
+    "light": "Light",
+    "byName": "Check in by name",
+    "toCamera": "Back to scanning",
+    "notTaking": "No cards can be scanned: attendance is not being taken at this Session now.",
+    "checkedIn": "{{status}}, {{time}}",
+    "repeat": "Already recorded at {{time}}",
+    "notCounted": "Not counted again",
+    "refused": "Not checked in",
+    "unconfirmed": "Not confirmed",
+    "showAgain": "Take the card away and show it again.",
+    "refusals": {
+      "card_unknown": "This is not a Member Card of the school. Check the person in by name.",
+      "card_cancelled": "This card has been cancelled. Ask for the new card, or check the person in by name.",
+      "member_terminated": "The Membership is Terminated. Ask them to speak to an HR Officer.",
+      "not_registered": "This person is neither a Learner nor a Member. Ask them to register first.",
+      "no_access": "You may not check in this person. The card may be from another Section."
+    },
+    "camera": {
+      "starting": "The camera is starting. If the phone asks, allow it.",
+      "insecure": "This browser gives the camera only to a secure page. Open the address that begins with https, or use another browser.",
+      "refused": "This page may not use the camera. Allow it in the settings of the browser for this page, then try again.",
+      "missing": "This device has no camera that can be used.",
+      "busy": "The camera is not available. Close other applications that use it, then try again.",
+      "failed": "The camera could not be started.",
+      "decoder": "The scanner could not be loaded. Check the connection and try again."
+    }
+  },
+  "closing": {
+    "start": "Close the Session",
+    "question": "Close this Session?",
+    "missing_one": "{{count}} person on the Roster has not been checked in. They become Absent, or Excused if they were On Leave that day.",
+    "missing_other": "{{count}} people on the Roster have not been checked in. They become Absent, or Excused if they were On Leave that day.",
+    "nobodyExpected": "The Program is open to everyone, so nobody becomes Absent.",
+    "final": "After that nobody can be checked in, and the Session cannot be opened again.",
+    "submit": "Close it",
+    "cancel": "Not yet",
+    "closed": "Closed on {{time}}. An HR Officer can correct it until the end of {{day}}, and then it is locked.",
+    "locked": "Closed on {{time}}. It could be corrected until {{day}} and is now locked.",
+    "didNotCome": "Did not come",
+    "takenOff": "Taken off by a correction",
+    "nobody": "Nobody was recorded."
+  },
+  "corrections": {
+    "title": "Corrections",
+    "action": "Correct",
+    "start": "Correct",
+    "correct": "Correct {{name}}",
+    "corrected": "{{status}} (corrected)",
+    "nothing": "No record",
+    "made": "{{from}}, corrected to {{to}}: {{reason}}",
+    "by": "{{username}}, {{time}}",
+    "changedSince": {
+      "excused": "By what is recorded now, they were On Leave that day.",
+      "absent": "By what is recorded now, they were not On Leave that day.",
+      "none": "By what is recorded now, they were not expected that day."
+    },
+    "now": "Recorded now: {{status}}",
+    "status": "What is right",
+    "notThere": "Was not there, and not expected",
+    "statusMissing": "Choose what is right",
+    "reason": "Why it is corrected",
+    "reasonHint": "The old value, your name and this reason stay on record.",
+    "reasonWrong": "Say why, in at most 500 letters",
+    "submit": "Save the correction",
+    "cancel": "Cancel",
+    "done": "The correction is saved.",
+    "add": "Add someone who came",
+    "submitAdd": "Add them"
+  },
+  "leftOpen": {
+    "title": "Left open",
+    "explanation": "Attendance can no longer be taken at these Sessions. Close them, so that whoever did not come is recorded.",
+    "session": "{{program}}, {{time}}"
   },
   "states": {
     "scheduled": "Scheduled",
     "open": "Open",
-    "closed": "Closed"
+    "closed": "Closed",
+    "locked": "Locked",
+    "neverOpened": "Not opened",
+    "leftOpen": "Left open"
   },
   "statuses": {
     "present": "Present",
@@ -95,7 +185,8 @@
     "absent": "Absent"
   },
   "methods": {
-    "name": "By name"
+    "name": "By name",
+    "card": "By card"
   },
   "reasons": {
     "forgotten": "Forgot the card",
@@ -121,7 +212,9 @@
     "session_created": "Session set up",
     "session_opened": "Session opened",
     "person_checked_in": "Person checked in",
-    "people_searched": "People searched by name"
+    "people_searched": "People searched by name",
+    "session_closed": "Session closed",
+    "record_corrected": "Attendance corrected"
   },
   "records": {
     "program": "Program",
@@ -144,6 +237,12 @@
     "too_early": "It is too early to take attendance at this Session.",
     "too_late": "The time to take attendance at this Session is over.",
     "not_registered": "This person is neither a Learner nor a Member, so they cannot be checked in. Ask them to register first.",
-    "member_terminated": "This person's Membership is Terminated, so they cannot be checked in. Ask them to speak to an HR Officer."
+    "member_terminated": "This person's Membership is Terminated, so they cannot be checked in. Ask them to speak to an HR Officer.",
+    "not_begun": "The Session has not begun yet, so it cannot be closed.",
+    "cannot_close": "Only an open Session can be closed. This one was not opened, or somebody has already closed it.",
+    "session_not_closed": "The Session has not been closed yet, so there is nothing to correct.",
+    "session_locked": "The Session is locked. Its attendance can no longer be changed.",
+    "nothing_to_correct": "This is already what is recorded. Nothing was changed.",
+    "not_by_standing": "This does not fit what is on record about the person for that day. Load the page again to see what is possible."
   }
 }

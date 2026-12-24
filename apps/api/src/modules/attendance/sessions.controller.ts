@@ -54,7 +54,7 @@ export class SessionsController {
   @Returns(SessionDetails)
   @Refuses(HttpStatus.NOT_FOUND, 'There is no such Session')
   async show(@CurrentAccess() access: Access, @Param({ schema: SessionPath }) { id }: SessionPath) {
-    return this.attendees.details(await this.sessions.require(id, access));
+    return this.attendees.details(await this.sessions.require(id, access), access);
   }
 
   /** Lists the Roster of a Session and everyone who came. */
@@ -74,6 +74,6 @@ export class SessionsController {
   @Refuses(HttpStatus.NOT_FOUND, 'There is no such Session')
   @Refuses(HttpStatus.CONFLICT, 'The Session has already been opened, or it is too early or late')
   async open(@CurrentAccess() access: Access, @Param({ schema: SessionPath }) { id }: SessionPath) {
-    return this.attendees.details(await this.sessions.open(id, access));
+    return this.attendees.details(await this.sessions.open(id, access), access);
   }
 }

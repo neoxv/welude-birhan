@@ -1,6 +1,11 @@
-import type { NewProgram, NewSessions } from '@wbssms/shared/attendance';
+import type {
+  AttendanceStatus,
+  NewProgram,
+  NewSessions,
+  SessionDetails,
+  SessionPeople,
+} from '@wbssms/shared/attendance';
 import type { TestClient } from './client.ts';
-import { queryAsOwner } from './postgres.ts';
 import type { TestSystem } from './system.ts';
 import { signInWith } from './users.ts';
 
@@ -49,6 +54,9 @@ export async function openSession(
   return id;
 }
 
+export const findByName = (operator: TestClient, sessionId: string, name: string) =>
+  operator.post(`/api/attendance/sessions/${sessionId}/name-search`, { name });
+
 /** Checks someone in by name, because their card is at home, and gives the answer. */
 export async function checkIn(operator: TestClient, sessionId: string, personId: string) {
   const { status, body } = await operator.post(`/api/attendance/sessions/${sessionId}/check-ins`, {
@@ -59,10 +67,34 @@ export async function checkIn(operator: TestClient, sessionId: string, personId:
   return body;
 }
 
-/**
- * Ends an open Session. There is no route for this until Sessions can be closed (#20), which should
- * then replace this.
- */
-export const closeSession = (system: TestSystem, id: string): Promise<unknown> =>
-  queryAsOwner(system.database, `${CLOSE} '${id}'`);
-export const CLOSE = `UPDATE attendance.session SET closed_at = opened_at + interval '2 hours' WHERE id =`;
+/** Corrects someone's record at a closed Session. A null status says that they were not there. */
+export const correct = (
+  browser: TestClient,
+  sessionId: string,
+  personId: string,
+  status: AttendanceStatus | null,
+  reason = 'Signed the paper list',
+) =>
+  browser.post(`/api/attendance/sessions/${sessionId}/corrections`, { personId, status, reason });
+
+export const close = (operator: TestClient, sessionId: string) =>
+  operator.post(`/api/attendance/sessions/${sessionId}/close`);
+
+/** Closes an open Session, which must be possible, and gives the answer. */
+export async function closeSession(operator: TestClient, sessionId: string) {
+  const { status, body } = await close(operator, sessionId);
+  if (status !== 200) throw new Error(`Not closed: ${status} ${JSON.stringify(body)}`);
+  return body as SessionDetails;
+}
+
+/** What everyone at a Session was, by given name, such as `{ Hana: 'absent' }`. */
+export async function attendanceAt(browser: TestClient, sessionId: string) {
+  const { status, body } = await browser.get(`/api/attendance/sessions/${sessionId}/people`);
+  if (status !== 200) throw new Error(`Not shown: ${status} ${JSON.stringify(body)}`);
+  return Object.fromEntries(
+    (body as SessionPeople).items.map(({ person, record }) => [
+      person.givenName,
+      record && record.status,
+    ]),
+  );
+}

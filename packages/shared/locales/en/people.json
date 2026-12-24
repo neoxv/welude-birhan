@@ -111,17 +111,13 @@
     "fieldOfStudy": "Field of study",
     "occupationId": "Occupation",
     "employmentId": "Employment",
-    "skillIds": "Skills",
-    "startsOn": "First day",
-    "reason": "Reason",
-    "decisionReference": "Reference of the decision"
+    "skillIds": "Skills"
   },
   "audit": {
     "details_changed": "Details changed",
     "learner_registered": "Learner registered",
     "child_details_viewed": "Personal details of a child viewed",
-    "section_given": "Section given",
-    "section_moved": "Moved to another Section"
+    "section_given": "Section given"
   },
   "records": {
     "person": "Person"

@@ -1,19 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import type { IsoDate } from '@wbssms/shared/calendar';
+import { daysAfter, type IsoDate } from '@wbssms/shared/calendar';
 import type { Category, Status } from '@wbssms/shared/standing';
-import { and, asc, eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
+import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
-import { endedBefore, type Period } from '../../platform/database/periods.ts';
-import { categoryPeriod, statusPeriod } from './tables.ts';
-
-type Row = typeof statusPeriod.$inferSelect;
-type NewStatus = Pick<Row, 'status' | 'startsOn'> &
-  Partial<Pick<Row, 'endsOn' | 'probationEndsOn'>>;
-export type NewStatuses = readonly [NewStatus, ...NewStatus[]];
+import {
+  type Period,
+  stepsBetween,
+  withChange,
+  withChangeBeforePlans,
+} from '../../platform/database/periods.ts';
+import { categoryPeriod, decision, form, statusPeriod } from './tables.ts';
 
 interface OnRecord extends Period {
-  id: string;
   formId: string | null;
   decisionId: string | null;
 }
@@ -25,8 +25,16 @@ export interface StatusPeriod extends OnRecord {
   probationEndsOn: IsoDate | null;
 }
 
-/** What led to a period: a Form or a decision, by its id. */
-type Source = { formId: string } | { decisionId: string };
+/** A Status until the day before the next one, or until something else changes it. */
+export interface NewStatus {
+  status: Status;
+  startsOn: IsoDate;
+  probationEndsOn?: IsoDate | null;
+}
+export type NewStatuses = readonly [NewStatus, ...NewStatus[]];
+
+/** What led to a period. A decision counts from the first day of what it says. */
+type Source = { formId: string; filedOn: IsoDate } | { decisionId: string };
 
 /**
  * Which Category and Status a Membership has, and when. The database refuses two of a kind on the
@@ -34,64 +42,157 @@ type Source = { formId: string } | { decisionId: string };
  */
 @Injectable()
 export class Periods {
-  constructor(@Inject(Database) private readonly database: Database) {}
+  constructor(
+    @Inject(Database) private readonly database: Database,
+    @Inject(Clock) private readonly clock: Clock,
+  ) {}
 
   /** All Categories on record, the first one first. */
   async categories(membershipId: string): Promise<CategoryPeriod[]> {
     const found = await this.database.connection
-      .select()
+      .select({ period: categoryPeriod, ...days })
       .from(categoryPeriod)
+      .leftJoin(form, eq(form.id, categoryPeriod.formId))
+      .leftJoin(decision, eq(decision.id, categoryPeriod.decisionId))
       .where(eq(categoryPeriod.membershipId, membershipId))
       .orderBy(asc(categoryPeriod.startsOn));
-    return found.map((row) => ({ ...row, changeId: changeOf(row) }));
+    return found.map(onRecord);
   }
 
   /** All Statuses on record, the first one first. */
   async statuses(membershipId: string): Promise<StatusPeriod[]> {
     const found = await this.database.connection
-      .select()
+      .select({ period: statusPeriod, ...days })
       .from(statusPeriod)
+      .leftJoin(form, eq(form.id, statusPeriod.formId))
+      .leftJoin(decision, eq(decision.id, statusPeriod.decisionId))
       .where(eq(statusPeriod.membershipId, membershipId))
       .orderBy(asc(statusPeriod.startsOn));
-    return found.map((row) => ({ ...row, changeId: changeOf(row) }));
+    return found.map(onRecord);
   }
 
-  /** Gives the Membership a Category from this day on, in place of whatever was on record. */
+  /** Gives the Membership a Category from this day on. It may also come by age, without any paper. */
   async setCategory(
     membershipId: string,
-    { category, startsOn }: Pick<typeof categoryPeriod.$inferSelect, 'category' | 'startsOn'>,
-    source: Source,
+    category: { category: Category; startsOn: IsoDate },
+    source: Source | 'age',
   ): Promise<void> {
-    await this.#makeWay(categoryPeriod, membershipId, startsOn);
-    await this.database.connection
-      .insert(categoryPeriod)
-      .values({ id: randomUUID(), membershipId, category, startsOn, ...source });
+    const before = await this.categories(membershipId);
+    const change: [CategoryPeriod] = [{ ...category, ...newPeriod(source, category.startsOn) }];
+    const today = this.clock.today();
+    await this.saveCategories(
+      membershipId,
+      before,
+      source !== 'age' && 'decisionId' in source
+        ? withChange(before, change, today)
+        : withChangeBeforePlans(before, change, today),
+    );
   }
 
   /**
-   * Gives the Membership one Status or several that follow each other, in place of whatever was on
-   * record from the first day on. Give each but the last its last day, and begin the next on the day
-   * after. So there is a Status on every day, and no job has to end one.
+   * Gives the Membership one Status or several that follow each other. So there is a Status on every
+   * day, and no job has to end one. A decision takes the place of what is planned for later days, and
+   * a Form does not.
    */
   async setStatuses(membershipId: string, statuses: NewStatuses, source: Source): Promise<void> {
-    await this.#makeWay(statusPeriod, membershipId, statuses[0].startsOn);
-    await this.database.connection
-      .insert(statusPeriod)
-      .values(statuses.map((status) => ({ ...status, id: randomUUID(), membershipId, ...source })));
+    const before = await this.statuses(membershipId);
+    const change = statusPeriods(statuses, source);
+    const today = this.clock.today();
+    await this.saveStatuses(
+      membershipId,
+      before,
+      'formId' in source
+        ? withChangeBeforePlans(before, change, today, endsWithoutForm)
+        : withChange(before, change, today),
+    );
   }
 
-  async #makeWay(
-    table: typeof categoryPeriod | typeof statusPeriod,
+  /** Stores the state that a calculation has led to. */
+  async saveCategories(
     membershipId: string,
-    from: IsoDate,
+    before: readonly CategoryPeriod[],
+    after: readonly CategoryPeriod[],
   ): Promise<void> {
-    const { change, affected } = endedBefore(table, from);
+    const { updates, added } = stepsBetween(before, after);
+    for (const { id, endsOn, replacedBy } of updates) {
+      await this.database.connection
+        .update(categoryPeriod)
+        .set({ endsOn, replacedBy })
+        .where(eq(categoryPeriod.id, id));
+    }
+    if (added.length === 0) return;
     await this.database.connection
-      .update(table)
-      .set(change)
-      .where(and(eq(table.membershipId, membershipId), affected));
+      .insert(categoryPeriod)
+      .values(added.map((period) => ({ ...period, membershipId })));
+  }
+
+  /** Stores the state that a calculation has led to. */
+  async saveStatuses(
+    membershipId: string,
+    before: readonly StatusPeriod[],
+    after: readonly StatusPeriod[],
+  ): Promise<void> {
+    const { updates, added } = stepsBetween(before, after);
+    for (const { id, endsOn, replacedBy } of updates) {
+      await this.database.connection
+        .update(statusPeriod)
+        .set({ endsOn, replacedBy })
+        .where(eq(statusPeriod.id, id));
+    }
+    if (added.length === 0) return;
+    await this.database.connection
+      .insert(statusPeriod)
+      .values(added.map((period) => ({ ...period, membershipId })));
   }
 }
 
-const changeOf = ({ id, formId, decisionId }: Pick<Row, 'id' | 'formId' | 'decisionId'>) =>
-  decisionId ?? formId ?? id;
+/** The periods that these Statuses would be, for a calculation. */
+export function statusPeriods(
+  statuses: NewStatuses,
+  source: Source,
+): [StatusPeriod, ...StatusPeriod[]] {
+  const [{ startsOn: from }] = statuses;
+  return statuses.map(({ status, startsOn, probationEndsOn = null }) => ({
+    ...newPeriod(source, from),
+    ...{ status, startsOn, probationEndsOn },
+  })) as [StatusPeriod, ...StatusPeriod[]];
+}
+
+/** A planned Probation of a Candidate has no end. Once they filed the Permanent Form, it has one. */
+function endsWithoutForm(plan: [StatusPeriod, ...StatusPeriod[]]): typeof plan {
+  const [first, ...rest] = plan;
+  if (rest.length > 0 || !first.probationEndsOn) return plan;
+  const startsOn = daysAfter(first.probationEndsOn, 1);
+  return [first, { ...first, id: randomUUID(), status: 'active', startsOn, probationEndsOn: null }];
+}
+
+function newPeriod(source: Source | 'age', startsOn: IsoDate) {
+  const period = { id: randomUUID(), startsOn, endsOn: null, replacedBy: null };
+  if (source === 'age') {
+    return { ...period, changeId: period.id, changedOn: startsOn, formId: null, decisionId: null };
+  }
+  const isForm = 'formId' in source;
+  return {
+    ...period,
+    changeId: isForm ? source.formId : source.decisionId,
+    changedOn: isForm ? source.filedOn : startsOn,
+    formId: isForm ? source.formId : null,
+    decisionId: isForm ? null : source.decisionId,
+  };
+}
+
+const days = { filedOn: form.filedOn, decidedFor: decision.startsOn };
+
+const onRecord = <T extends Omit<OnRecord, 'changeId' | 'changedOn'>>({
+  period,
+  filedOn,
+  decidedFor,
+}: {
+  period: T;
+  filedOn: IsoDate | null;
+  decidedFor: IsoDate | null;
+}) => ({
+  ...period,
+  changeId: period.decisionId ?? period.formId ?? period.id,
+  changedOn: decidedFor ?? filedOn ?? period.startsOn,
+});

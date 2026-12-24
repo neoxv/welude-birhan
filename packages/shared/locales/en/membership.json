@@ -92,25 +92,48 @@
       "suspended": "The Member is Active again on the next day.",
       "probation": "The Member is Active again on the next day, except a Candidate, who needs a Permanent Form. Leave it empty if the end is not known."
     },
-    "endsOnWrong": "Enter the last day. It cannot be before the first day.",
+    "endsOnWrong": "Enter the last day. It cannot be before the first day, or more than 5 years ahead.",
     "reasonHint": "In English. Only HR can read it.",
     "reasonWrong": "Enter it in English, in at most 500 letters",
     "optional": "{{hint}} Leave it empty if there is none.",
     "terminationReasonMissing": "Choose the reason",
     "replaces": "A change recorded for {{date}} will be replaced.",
+    "endsSpecialRegular": "Special Regular, planned for later, will be called off: the Member would not have more than {{needed}} years as a Regular Member, or would have left by then.",
     "earliest": {
       "status": "The Status can change from {{date}} on.",
       "category": "The Category can change from {{date}} on.",
       "section": "The Section can change from {{date}} on."
     },
+    "earliestTermination": "A Termination can count from {{date}} on, because the Category changed then.",
     "regularYears_one": "{{count}} completed year as a Regular Member is on record. Special Regular takes more than {{needed}}.",
     "regularYears_other": "{{count}} completed years as a Regular Member are on record. Special Regular takes more than {{needed}}.",
     "blocked": {
       "own_record": "This is your own record. Another HR Head records decisions about you.",
       "user_unknown": "You cannot record decisions yet. A System Administrator has to link your account to you in the register first."
     },
+    "summary": {
+      "title": "What will be recorded",
+      "explanation": "Compare it with the paper. Once recorded, it cannot be removed.",
+      "next": "Continue",
+      "change": "Change it",
+      "none": "None",
+      "noEnd": "Not known",
+      "afterwards": "Afterwards",
+      "activeFrom": "Active again from {{date}}",
+      "untilForm": "Stays on Probation until a Permanent Form is filed"
+    },
     "submit": "Record the decision",
     "done": "The decision is recorded."
+  },
+  "callingOff": {
+    "title": "Call off a planned change",
+    "explanation": "For a change that is recorded but has not begun. It stays on the timeline as called off, and what was so before it goes on.",
+    "which": "Planned change",
+    "whichMissing": "Choose the change",
+    "plan": "{{change}}, planned for {{date}}",
+    "kind": "Calling off",
+    "submit": "Call it off",
+    "done": "The planned change is called off."
   },
   "timeline": {
     "title": "Timeline",
@@ -124,7 +147,10 @@
     },
     "open": "No end yet",
     "replaced": "Never applied: another change took its place",
+    "calledOff": "Called off before it began",
+    "calledOffBecause": "Called off because of another decision",
     "automatic": "By itself, when the time before it ended",
+    "turned18": "Turned 18",
     "registration": "Registration",
     "decision": "Decision"
   },
@@ -142,6 +168,7 @@
     "joinedOn": "Joined on",
     "oldPaperId": "Old paper ID",
     "category": "Category",
+    "categorySince": "First day of the Category",
     "status": "Status",
     "probationEndsOn": "End of Probation",
     "completionVerified": "Completion verified",
@@ -151,6 +178,7 @@
     "bylawsAccepted": "Bylaws accepted",
     "churchEducation": "Proof of church education",
     "decisionReference": "Reference of the decision",
+    "decision": "What was decided",
     "startsOn": "First day",
     "endsOn": "Last day",
     "terminationReasonId": "Reason in the bylaws",
@@ -158,12 +186,14 @@
   },
   "audit": {
     "form_filed": "Form filed",
+    "category_changed": "Category changed",
     "decision_recorded": "Decision recorded",
     "decision_details_viewed": "Reasons for decisions viewed"
   },
   "records": {
     "form": "Form",
-    "decision": "Decision"
+    "decision": "Decision",
+    "membership": "Membership"
   },
   "errors": {
     "not_registered": "This person is on record only for someone else, without a gender and birth date. They have to be registered before they can file a Form.",
@@ -176,6 +206,8 @@
     "joined_in_future": "The day of joining is in the future. Check it.",
     "section_needed": "No Section has this age, and the Member Number begins with the letter of one. Ask a System Administrator to check the ages of the Sections.",
     "numbers_used_up": "All Member Numbers of this Section and year have been issued. Ask a System Administrator to allow longer numbers. Nothing was saved.",
+    "not_a_child": "Only a Child can be made a Candidate, and this person is none, or no longer. Load the page again.",
+    "perhaps_not_18": "With this approximate birth date, the person may still be under 18. Find out the exact date and correct it, or wait until the last day it can be.",
     "before_joining": "The day is before this person became a Member. Check it.",
     "later_change": "A later change is on record already. Choose the day of that change or a later one.",
     "too_far_ahead": "The day is more than a year ahead. Check the year.",
@@ -187,6 +219,10 @@
     "regular_too_short": "Special Regular takes more than 20 years as a Regular Member.",
     "reference_needed": "This reason needs a reference. Enter what is on the paper.",
     "not_a_member": "This person is not a Member, so only their Section can change.",
+    "category_changed_later": "The Category changed on a later day, when this person was still a Member. Choose the day of that change or a later one.",
+    "ends_too_late": "The last day is more than 5 years ahead. Check the year.",
+    "nothing_planned": "This change has begun or was called off already. Load the page again.",
+    "later_plan": "Another change is planned after this one. Call that one off first.",
     "regular_since_needed": "This person joined under 18. Say since when they are Regular.",
     "not_yet": "The day is in the future. Check it.",
     "not_confirmed": "A Regular Member must have confirmed this. Otherwise the person is still a Candidate.",

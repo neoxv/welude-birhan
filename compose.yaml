@@ -38,6 +38,8 @@ services:
     depends_on:
       db: { condition: service_healthy }
 
+  # Also does the daily jobs, such as making a Child who turned 18 a Candidate: at every start, and
+  # within ten minutes after midnight in Addis Ababa. Nothing else has to be scheduled.
   api:
     <<: *api
     pull_policy: build

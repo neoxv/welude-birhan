@@ -1,0 +1,271 @@
+/* Designed for a phone of 360 px held in one hand: what is read is on top, what is tapped below. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: 36rem;
+  min-height: 100dvh;
+  margin: 0 auto;
+  background: var(--surface);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-3);
+  background: var(--green-700);
+  border-bottom: 4px solid var(--gold);
+  color: var(--surface);
+}
+
+.bar h1 {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar p {
+  font-size: var(--text-small);
+}
+
+.bar a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch);
+  color: inherit;
+}
+
+.bar :focus-visible {
+  outline-color: var(--surface);
+}
+
+.disconnected {
+  padding: 0 var(--space-2);
+  border-radius: var(--radius);
+  background: var(--red-50);
+  color: var(--red-700);
+  font-weight: 600;
+}
+
+.counts {
+  display: flex;
+  gap: var(--space-6);
+  margin: 0;
+  padding: 0 var(--space-4);
+}
+
+.counts div {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.counts dt {
+  color: var(--ink-soft);
+}
+
+.counts dd {
+  margin: 0;
+  font: 600 var(--text-large) / 1.35 var(--font-title);
+}
+
+.main {
+  flex: 1;
+  padding: var(--space-4);
+}
+
+.page > section {
+  flex: 1;
+  align-content: start;
+  max-width: none;
+  margin: 0 var(--space-3);
+}
+
+/* Takes what is left of the height, but no less than what a card needs. */
+.camera {
+  position: relative;
+  display: grid;
+  flex: 1 1 14rem;
+  min-height: 12rem;
+  margin: 0 var(--space-3);
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.camera video {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.camera > p {
+  z-index: 1;
+  place-self: center;
+  padding: var(--space-4);
+  text-align: center;
+}
+
+.problem {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  text-align: center;
+}
+
+.torch {
+  position: absolute;
+  right: var(--space-2);
+  bottom: var(--space-2);
+}
+
+.torch [aria-pressed='true'] {
+  background: var(--amber-100);
+}
+
+/* The height of most results, so that the buttons below do not move under the thumb. */
+.results {
+  position: relative;
+  display: grid;
+  min-height: 13rem;
+  margin: 0 var(--space-3);
+}
+
+.results > div,
+.results > div > div {
+  display: grid;
+}
+
+.checkedIn,
+.repeat,
+.refused {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-3);
+  border: 8px solid;
+  border-radius: var(--radius);
+  animation: arrive 0.25s ease-out;
+}
+
+/* Something visibly happens also when the next result looks the same. */
+@keyframes arrive {
+  from {
+    transform: scale(0.94);
+  }
+}
+
+.checkedIn {
+  border-color: var(--green-700);
+  background: var(--green-700);
+  color: var(--surface);
+}
+
+.repeat {
+  border-color: var(--amber-700);
+  border-style: double;
+  background: var(--amber-100);
+}
+
+.refused {
+  border-color: var(--red-700);
+  background: var(--surface);
+}
+
+.refused > strong {
+  color: var(--red-700);
+}
+
+.checkedIn > strong,
+.repeat > strong,
+.refused > strong {
+  font: 600 var(--text-title) / 1.2 var(--font-title);
+}
+
+.checkedIn > p,
+.repeat > p,
+.refused > p {
+  grid-column: 1 / -1;
+}
+
+.sign {
+  width: 3rem;
+  height: 3rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.refused .sign {
+  padding: var(--space-2);
+  border-radius: var(--radius);
+  background: var(--red-700);
+  color: var(--surface);
+}
+
+.person {
+  display: grid;
+  overflow-wrap: anywhere;
+}
+
+.person span {
+  font-size: var(--text-large);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.person small {
+  font-size: var(--text-body);
+}
+
+.notice {
+  padding: var(--space-2) var(--space-3);
+  border: 3px solid var(--amber-700);
+  border-radius: var(--radius);
+  background: var(--amber-100);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.waiting,
+.hint {
+  display: grid;
+  place-content: center;
+  padding: var(--space-4);
+  border: 2px dashed var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--ground);
+  font-size: var(--text-large);
+  text-align: center;
+}
+
+/* Beside a result that is still shown. */
+.results > div:not(:empty) + .hint {
+  padding: var(--space-2);
+  font-size: var(--text-body);
+}
+
+.controls {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-4);
+  background: var(--surface);
+}
+
+.controls button {
+  min-height: 3.5rem;
+}
