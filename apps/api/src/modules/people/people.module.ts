@@ -4,6 +4,7 @@ import { DuplicatesController } from './duplicates.controller.ts';
 import { Duplicates } from './duplicates.ts';
 import { FamilyController } from './family.controller.ts';
 import { Family } from './family.ts';
+import { NewcomerChecks } from './newcomer-checks.ts';
 import { Newcomers } from './newcomers.ts';
 import { PeopleController } from './people.controller.ts';
 import { People } from './people.ts';
@@ -20,12 +21,13 @@ import { Standings } from './standings.ts';
     People,
     Standings,
     Newcomers,
+    NewcomerChecks,
     Registration,
     SectionPeriods,
     SectionMoves,
     Family,
     Duplicates,
   ],
-  exports: [People, Standings, Newcomers, Registration, SectionMoves, Duplicates],
+  exports: [People, Standings, Newcomers, NewcomerChecks, Registration, SectionMoves, Duplicates],
 })
 export class PeopleModule {}

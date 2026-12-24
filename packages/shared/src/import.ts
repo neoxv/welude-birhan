@@ -1,0 +1,189 @@
+import { z } from 'zod';
+import { DuplicateReason } from './duplicates.ts';
+import { MissingDetail, PersonSummary } from './people.ts';
+
+/** The largest file that is taken, and the most people in it. */
+export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
+export const MAX_IMPORT_ROWS = 5_000;
+
+/**
+ * The columns of the template, in order. The heading of each is the English text at
+ * `import:columns.<column>.name`, by which it is found in a file wherever it has been moved to.
+ */
+export const ImportColumn = z.enum([
+  'givenName',
+  'fatherName',
+  'grandfatherName',
+  'gender',
+  'birthDate',
+  'estimatedAge',
+  'phone',
+  'otherPhone',
+  'guardianGivenName',
+  'guardianFatherName',
+  'guardianGrandfatherName',
+  'guardianPhone',
+  'guardianRelationship',
+  'consentMethod',
+  'consentDate',
+  'section',
+  'category',
+  'yearJoined',
+  'oldPaperId',
+  'completionVerified',
+  'regularSince',
+  'believerDeclared',
+  'bylawsAccepted',
+  'churchEducation',
+  'formerSchool',
+  'transferLetter',
+  'honoraryDecision',
+  'status',
+  'statusSince',
+  'statusUntil',
+  'statusReason',
+  'statusDecision',
+  'terminationReason',
+  'terminationLetter',
+  'baptismalName',
+  'placeOfBirth',
+  'subCity',
+  'woreda',
+  'kebele',
+  'houseNumber',
+  'landmark',
+  'emergencyName',
+  'emergencyPhone',
+  'educationLevel',
+  'fieldOfStudy',
+  'occupation',
+  'employment',
+  'skills',
+]);
+export type ImportColumn = z.infer<typeof ImportColumn>;
+
+/** What can be wrong in a cell before any rule of the register is asked. */
+export const ImportProblemReason = z.enum([
+  'missing',
+  'formula',
+  'cell_error',
+  'changed_to_date',
+  'changed_number',
+  'merged',
+  'name_wrong',
+  'phone_wrong',
+  'text_wrong',
+  'reference_wrong',
+  'reason_wrong',
+  'not_in_list',
+  'not_yes_or_no',
+  'date_wrong',
+  'full_date_wrong',
+  'no_such_day',
+  'no_such_month',
+  'year_out_of_range',
+  'age_wrong',
+  'date_and_age',
+  'only_for_members',
+  'not_for_category',
+  'not_for_status',
+]);
+export type ImportProblemReason = z.infer<typeof ImportProblemReason>;
+
+export const ImportProblem = z.object({
+  /** Null if it is about the row as a whole. */
+  column: ImportColumn.nullable(),
+  /**
+   * `<area>.<reason>`, whose text is at `<area>:errors.<reason>`: one of `ImportProblemReason` in the
+   * area `import`, or the refusal that registration would give.
+   */
+  code: z.string(),
+});
+export type ImportProblem = z.infer<typeof ImportProblem>;
+
+/** What is no error, but should be known before the row enters the register. */
+export const ImportNotice = z.enum([
+  /** A completion that the Form needs was not proven. */
+  'not_verified',
+  /** Nobody sees the row in the spreadsheet, so it may be there by mistake. */
+  'hidden_row',
+  /** So many people resemble this one that only the most alike are listed. */
+  'more_duplicates',
+]);
+export type ImportNotice = z.infer<typeof ImportNotice>;
+
+/**
+ * `error` if anything is wrong, `duplicate` if the person or the guardian may be somebody else in the
+ * register or the file, and otherwise `ready`. Each row counts once, in this order.
+ */
+export const ImportRowState = z.enum(['error', 'duplicate', 'ready']);
+export type ImportRowState = z.infer<typeof ImportRowState>;
+
+const About = z.enum(['person', 'guardian']);
+
+export const ImportDuplicate = z.object({
+  id: z.uuid(),
+  /** Whom in this row it is about. */
+  about: About,
+  reasons: z.array(DuplicateReason),
+  /**
+   * The guardian has the very names and a phone of the other, and is taken for the same person
+   * without a question, so that brothers and sisters share one guardian.
+   */
+  isSame: z.boolean(),
+  /** Whom they resemble: someone in the register, or else in an earlier row of the file. */
+  person: PersonSummary.nullable(),
+  row: z.object({ number: z.int(), as: About, name: z.string() }).nullable(),
+});
+export type ImportDuplicate = z.infer<typeof ImportDuplicate>;
+
+export const ImportRow = z.object({
+  id: z.uuid(),
+  /** As the spreadsheet counts. */
+  number: z.int(),
+  /** The three names as they were typed. */
+  name: z.string(),
+  state: ImportRowState,
+  problems: z.array(ImportProblem),
+  notices: z.array(ImportNotice),
+  /** What would make the profile incomplete. Empty for a row with errors. */
+  missing: z.array(MissingDetail),
+  duplicates: z.array(ImportDuplicate),
+});
+export type ImportRow = z.infer<typeof ImportRow>;
+
+export const ImportBatch = z.object({
+  id: z.uuid(),
+  fileName: z.string(),
+  uploadedAt: z.iso.datetime(),
+  /** The username. */
+  uploadedBy: z.string(),
+  counts: z.object({ rows: z.int(), error: z.int(), duplicate: z.int(), ready: z.int() }),
+  /** Rows with the example of the template, which were left out. */
+  exampleRows: z.array(z.int()),
+  /** Columns that are not in the file, and so count as empty. */
+  absentColumns: z.array(ImportColumn),
+});
+export type ImportBatch = z.infer<typeof ImportBatch>;
+
+/** The latest first. */
+export const ImportBatches = z.object({ items: z.array(ImportBatch) });
+
+export const ImportRowsQuery = z.object({
+  state: ImportRowState.optional(),
+  page: z.coerce.number().int().min(1).default(1),
+});
+export type ImportRowsQuery = z.infer<typeof ImportRowsQuery>;
+
+/** One page, in the order of the file. */
+export const ImportRows = z.object({
+  items: z.array(ImportRow),
+  /** How many there are on all pages. */
+  total: z.int(),
+  pageSize: z.int(),
+});
+export type ImportRows = z.infer<typeof ImportRows>;
+
+/** What is wrong with a heading. In a refusal, `path` is the letter of the column or its id. */
+export const HeadingProblem = z.enum(['unknown', 'twice', 'missing']);
+export type HeadingProblem = z.infer<typeof HeadingProblem>;

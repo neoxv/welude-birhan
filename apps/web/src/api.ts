@@ -21,7 +21,10 @@ export class ApiFailure extends Error {
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
-/** Makes a request and checks the answer against its contract in packages/shared. */
+/**
+ * Makes a request and checks the answer against its contract in packages/shared. The body is sent as
+ * JSON, or as a form if it is `FormData` with a file.
+ */
 export async function request<T>(
   schema: ZodType<T>,
   method: Method,
@@ -52,15 +55,17 @@ async function send(method: Method, path: string, body?: unknown): Promise<Respo
   // A change comes from the user even if nothing was touched, such as a card held to the camera.
   if (method !== 'GET') noteActivity();
   noteReport();
+  const isForm = body instanceof FormData;
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
       method,
       headers: {
         [IDLE_SECONDS_HEADER]: String(idleSeconds()),
-        ...(body !== undefined && { 'content-type': 'application/json' }),
+        // The browser adds the type of a form by itself.
+        ...(body !== undefined && !isForm && { 'content-type': 'application/json' }),
       },
-      ...(body !== undefined && { body: JSON.stringify(body) }),
+      ...(body !== undefined && { body: isForm ? body : JSON.stringify(body) }),
     });
   } catch {
     throw new ApiFailure('app.unreachable');
