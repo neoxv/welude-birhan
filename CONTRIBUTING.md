@@ -188,7 +188,7 @@ await this.registration.registerLearner(newPerson, access); // { id }, joins you
 
 ### Searching and filtering
 
-`PeopleFinder` answers every question of the kind "which people". The register uses `page`, and a report uses `all` with the same `PeopleSearch` from `@wbssms/shared/people-search`, so both find the same people. `POST /api/people/search` is a POST because a name or a phone must not be in an address.
+`PeopleFinder` answers every question of the kind "which people". The register uses `page`, and a report uses `all`, or `count` for numbers alone, with the same `PeopleSearch` from `@wbssms/shared/people-search`, so all find the same people. `registeredOnly` leaves out those who are on record only for somebody else, whom the register does list. `POST /api/people/search` is a POST because a name or a phone must not be in an address.
 
 - **Access is part of the query.** A filter by a personal detail finds only people whose personal details the user may see, and is refused to anyone who may see nobody's. A phone finds only them too, and says nothing about others. So neither the people nor their number tell what the user may not see. `needs` limits `all` further, such as to the Sections in which the user may see reports.
 - **To add a filter**, add it to `PeopleFilters`, to `conditionsOf` in `people-finder.ts` and to `useFilters` in `search-form.tsx`. If it is about a personal detail, name it in `personalFilters` as well, and in `personal()` in `test/people/searching.test.ts`, which tries it as each role.
@@ -264,7 +264,7 @@ In API tests, `support/people.ts` has `YONAS`, 19 years old, `HANA`, who is 10 a
 - **A reason** is needed when something recorded is changed or cleared (`needsReason`), not to fill in what is missing.
 - **The history** has the old and the new values, in tables of the people module (`detail_change`, `spiritual_change`), because the audit log may not hold them. It is saved in the transaction of the change. Names are basic details, and everything else in it is personal, the reason too: it may say more than the change. Someone who may see only basic details gets no reasons, and no sign of a save that changed nothing else.
 - **Spiritual details** have a version, a history, routes and an audit action of their own, so that nothing about the person tells others that they changed. They are encrypted, past ones and reasons as well. Whatever shows any of them calls `recordView` first.
-- **Whoever shows personal details**, past ones too, calls `PersonalViews.record`, which logs the view of a child or of a child's guardian.
+- **Whoever shows personal details**, past ones too, calls `PersonalViews.record`, which logs the view of a child or of a child's guardian. For a list, give it everyone at once.
 - **A birth date or phones**: begin the transaction with `Family.lockWithRelatives`, and after the change call `Family.requireFitting`. It calls `requireEssentials` for everyone concerned, and refuses to turn a parent or guardian on record into a child. The Section stays as it was.
 - **A new detail** goes into `EditableDetails`; `editing.test.ts` fails until it can be changed. Its input goes into `features/editing/inputs.tsx`, and its field into a part in `person-part.tsx`.
 
@@ -340,8 +340,39 @@ In API tests, `support/cards.ts` has `print`, `printed` and `codesOf`, and `supp
 
 - **PDF**: `makePdf` in `platform/pdf.ts` gives an A4 file with the font for both languages. Place text by hand, with `mm(...)` for the position; `doc.table()` is slow. After each page, `await rest()`, so that others are served meanwhile. The font is not the one of the web application, whose files have no English letters beside the Amharic ones.
 - **Texts**: `textsIn(user.preferences.language)` in `platform/texts.ts` reads the translation files, also for `formatDate` and `nameOf`.
-- **The answer**: put `@ReturnsFile('application/pdf')` on the route and return `fileToSave(...)`, both from `platform/contract.ts`. Another kind of file is a value of `FileType`. Its name must not name a person. **Nothing filters a file**: check the access in the handler, for every person in it, and log what was given out.
+- **The answer**: put `@ReturnsFile('application/pdf')` on the route and return `fileToSave(...)`, both from `platform/contract.ts`. Several types can be given, and another kind of file is a value of `FileType`. Its name must not name a person. **Nothing filters a file**: check the access in the handler, for every person in it, and log what was given out. For a report, `ReportFiles` does both.
 - **In the web application**, `saveFile('POST', '/cards/print', body)` from `api.ts` saves the file among the user's downloads.
+
+## Reports
+
+`ReportFiles` from the reports module turns every report into Excel, PDF or CSV. Say what is in it, and it does the rest: the layout, the check of the access, the log and the name of the file.
+
+```ts
+return this.reportFiles.make(
+  { report: 'attendance_list', format, day, search, filters },
+  user,
+  access,
+  async ({ t, showDate }) => ({
+    title,
+    about: [[t('reports:day.label', {}), showDate(day)]],
+    tables,
+  }),
+);
+```
+
+- **Tables**: a `PeopleTable` takes the person as on the day of the report, and writes the name and Member Number itself. `ReportFiles` requires `reports.view` in the Section of that day for each person, and `personal_details.view` in the Section of today for each row with `isDetailed`. A `CountTable` is not checked, so **never name a person in it**, nor in `about`. Someone with `reports.view_totals` alone gets only files that name nobody.
+- **Read inside the function**, not before: at most two files are made at once, and the others wait without holding thousands of people in memory.
+- **The log** has `reports.exported` with the report, its format, day, rows and filters. A typed text is logged only as `searchedText`, because it may be a name or a phone. Personal details are logged as a view of each child too. A new report needs a text at `reports:names.<report>`, and a new filter one at `reports:fields`.
+- **Text that a spreadsheet would run as a formula** gets a `'` in front in CSV. In Excel each cell is written as text or as a number, so nothing is needed. Write phones with `shownPhone`.
+
+**Members and Learners** are counted in three columns that share nobody: Members, terminated Members and Learners. Each of the four tables adds up to the same total, which is also the number of people in the list and in the file.
+
+- **The day** decides Section, Category, Status and age, also for people who have left or moved since. Everything else is as on record now. Before the first record the numbers are zero.
+- **A day to come is refused** to everyone (`MemberReports.dayOf`), so no report can give away a [planned change](#decisions). Do the same in a new report, or use `withoutPlans`.
+- **After a move**, the head of the Section before still finds the person on the days before it, without personal details. Their gender is counted as "In another Section now".
+- **An Auditor** gets the totals of the whole school (`/api/reports/school/totals`) with no filter except the day. With filters, a total of one or none would answer a question about a person, such as whether the holder of a Member Number is suspended. Keep it so in other reports for Auditors.
+
+`npm run test:api -- large-report` measures files with 5,000 people, also several at once, and the memory that they hold.
 
 ## Attendance
 

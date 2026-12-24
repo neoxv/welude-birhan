@@ -4,7 +4,7 @@ import { PeopleSearch } from '@wbssms/shared/people-search';
 import { Category, Status } from '@wbssms/shared/standing';
 import { type FormEvent, type RefObject, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate } from 'react-router';
+import { Link, type To, useNavigate } from 'react-router';
 import { readInputs, useWrongFields } from '../../../form.ts';
 import { useSettingNames } from '../../../school.ts';
 import { Button } from '../../../ui/button.tsx';
@@ -12,7 +12,7 @@ import { SelectField } from '../../../ui/select-field.tsx';
 import { TextField } from '../../../ui/text-field.tsx';
 import { useAccess } from '../../identity/session.ts';
 import { useSectionNames } from '../people.ts';
-import { addressOf } from './people-search.ts';
+import { addressOf as addressInRegister } from './people-search.ts';
 import styles from './search.module.css';
 
 /** What the filters by Section and by list offer. */
@@ -79,10 +79,20 @@ interface Props {
   search: PeopleSearch;
   choices: Choices;
   textField: RefObject<HTMLInputElement | null>;
+  /** Where another search is shown. In the register, if left out. */
+  addressOf?: (search: PeopleSearch) => To;
+  /** How ages are counted, on a page that is not about today. */
+  ageHint?: string;
 }
 
 /** Searches by one text and by filters. It offers only the filters that the user may use. */
-export function SearchForm({ search, choices, textField }: Props) {
+export function SearchForm({
+  search,
+  choices,
+  textField,
+  addressOf = addressInRegister,
+  ageHint,
+}: Props) {
   const { t, i18n } = useTranslation();
   const access = useAccess();
   const navigate = useNavigate();
@@ -191,7 +201,7 @@ export function SearchForm({ search, choices, textField }: Props) {
               {select('employmentId')}
               {select('profile')}
             </div>
-            <p>{t('people:search.ageHint')}</p>
+            <p>{ageHint ?? t('people:search.ageHint')}</p>
           </fieldset>
         )}
         <Button type="submit">{t('people:search.apply')}</Button>
@@ -205,7 +215,8 @@ export function ActiveFilters({
   search,
   choices,
   onRemove,
-}: Pick<Props, 'search' | 'choices'> & { onRemove: () => void }) {
+  addressOf = addressInRegister,
+}: Pick<Props, 'search' | 'choices' | 'addressOf'> & { onRemove: () => void }) {
   const { t } = useTranslation();
   const { label, show } = useFilters(choices);
   const { text, ...filters } = search;
