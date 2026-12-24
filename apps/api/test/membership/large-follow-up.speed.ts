@@ -7,7 +7,8 @@ import { CHILDREN, signInWith } from '../support/users.ts';
 /**
  * A whole school just after its papers were imported, which is when the lists are the longest: 5,000
  * people of 4 to 28 years, all in the Children Section. Every fifth birth date is approximate. Half
- * of the people are Children on record and one in ten a transfer-in whose Probation is long over.
+ * of the people are Children on record, each with a Form whose old date nobody has checked yet, and
+ * one in ten is a transfer-in whose Probation is long over.
  */
 const SIZE = 5_000;
 const TARGET_MS = 1_000;
@@ -35,6 +36,9 @@ beforeAll(async () => {
      SELECT gen_random_uuid(), id, CASE WHEN member_number LIKE '%5' THEN 'probation' ELSE 'active' END, '2012-01-01',
        CASE WHEN member_number LIKE '%5' THEN date '2012-03-31' END
      FROM membership.membership;
+     INSERT INTO membership.form (id, membership_id, type, filed_on, recorded_at, is_date_to_check)
+     SELECT gen_random_uuid(), id, 'child', '2012-01-01', now(), true
+     FROM membership.membership WHERE member_number NOT LIKE '%5';
      ANALYZE;`,
   );
 });

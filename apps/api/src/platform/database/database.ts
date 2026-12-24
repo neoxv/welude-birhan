@@ -36,7 +36,9 @@ export class Database implements OnApplicationShutdown {
   readonly #current = new AsyncLocalStorage<Transaction>();
 
   constructor(url: string) {
-    this.#pool = new pg.Pool({ connectionString: url, max: 10 });
+    // PostgreSQL compiles a query that it expects to be expensive. Ours are answered in a few
+    // milliseconds, and the search took 20 times as long with it.
+    this.#pool = new pg.Pool({ connectionString: url, max: 10, options: '-c jit=off' });
     // Without a listener, losing an idle connection (a database restart) would end the process.
     this.#pool.on('error', (error: NodeJS.ErrnoException) =>
       new Logger(Database.name).error(`Idle connection lost: ${error.code ?? error.name}`),
