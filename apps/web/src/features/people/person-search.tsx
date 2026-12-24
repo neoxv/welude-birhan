@@ -10,13 +10,15 @@ import { TextField } from '../../ui/text-field.tsx';
 import { peopleKey, useSectionNames } from './people.ts';
 import styles from './person-search.module.css';
 
-type Found = PersonSummary & { phones?: string[] | undefined };
+type Found = Omit<PersonSummary, 'isLearner' | 'category' | 'status'> & {
+  phones?: string[] | undefined;
+};
 
 interface Props {
   /** That of the input with the id of the person who is chosen. */
   name: string;
   /** Where the API finds people by name, and its contract. */
-  path: '/relatives' | '/linkable-people';
+  path: '/relatives' | '/linkable-people' | `/attendance/${string}/name-search`;
   answer: ZodType<{ items: Found[] }>;
   isWrong: boolean;
 }

@@ -53,8 +53,8 @@
     "title": "Session",
     "notOpenYet": "Nobody can be checked in before the Session is open.",
     "opensLater": "The Session can be opened from {{from}} until {{until}}.",
-    "neverOpened": "The Session was not opened. That could be done until {{until}}.",
-    "over": "Attendance could be taken until {{until}}. The Session is still open, but nobody can be checked in.",
+    "neverOpened": "The Session was not opened. That could be done until {{until}}. Nobody is recorded as Absent, and nothing more has to be done.",
+    "over": "Attendance could be taken until {{until}}. The Session is still open. Close it, so that whoever did not come is recorded.",
     "open": "Open the Session",
     "counts": "How many have come",
     "missing": "Not here yet",
@@ -83,10 +83,60 @@
     "done": "{{name}}: {{status}}, {{time}}",
     "repeat": "{{name}} was already recorded on {{time}} and is not counted again."
   },
+  "closing": {
+    "start": "Close the Session",
+    "question": "Close this Session?",
+    "missing_one": "{{count}} person on the Roster has not been checked in. They become Absent, or Excused if they were On Leave that day.",
+    "missing_other": "{{count}} people on the Roster have not been checked in. They become Absent, or Excused if they were On Leave that day.",
+    "nobodyExpected": "The Program is open to everyone, so nobody becomes Absent.",
+    "final": "After that nobody can be checked in, and the Session cannot be opened again.",
+    "submit": "Close it",
+    "cancel": "Not yet",
+    "closed": "Closed on {{time}}. An HR Officer can correct it until the end of {{day}}, and then it is locked.",
+    "locked": "Closed on {{time}}. It could be corrected until {{day}} and is now locked.",
+    "didNotCome": "Did not come",
+    "takenOff": "Taken off by a correction",
+    "nobody": "Nobody was recorded."
+  },
+  "corrections": {
+    "title": "Corrections",
+    "action": "Correct",
+    "start": "Correct",
+    "correct": "Correct {{name}}",
+    "corrected": "{{status}} (corrected)",
+    "nothing": "No record",
+    "made": "{{from}}, corrected to {{to}}: {{reason}}",
+    "by": "{{username}}, {{time}}",
+    "changedSince": {
+      "excused": "By what is recorded now, they were On Leave that day.",
+      "absent": "By what is recorded now, they were not On Leave that day.",
+      "none": "By what is recorded now, they were not expected that day."
+    },
+    "now": "Recorded now: {{status}}",
+    "status": "What is right",
+    "notThere": "Was not there, and not expected",
+    "statusMissing": "Choose what is right",
+    "reason": "Why it is corrected",
+    "reasonHint": "The old value, your name and this reason stay on record.",
+    "reasonWrong": "Say why, in at most 500 letters",
+    "submit": "Save the correction",
+    "cancel": "Cancel",
+    "done": "The correction is saved.",
+    "add": "Add someone who came",
+    "submitAdd": "Add them"
+  },
+  "leftOpen": {
+    "title": "Left open",
+    "explanation": "Attendance can no longer be taken at these Sessions. Close them, so that whoever did not come is recorded.",
+    "session": "{{program}}, {{time}}"
+  },
   "states": {
     "scheduled": "Scheduled",
     "open": "Open",
-    "closed": "Closed"
+    "closed": "Closed",
+    "locked": "Locked",
+    "neverOpened": "Not opened",
+    "leftOpen": "Left open"
   },
   "statuses": {
     "present": "Present",

@@ -12,6 +12,7 @@ import type {
 import { dateInAddisAbaba, type IsoDate } from '@wbssms/shared/calendar';
 import { AuditTrail } from '../audit/index.ts';
 import { People, type PersonOnDay } from '../people/index.ts';
+import { coversProgram } from './programs.ts';
 import { attendanceRecordFrom, type KeptRecord, Records } from './records.ts';
 import type { FoundSession } from './sessions.ts';
 
@@ -134,7 +135,9 @@ export class Attendees {
     const mayName = (person: PersonOnDay) =>
       access.may('basic_details.view', person) || (isTaking && access.may('sessions.run', person));
     const mayCorrect = (person: PersonOnDay) =>
-      session.closing !== null && access.may('attendance.correct', person);
+      session.closing !== null &&
+      coversProgram(access, 'attendance.correct', session.program) &&
+      access.may('attendance.correct', person);
     const everyone = session.closing
       ? (await this.#asClosed(session)).filter(
           ({ person, record, corrections }) =>
