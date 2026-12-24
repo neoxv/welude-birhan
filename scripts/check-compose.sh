@@ -32,6 +32,13 @@ status() { # Accepts only a certificate signed by the authority of this installa
 }
 setup() { docker compose run --rm --no-TTY setup "$1" <<<'made-up-passphrase' >/dev/null 2>&1; }
 restore_access() { docker compose run --rm --no-TTY restore-access "$1" <<<'another-passphrase' >/dev/null 2>&1; }
+daily_jobs() { # They begin once the API answers.
+  for _ in $(seq 20); do
+    docker compose logs api | grep --quiet 'Daily jobs done for' && echo 'done' && return
+    sleep 0.5
+  done
+  echo 'not done'
+}
 trial_key_warnings() { docker compose logs api | grep --count 'public trial key' || true; }
 
 docker compose up --detach --wait
@@ -45,6 +52,7 @@ expect 'nobody is signed in' 401 "$(status "$site/api/session")"
 expect 'the database keeps the values of a row out of its log' terse \
   "$(docker compose exec --no-TTY db psql --username wbssms_owner --dbname wbssms --tuples-only --no-align \
     --command 'SHOW log_error_verbosity')"
+expect 'the API does the daily jobs by itself' 'done' "$(daily_jobs)"
 expect 'no warning about the trial key with a key of our own' 0 "$(trial_key_warnings)"
 
 credentials='{"username":"almaz","password":"made-up-passphrase"}'
