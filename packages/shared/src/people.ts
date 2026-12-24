@@ -122,6 +122,8 @@ export const NewFamily = z.object({
       /** An item in the list of relationships: what they are to the person. If left out, Guardian. */
       relationshipId: optional(z.uuid()),
       relative: Relative,
+      /** The officer decided that this new guardian is not the newcomer, whom they resemble. */
+      isSomeoneElse: z.boolean().default(false),
     }),
   ),
   /** Given by that guardian. It can be recorded later as well. */

@@ -208,7 +208,8 @@ Whoever records someone new is asked about everyone on record who may be the sam
 - **How names are compared** is in `sounds.ts`: `soundAlike(one, other)`. The usual spellings, and names that must stay apart, are in `test/people/spellings.ts`. Add to that list first. `soundKey(name)` is equal for all spellings of a name but shortened ones, such as `G/Mariam`, and a few different names share one, such as Girma and Girum. So use it to narrow down, and `soundAlike` to decide.
 - **Which people match** is `reasonsFor` in `known-people.ts`, and nowhere else. A phone in common is never enough, because families share one.
 - **Nothing about names is stored** apart from the names. The keys are made when people are compared, which takes some 30 ms with 5,000 on record. So the comparison follows every correction by itself: whoever changes a name, a birth date, a phone or a guardian (#13) has nothing to call. If a correction makes two people alike, they become an undecided pair. A pair that was decided about stays decided.
-- **Whoever records people** calls `Duplicates.known()` in the transaction before anything is saved, and `requireDecisions` once it is. The first takes a lock until the transaction ends, so that nobody else records the same person meanwhile. `registerLearner` and `Family.add` do this already.
+- **Whoever records people** does it in `Duplicates.recording(work)`, which is a transaction, and not in `database.transaction`. One runs at a time, and the others wait without a database connection, so that scans are still answered. In it, call `Duplicates.known()` before anything is saved, and `requireDecisions` once it is. `known` takes a lock until the transaction ends, against a second server or a transaction begun in another way. `registerLearner` and `Family.add` do all this already.
+- **A newcomer and their own new guardian** are compared too. The answer is `isSomeoneElse` of the guardian, who has no id yet.
 
 For many people at once, such as an import, load everyone once:
 
@@ -222,7 +223,7 @@ await this.registration.registerLearner(newPerson, access, known); // adds them 
 
 If a row is undone after `registerLearner`, ask `known()` again, because it still has that person. `Duplicates.undecidedPairs()` gives every two people on record who may be the same and were not decided about. It and `known` do not check who is asking.
 
-**An officer of some Sections** is asked only about people whom they may see. Of anyone else who is alike they are told nothing, in no answer, because that would tell who exists elsewhere. Their registration is saved, `duplicates.left_open` is logged, and the pair is among the undecided ones.
+**An officer of some Sections** is asked only about people whom they may see. Of anyone else who is alike they are told nothing, in no answer, because that would tell who exists elsewhere. Their registration is saved, `duplicates.left_open` is logged, and the pair is among the undecided ones. A relative from elsewhere whom they may choose is shown and compared by name and phones only: `Reach` says so with `as_relative`. The requests do the same work whether or not someone hidden is alike, so that their time does not tell either.
 
 In API tests, `register` and `registerMember` answer that nobody is the same, and `answered(officer, person)` gives the request with those answers, so a test may use the same names again.
 
@@ -317,19 +318,23 @@ In API tests, `support/cards.ts` has `print`, `printed` and `codesOf`, and `supp
 
 The attendance module owns Programs, Sessions and the records of who came. Its parts:
 
-| File           | What it decides                                                                                                                                                          |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `attendees.ts` | The Roster: `isExpected` is the whole rule. Also whose names a user sees, and the name search                                                                            |
-| `check-in.ts`  | `checkIn` is the only way in which someone is recorded as having come. It judges who is Late, and refuses Terminated Members, and answers a repeat with the first record |
-| `sessions.ts`  | The states of a Session. `whileOpen` runs work that is allowed only while it is open, and that holds up its closing until the work is done                               |
-| `programs.ts`  | `coversProgram`: someone limited to Sections runs a Program only if every Section of it is theirs, and never an open one. `requireProgram` refuses the rest              |
+| File                   | What it decides                                                                                                                                                                                                    |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `attendees.ts`         | The Roster: `isExpected` is the whole rule. Also whose names a user sees, and the name search                                                                                                                      |
+| `attendance-window.ts` | When attendance can be taken: from 3 hours before a Session begins until 12 hours after. The only place with these two limits                                                                                      |
+| `check-in.ts`          | `checkIn` is the only way in which someone is recorded as having come. It judges who is Late, refuses Terminated Members and people who are only a relative of someone, and answers a repeat with the first record |
+| `sessions.ts`          | The states of a Session. `whileOpen` runs work that is allowed only while it is open and within the window, and that holds up its closing until the work is done                                                   |
+| `programs.ts`          | `coversProgram`: someone limited to Sections runs a Program only if every Section of it is theirs, and never an open one. `requireProgram` refuses the rest                                                        |
 
 - A Session is on the day in Addis Ababa on which it begins: `dayOf(session)`. The Section, Category and Status of that day decide who is on the Roster, whom a Section Head meets and who is refused as Terminated, also when the Session is read later. So ask the people module with `dayOf(session)`.
-- Someone with `sessions.run` but without `basic_details.view` gets names only while the Session is open. The API then counts the others in `withheld`.
+- Attendance is taken only within the window of `attendance-window.ts`, both ends included. Opening, check-in, the name search and the names for operators are refused or withheld outside it, with `attendance.too_early` or `attendance.too_late`. Do every kind of check-in, also by card (#19), through `CheckIn.checkIn`, and whatever else belongs to the door through `whileOpen`.
+- The state of a Session does not change when its window ends: one left open stays Open, takes no attendance, and can still be closed. So closing (#20) must not ask for the window, and must not go through `whileOpen`. A correction of a closed Session is not a check-in and has no window either. For a page, `SessionDetails.attendance` has the two moments and where the present one is.
+- Someone with `sessions.run` but without `basic_details.view` gets names only while the Session is open and within the window. The API then counts the others in `withheld`.
+- Each name search is logged as `attendance.people_searched` with the number of results. The searched text is never logged. The status and reason of a record are `sensitive` in the log.
 - To close a Session, update its row in a transaction. That waits for the check-ins under way, and those that come later are refused.
-- For a time at the school, use `momentAt('2026-12-27', '09:30')`, and `daysAfter` and `startOfWeek` to count days. On a page, `useDates().showTime` shows only the time.
+- For a time at the school, use `momentAt('2026-12-27', '09:30')`, and `daysAfter` and `startOfWeek` to count days.
 
-In API tests, `support/attendance.ts` has `createProgram`, `createSession`, `openSession` and `checkIn`.
+In API tests, `support/attendance.ts` has `createProgram`, `createSession`, `openSession` and `checkIn`. The clock starts at 12:00 on 20 December 2026, so a Session of that day can be opened if it begins from 00:00 to 15:00.
 
 ## Audit trail
 

@@ -70,7 +70,20 @@ export const SessionsQuery = z
   });
 export type SessionsQuery = z.infer<typeof SessionsQuery>;
 
+/**
+ * When attendance can be taken at a Session. Outside it nobody can be checked in, whatever the state
+ * of the Session: one that was left open is still open afterwards.
+ */
+export const AttendanceWindow = z.object({
+  from: z.iso.datetime(),
+  until: z.iso.datetime(),
+  /** Where this moment is, by the server's clock. */
+  timing: z.enum(['before', 'during', 'after']),
+});
+export type AttendanceWindow = z.infer<typeof AttendanceWindow>;
+
 export const SessionDetails = Session.extend({
+  attendance: AttendanceWindow,
   /** How many on the Roster have not come. Null for an open Program, which has no Roster. */
   missing: z.int().nullable(),
 });
@@ -110,7 +123,12 @@ export const SessionPeople = z.object({
 });
 export type SessionPeople = z.infer<typeof SessionPeople>;
 
-export const NameSearch = z.object({ name: TypedText.min(2).max(100) });
+export const NameSearch = z.object({
+  /** Parts of the name. Single letters may only add to a longer part: alone they fit nearly everyone. */
+  name: TypedText.max(100).refine((name) => /\S\S/u.test(name), {
+    message: 'must have a word of at least 2 characters',
+  }),
+});
 export type NameSearch = z.infer<typeof NameSearch>;
 
 export const FoundPeople = z.object({
