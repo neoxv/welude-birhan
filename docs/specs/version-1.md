@@ -222,8 +222,10 @@ The interface is in English by default, with Amharic as an option, and dates use
 | Terminated | Probation | Readmission, with decision reference |
 
 - Only the HR Head records these, and never for a Person who is or was linked to their account. An account that is linked to nobody cannot record any.
-- A decision may be dated in the past, but not before the last change of the same kind that has begun, or up to 12 months ahead.
-- Special Regular requires more than 20 years of prior Regular Membership, in Ethiopian years. The time after a termination does not count.
+- A decision may be dated in the past, but not before the last change of the same kind that has begun, or up to 12 months ahead. The last day of a leave, suspension or Probation is at most 5 years ahead.
+- A Termination may not be dated before the last change of Category, and a Form makes nobody Regular on a day on which they are Terminated. A leave or suspension may be dated before a later Form.
+- The HR Head can call off a change that has not begun, with a reason. What was planned stays on record. Until it begins, only HR Officers and HR Heads see it.
+- Special Regular requires more than 20 years of prior Regular Membership, in Ethiopian years. The time after a termination does not count. If a later decision leaves too few years for a move that has not begun, that move is called off.
 
 ### Duplicates and merging
 

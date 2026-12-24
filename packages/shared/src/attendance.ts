@@ -25,7 +25,7 @@ export type AttendanceStatus = z.infer<typeof AttendanceStatus>;
 export const NotHere = AttendanceStatus.extract(['excused', 'absent']);
 export type NotHere = z.infer<typeof NotHere>;
 
-export const CheckInMethod = z.enum(['name']);
+export const CheckInMethod = z.enum(['name', 'card']);
 export type CheckInMethod = z.infer<typeof CheckInMethod>;
 
 /** Why someone is checked in by name instead of with their Member Card. */
@@ -205,5 +205,35 @@ export const CheckedIn = z.object({
   record: AttendanceRecord,
   /** Whether they had been checked in before, and so are not counted again. */
   isRepeat: z.boolean(),
+  /** Whether they are a Suspended Member on the day of the Session, which operators are told. */
+  isSuspended: z.boolean(),
 });
 export type CheckedIn = z.infer<typeof CheckedIn>;
+
+/** What a scanner read, exactly as it is. It may be any QR code, and nobody typed it. */
+export const CardScan = z.object({
+  /** At most what a QR code can hold. As secret as a password if it is from a Member Card. */
+  text: z.string().max(7089),
+});
+export type CardScan = z.infer<typeof CardScan>;
+
+/** Why a card does not check anyone in. */
+export const CardRefusal = z.enum([
+  'card_unknown',
+  'card_cancelled',
+  'member_terminated',
+  'not_registered',
+]);
+export type CardRefusal = z.infer<typeof CardRefusal>;
+
+/** What came of a scan. A refused card is an answer, not an error, so that it can name its owner. */
+export const ScanResult = z.discriminatedUnion('outcome', [
+  CheckedIn.extend({ outcome: z.literal('checked_in') }),
+  z.object({
+    outcome: z.literal('refused'),
+    reason: CardRefusal,
+    /** Whose card it is. Null if it is nobody's. */
+    person: Attendee.nullable(),
+  }),
+]);
+export type ScanResult = z.infer<typeof ScanResult>;

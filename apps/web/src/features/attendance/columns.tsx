@@ -26,11 +26,12 @@ export function usePersonColumns() {
     method: {
       label: t('attendance:fields.method'),
       cell: ({ record }: PersonAt) =>
-        record?.reason &&
-        t('attendance:session.byName', {
-          reason: t(`attendance:reasons.${record.reason}`),
-          username: record.recordedBy,
-        }),
+        record?.reason
+          ? t('attendance:session.byName', {
+              reason: t(`attendance:reasons.${record.reason}`),
+              username: record.recordedBy,
+            })
+          : record?.method && t('attendance:session.byCard', { username: record.recordedBy }),
     },
   };
 }

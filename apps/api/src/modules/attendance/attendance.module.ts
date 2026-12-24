@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import CardsModule from '../cards/index.ts';
 import PeopleModule from '../people/index.ts';
 import SettingsModule from '../settings/index.ts';
 import { Admission } from './admission.ts';
@@ -16,7 +17,7 @@ import { Sessions } from './sessions.ts';
 import { SessionsController } from './sessions.controller.ts';
 
 @Module({
-  imports: [PeopleModule, SettingsModule],
+  imports: [CardsModule, PeopleModule, SettingsModule],
   controllers: [ProgramsController, SessionsController, CheckInController, ClosingController],
   providers: [
     Programs,

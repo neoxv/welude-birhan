@@ -11,6 +11,7 @@ import type {
   SessionPeople,
 } from '@wbssms/shared/attendance';
 import { dateInAddisAbaba, type IsoDate } from '@wbssms/shared/calendar';
+import { Clock } from '../../platform/clock.ts';
 import { AuditTrail } from '../audit/index.ts';
 import { People, type PersonOnDay } from '../people/index.ts';
 import { coversProgram } from './programs.ts';
@@ -59,6 +60,7 @@ export const dayOf = ({ startsAt }: Pick<Session, 'startsAt'>): IsoDate =>
 @Injectable()
 export class Attendees {
   constructor(
+    @Inject(Clock) private readonly clock: Clock,
     @Inject(AuditTrail) private readonly audit: AuditTrail,
     @Inject(People) private readonly people: People,
     @Inject(Records) private readonly records: Records,
@@ -67,7 +69,7 @@ export class Attendees {
   /** The Session, with how many on its Roster have no record, or how it closed. */
   async details(session: FoundSession, access: Access): Promise<SessionDetails> {
     if (!session.closing) {
-      const missing = (await this.everyoneAt(session)).filter(
+      const missing = (await this.everyoneAt(session, this.#rosterDay(session, access))).filter(
         ({ isExpected, record }) => isExpected && !record,
       );
       return {
@@ -120,8 +122,8 @@ export class Attendees {
    */
   async everyoneAt(
     session: Pick<FoundSession, 'id' | 'program' | 'startsAt'>,
+    day = dayOf(session),
   ): Promise<PersonAt[]> {
-    const day = dayOf(session);
     const { program } = session;
     const roster = (await this.people.inSections(program.sectionIds ?? [], day)).filter(
       (person) => ifMissing(person, program) !== null,
@@ -175,7 +177,7 @@ export class Attendees {
           ({ person, record, corrections }) =>
             record?.status || (corrections?.length && mayCorrect(person)),
         )
-      : await this.everyoneAt(session);
+      : await this.everyoneAt(session, this.#rosterDay(session, access));
     const visible = everyone.filter(({ person }) => mayName(person));
     // To whoever may see the Section, someone hidden belongs to another one now. If they came, they
     // count as any guest does. That they did not is no longer about this Section.
@@ -218,5 +220,14 @@ export class Attendees {
       details: { results: items.length },
     });
     return { items, hasMore: found.length > SEARCH_LIMIT };
+  }
+
+  /**
+   * The day whose Sections and standing the Roster shows. That is the Session's, but until it comes,
+   * only HR Officers of the whole school may see on it what is planned for someone.
+   */
+  #rosterDay(session: Pick<Session, 'startsAt'>, access: Access): IsoDate {
+    const [day, today] = [dayOf(session), this.clock.today()];
+    return day > today && !access.may('decision_details.view') ? today : day;
   }
 }

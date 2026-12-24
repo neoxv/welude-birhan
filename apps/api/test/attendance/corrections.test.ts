@@ -303,7 +303,9 @@ describe('who may correct', () => {
     const { operator, id } = await lesson(system);
 
     expect(await peopleAt(operator, id)).toEqual({ items: [], withheld: 2 });
-    const { status, body } = await operator.get(`${SESSIONS}/${id}/name-search?name=yonas`);
+    const { status, body } = await operator.post(`${SESSIONS}/${id}/name-search`, {
+      name: 'yonas',
+    });
     expect([status, body.code]).toEqual([409, 'attendance.session_not_open']);
   });
 

@@ -1,28 +1,20 @@
 import { useQuery } from '@tanstack/react-query';
-import type { DecisionDetails, TimelineItem } from '@wbssms/shared/decisions';
-import { Category, Status } from '@wbssms/shared/standing';
+import type { CalledOff, DecisionDetails, TimelineItem } from '@wbssms/shared/decisions';
 import { useTranslation } from 'react-i18next';
 import { useDates } from '../../dates.ts';
 import { listsQuery, useSettingNames } from '../../school.ts';
 import { Failure } from '../../ui/failure.tsx';
 import { Table } from '../../ui/table.tsx';
-import { useSectionNames } from '../people/people.ts';
-import { timelineQuery } from './membership.ts';
+import { timelineQuery, useValueNames } from './membership.ts';
 import styles from './membership.module.css';
 
 /** Every Status, Category and Section of a person with its days, and what led to it. */
 export function TimelineTable({ personId }: { personId: string }) {
   const { t } = useTranslation();
   const { showDate } = useDates();
-  const sectionName = useSectionNames();
+  const valueName = useValueNames();
   const { data, error, refetch } = useQuery(timelineQuery(personId));
 
-  const nameOf = ({ kind, value }: TimelineItem) => {
-    if (kind === 'section') return sectionName(value);
-    return kind === 'status'
-      ? t(`membership:statuses.${Status.parse(value)}`)
-      : t(`membership:categories.${Category.parse(value)}`);
-  };
   return (
     <section className={styles.part}>
       <h2>{t('membership:timeline.title')}</h2>
@@ -40,7 +32,7 @@ export function TimelineTable({ personId }: { personId: string }) {
               cell: (item) =>
                 t('membership:said', {
                   field: t(`membership:timeline.kinds.${item.kind}`),
-                  value: nameOf(item),
+                  value: valueName(item.kind, item.value),
                 }),
             },
             {
@@ -49,7 +41,8 @@ export function TimelineTable({ personId }: { personId: string }) {
             },
             {
               label: t('membership:fields.endsOn'),
-              cell: ({ endsOn, isReplaced }) => {
+              cell: ({ endsOn, isReplaced, calledOff }) => {
+                if (calledOff) return t('membership:timeline.calledOff');
                 if (isReplaced) return t('membership:timeline.replaced');
                 return endsOn ? showDate(endsOn) : t('membership:timeline.open');
               },
@@ -64,13 +57,39 @@ export function TimelineTable({ personId }: { personId: string }) {
 
 function Why({ item }: { item: TimelineItem }) {
   const { t } = useTranslation();
-  const { kind, form, isAutomatic, decision } = item;
+  const { kind, form, isAutomatic, decision, calledOff } = item;
   if (form) return t(`membership:forms.${form}`);
   if (isAutomatic) return t('membership:timeline.automatic');
-  if (decision) return <Details {...decision} />;
+  if (decision) {
+    return (
+      <>
+        <Details {...decision} />
+        {calledOff && <CalledOffFor {...calledOff} />}
+      </>
+    );
+  }
   // Whoever may not see the details is not told whether a Section was chosen by a decision.
   if (kind === 'section') return decision === null ? t('membership:timeline.registration') : null;
   return t('membership:timeline.decision');
+}
+
+function CalledOffFor({ reason, decisionReference }: CalledOff) {
+  const { t } = useTranslation();
+  if (!reason) return <div>{t('membership:timeline.calledOffBecause')}</div>;
+  return (
+    <>
+      <div>{t('membership:callingOff.kind')}</div>
+      <div>{t('membership:said', { field: t('membership:fields.reason'), value: reason })}</div>
+      {decisionReference && (
+        <div>
+          {t('membership:said', {
+            field: t('membership:fields.decisionReference'),
+            value: decisionReference,
+          })}
+        </div>
+      )}
+    </>
+  );
 }
 
 function Details({ terminationReasonId, ...details }: DecisionDetails) {

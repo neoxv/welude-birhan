@@ -65,7 +65,8 @@
     "byName": "By name: {{reason}} ({{username}})",
     "namesWithheld": "You see the names only while attendance is being taken.",
     "otherSections_one": "{{count}} person of another Section is not named here.",
-    "otherSections_other": "{{count}} people of other Sections are not named here."
+    "otherSections_other": "{{count}} people of other Sections are not named here.",
+    "byCard": "By card ({{username}})"
   },
   "checkIn": {
     "title": "Check in by name",
@@ -81,7 +82,46 @@
     "why": "Why is {{name}} checked in without a card?",
     "cancel": "Choose someone else",
     "done": "{{name}}: {{status}}, {{time}}",
-    "repeat": "{{name}} was already recorded on {{time}} and is not counted again."
+    "repeat": "{{name}} was already recorded on {{time}} and is not counted again.",
+    "suspended": "This Member is Suspended. Tell an HR Officer that they came."
+  },
+  "scanner": {
+    "open": "Scan cards",
+    "title": "Scan cards: {{program}}",
+    "toSession": "The Session",
+    "connected": "Connected",
+    "disconnected": "No connection",
+    "start": "Start scanning",
+    "startHint": "The phone asks once whether this page may use the camera. Turn the sound up: each result has its own sound.",
+    "ready": "Hold a card in front of the camera.",
+    "checking": "Checking…",
+    "several": "Several codes are in sight. Show one card at a time.",
+    "light": "Light",
+    "byName": "Check in by name",
+    "toCamera": "Back to scanning",
+    "notTaking": "No cards can be scanned: attendance is not being taken at this Session now.",
+    "checkedIn": "{{status}}, {{time}}",
+    "repeat": "Already recorded at {{time}}",
+    "notCounted": "Not counted again",
+    "refused": "Not checked in",
+    "unconfirmed": "Not confirmed",
+    "showAgain": "Take the card away and show it again.",
+    "refusals": {
+      "card_unknown": "This is not a Member Card of the school. Check the person in by name.",
+      "card_cancelled": "This card has been cancelled. Ask for the new card, or check the person in by name.",
+      "member_terminated": "The Membership is Terminated. Ask them to speak to an HR Officer.",
+      "not_registered": "This person is neither a Learner nor a Member. Ask them to register first.",
+      "no_access": "You may not check in this person. The card may be from another Section."
+    },
+    "camera": {
+      "starting": "The camera is starting. If the phone asks, allow it.",
+      "insecure": "This browser gives the camera only to a secure page. Open the address that begins with https, or use another browser.",
+      "refused": "This page may not use the camera. Allow it in the settings of the browser for this page, then try again.",
+      "missing": "This device has no camera that can be used.",
+      "busy": "The camera is not available. Close other applications that use it, then try again.",
+      "failed": "The camera could not be started.",
+      "decoder": "The scanner could not be loaded. Check the connection and try again."
+    }
   },
   "closing": {
     "start": "Close the Session",
@@ -145,7 +185,8 @@
     "absent": "Absent"
   },
   "methods": {
-    "name": "By name"
+    "name": "By name",
+    "card": "By card"
   },
   "reasons": {
     "forgotten": "Forgot the card",
