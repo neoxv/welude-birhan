@@ -41,6 +41,8 @@ export class Database implements OnApplicationShutdown {
     this.#pool.on('error', (error) =>
       console.error('Idle database connection lost:', error.message),
     );
+    // The same for one in use, such as by a long transaction. Its query fails too, which says enough.
+    this.#pool.on('connect', (client) => client.on('error', () => {}));
     this.#database = drizzle(this.#pool);
   }
 
