@@ -27,7 +27,9 @@ test('the setup command refuses to run again', async ({ system }) => {
   await runCommand('setup', system.database, ADMINISTRATOR);
   const second = { username: 'bekele', password: 'another-passphrase' };
 
-  const { exitCode, output } = await runCommand('setup', system.database, second, TRIAL_KEY);
+  const { exitCode, output } = await runCommand('setup', system.database, second, {
+    encryptionKey: TRIAL_KEY,
+  });
 
   expect(exitCode).toBe(1);
   expect(output).toContain('already has a System Administrator');

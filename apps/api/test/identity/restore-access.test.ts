@@ -47,12 +47,9 @@ test('it works and warns when the key is the trial key, and not the one before',
   const code = codeAt(secret, system.clock.now());
   await before.put('/api/two-step', { password: ADMINISTRATOR.password, code });
 
-  const { exitCode, output } = await runCommand(
-    'restore-access',
-    system.database,
-    RESTORED,
-    TRIAL_KEY,
-  );
+  const { exitCode, output } = await runCommand('restore-access', system.database, RESTORED, {
+    encryptionKey: TRIAL_KEY,
+  });
 
   expect(exitCode).toBe(0);
   expect(output).toContain('ENCRYPTION_KEY is the public trial key');

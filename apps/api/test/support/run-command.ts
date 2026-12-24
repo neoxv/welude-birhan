@@ -8,14 +8,14 @@ import { ENCRYPTION_KEY } from './system.ts';
  * system does, typing in the password.
  */
 export function runCommand(
-  command: 'setup' | 'restore-access',
+  command: 'setup' | 'restore-access' | 'fill',
   database: TestDatabase,
   { username, password }: { username: string; password: string },
-  encryptionKey = ENCRYPTION_KEY,
+  { encryptionKey = ENCRYPTION_KEY, more = [] as string[] } = {},
 ): Promise<{ exitCode: number | null; output: string }> {
   const file = fileURLToPath(new URL(`../../src/commands/${command}.ts`, import.meta.url));
   return new Promise((resolve, reject) => {
-    const running = spawn(process.execPath, ['--import', 'tsx', file, username], {
+    const running = spawn(process.execPath, ['--import', 'tsx', file, username, ...more], {
       env: { ...process.env, DATABASE_URL: database.applicationUrl, ENCRYPTION_KEY: encryptionKey },
     });
     let output = '';
