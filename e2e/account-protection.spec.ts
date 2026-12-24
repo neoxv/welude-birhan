@@ -209,6 +209,8 @@ for (const { how, end } of [
     await page.goto('/members');
     const person = page.getByRole('row', { name: new RegExp(fatherName) });
     await expect(person).toBeVisible();
+    // A request that is still under way would find the session gone before the user does anything.
+    await page.waitForLoadState('networkidle');
 
     await system.setClock('2026-12-20T09:31:00Z');
     await end(page);
