@@ -109,6 +109,30 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
 
+  # Writes a backup into the folder for backups, also while the system is used:
+  # docker compose run --rm back-up
+  back-up: &back-up
+    image: postgres:18-alpine
+    profiles: [setup]
+    entrypoint: sh /scripts/back-up.sh
+    environment:
+      PGHOST: db
+      PGDATABASE: wbssms
+      PGUSER: wbssms_owner
+      PGPASSWORD: ${DATABASE_OWNER_PASSWORD:-local-trial-only}
+    volumes:
+      - ./docker/back-up.sh:/scripts/back-up.sh:ro
+      - ./docker/restore.sh:/scripts/restore.sh:ro
+      - ${BACKUP_FOLDER:-./backups}:/backups
+    depends_on:
+      db: { condition: service_healthy }
+
+  # Puts a backup in the place of what is in the system: docker compose run --rm restore <file>
+  # How to back up and restore is in docs/running-the-system.md.
+  restore:
+    <<: *back-up
+    entrypoint: sh /scripts/restore.sh
+
 volumes:
   database:
   certificates:

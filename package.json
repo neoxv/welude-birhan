@@ -35,6 +35,7 @@
     "dev": "node scripts/dev.ts",
     "notices": "node scripts/third-party-notices.ts",
     "migration:new": "node scripts/new-migration.ts",
-    "check:compose": "bash scripts/check-compose.sh"
+    "check:compose": "bash scripts/check-compose.sh",
+    "check:restore": "bash scripts/check-restore.sh"
   }
 }
