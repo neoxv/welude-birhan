@@ -23,7 +23,10 @@ import { Turns } from './turns.ts';
 
 const PAGE_SIZE = 50;
 
-/** So many reports are counted at once, so that they leave the database free for the door. */
+/**
+ * So many reports are counted at once, so that they leave the database free for the door. This line is
+ * not that of the files: a file has its turn there while it waits here, and pages wait only here.
+ */
 const AT_ONCE = 2;
 
 /**
@@ -48,7 +51,7 @@ export class AttendanceReports {
 
   /** One query answers all of it, so its parts always fit together. */
   async summary(asked: AttendanceReport, access: Access): Promise<AttendanceSummary> {
-    const sessions = await this.#turns.take(() => this.figures.bySession(asked, access));
+    const sessions = await this.#turns.take({}, () => this.figures.bySession(asked, access));
     const reach = access.sections('reports.view');
     const all = sessions.flatMap(({ bySection }) => bySection);
     const shown = (await this.sections.on(this.clock.today()))
@@ -74,7 +77,7 @@ export class AttendanceReports {
 
   /** Every Session, the last one first. */
   async allSessions(asked: AttendanceReport, access: Access): Promise<SessionAttendance[]> {
-    const sessions = await this.#turns.take(() => this.figures.bySession(asked, access));
+    const sessions = await this.#turns.take({}, () => this.figures.bySession(asked, access));
     return sessions.map(({ bySection, ...one }: SessionFigures) => ({
       ...one,
       ...sumOf(bySection),
@@ -90,7 +93,7 @@ export class AttendanceReports {
 
   /** Everyone, in the order asked for. */
   async allPeople(asked: PeopleAttendanceReport, access: Access): Promise<PersonCounted[]> {
-    const figures = await this.#turns.take(() => this.figures.byPerson(asked, access));
+    const figures = await this.#turns.take({}, () => this.figures.byPerson(asked, access));
     const people = await this.#peopleOf(figures, asked.to, access);
     const counted = figures.flatMap((one) => {
       const person = people.get(one.personId);
@@ -127,7 +130,7 @@ export class AttendanceReports {
       from: monthsAfter(begins, index),
       to: daysAfter(monthsAfter(begins, index + 1), -1),
     })).filter(({ to }) => to < this.clock.today());
-    const figures = await this.#turns.take(() => this.figures.ofSchool(months));
+    const figures = await this.#turns.take({}, () => this.figures.ofSchool(months));
     return {
       year,
       months: months.map((month, index) => {

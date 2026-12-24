@@ -21,6 +21,7 @@ import {
 import { CSV, Refuses, Returns, ReturnsFile, XLSX } from '../../platform/contract.ts';
 import { MemberFiles } from './member-files.ts';
 import { MemberReports } from './member-reports.ts';
+import { RefusesTooMany } from './report-files.ts';
 
 const InFuture = () => Refuses(HttpStatus.BAD_REQUEST, 'The day is in the future');
 
@@ -65,6 +66,7 @@ export class MemberReportsController {
   @Post('members/list/file')
   @ReturnsFile(XLSX, 'application/pdf', CSV)
   @InFuture()
+  @RefusesTooMany()
   saveList(
     @Body({ schema: MemberListFile }) asked: MemberListFile,
     @CurrentUser() user: User,
@@ -78,6 +80,7 @@ export class MemberReportsController {
   @Post('members/summary/file')
   @ReturnsFile(XLSX, 'application/pdf')
   @InFuture()
+  @RefusesTooMany()
   saveSummary(
     @Body({ schema: MemberSummaryFile }) asked: MemberSummaryFile,
     @CurrentUser() user: User,
@@ -91,6 +94,7 @@ export class MemberReportsController {
   @Post('school/totals/file')
   @ReturnsFile(XLSX, 'application/pdf')
   @InFuture()
+  @RefusesTooMany()
   saveSchoolTotals(
     @Body({ schema: SchoolTotalsFile }) asked: SchoolTotalsFile,
     @CurrentUser() user: User,

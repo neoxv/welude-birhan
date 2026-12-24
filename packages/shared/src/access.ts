@@ -143,6 +143,15 @@ export class Access {
     return [...sections];
   }
 
+  /** What was allowed `before` and is not any more, or in fewer Sections. */
+  lostSince(before: Access): Permission[] {
+    return Permission.options.filter((permission) => {
+      const [then, now] = [before.sections(permission), this.sections(permission)];
+      if (now === 'all') return false;
+      return then === 'all' || then.some((id) => !now.includes(id));
+    });
+  }
+
   /**
    * Without `within`: whether the user has the permission for the whole school. With it: whether
    * they have it for something in that Section, where null means it belongs to no Section.

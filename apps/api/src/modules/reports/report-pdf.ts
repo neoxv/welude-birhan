@@ -1,4 +1,5 @@
 import { FONT, LOGO, makePdf, mm, type PdfDocument } from '../../platform/pdf.ts';
+import { textsIn } from '../../platform/texts.ts';
 import type { Cell, Sheet } from './report-content.ts';
 
 const INK = '#1c251a';
@@ -22,8 +23,9 @@ interface Block {
 }
 
 /** An A4 file. A table goes on over as many pages as it needs, with its headings on each. */
-export function makeReportPdf(sheet: Sheet, madeAt: string): Promise<Buffer> {
-  const { title, about, tables, nobody, t } = sheet;
+export function makeReportPdf(sheet: Sheet): Promise<Buffer> {
+  const { title, about, tables, nobody, madeAt, madeAtText } = sheet;
+  const t = textsIn(sheet.language);
   const widest = Math.max(
     ...tables.map(({ columns }) => columns.reduce((sum, { width }) => sum + width, 0)),
   );
@@ -36,7 +38,7 @@ export function makeReportPdf(sheet: Sheet, madeAt: string): Promise<Buffer> {
   const width = page.width - 2 * left;
   const bottom = page.height - mm(MARGIN + FOOTER);
 
-  return makePdf({ title, createdAt: sheet.madeAt, layout }, async (doc, rest) => {
+  return makePdf({ title, createdAt: madeAt, layout }, async (doc, rest) => {
     const pen = new Pen(doc);
     const pages: Block[][] = [[]];
     let used = mm(MARGIN);
@@ -111,11 +113,7 @@ export function makeReportPdf(sheet: Sheet, madeAt: string): Promise<Buffer> {
       );
 
       const blocks: Block[] = [];
-      for (const [index, row] of rows.entries()) {
-        blocks.push(rowOf(row, 'row'));
-        // Measuring keeps the processor busy, as drawing does.
-        if (index % 50 === 49) await rest();
-      }
+      for (const row of rows) blocks.push(rowOf(row, 'row'));
       if (rows.length === 0) blocks.push(rowOf([nobody], 'row'));
       if (total) blocks.push(rowOf(total, 'total'));
 
@@ -143,7 +141,7 @@ export function makeReportPdf(sheet: Sheet, madeAt: string): Promise<Buffer> {
       }
       const footer = page.height - mm(MARGIN) - LINE_HEIGHT;
       const number = t('reports:file.page', { page: index + 1, pages: pages.length });
-      pen.write(`${title} · ${madeAt}`, left, footer, { color: INK_SOFT });
+      pen.write(`${title} · ${madeAtText}`, left, footer, { color: INK_SOFT });
       pen.write(number, left, footer, { color: INK_SOFT, right: width });
       await rest();
     }
