@@ -14,6 +14,7 @@ Needs Node 24.12 or later, and Docker. Run `npm ci` once.
 | `npm run dev`                            | A throwaway system with an administrator, for looking at screens. Restart it after changing the API. `PORT` sets the web port  |
 | `npm run lint` / `npm run format`        | ESLint and Prettier / rewrites files in the agreed format                                                                      |
 | `npm run typecheck`                      | TypeScript for every package                                                                                                   |
+| `npm run notices`                        | Writes the licences of others that browsers must be given. `test:web` says when to run it                                      |
 | `npm run check:boundaries`               | Which module uses what (see below)                                                                                             |
 | `npm run test:web`                       | Quick tests without a database: shared package, translations, repository checks                                                |
 | `npm run test:api`                       | API tests. One file: `npm run test:api -- sign-in`. A part: `-- --shard=1/2`                                                   |
@@ -385,6 +386,7 @@ The attendance module owns Programs, Sessions and the records of who came. Its p
 | `result.tsx` | Says what came of it. Only an answer of the server that fits the contract is a success; everything else is "Not confirmed"                       |
 | `sounds.ts`  | A sound for each kind of result. Browsers play them only after a tap                                                                             |
 
+- `zxing-wasm` brings only its own licence. Those of zxing-cpp and whatever else is compiled into the `.wasm` file are in `third-party/`; look there after a large update.
 - The proxy allows the camera with `Permissions-Policy`. A Content-Security-Policy, if one is added, needs `script-src 'self' 'wasm-unsafe-eval'`.
 - Browser tests: `installCamera(page)` in `e2e/support/camera.ts` gives a page a camera, `hold(page, picture)` holds a card to it, `pictureOfCard(pdf)` makes the picture from a printed card, and `heard(page)` has the tones. One test uses Chromium's own camera with a film.
 - `npm run test:api -- busy-door` measures scans with 5,000 people and 20 staff at work.

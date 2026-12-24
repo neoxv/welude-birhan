@@ -47,6 +47,9 @@ script=$(page "$site/login" | grep --only-matching --max-count 1 '/assets/index-
 decoder=$(page "$site$script" | grep --only-matching 'zxing_reader-[^"`]*\.wasm' | head -1)
 expect 'the decoder of the scanner comes from here' '200 application/wasm' \
   "$(page --output /dev/null --write-out '%{http_code} %{content_type}' "$site/assets/$decoder")"
+expect 'the licences of others are served' '200 text/plain; charset=utf-8' \
+  "$(page --output "$work/notices" --write-out '%{http_code} %{content_type}' "$site/third-party-notices.txt")"
+expect 'the licence of the decoder is among them' 1 "$(grep --count --line-regexp zxing-cpp "$work/notices")"
 expect 'the API reaches its database' 200 "$(status "$site/api/health")"
 expect 'nobody is signed in' 401 "$(status "$site/api/session")"
 expect 'the database keeps the values of a row out of its log' terse \
