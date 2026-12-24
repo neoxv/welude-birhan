@@ -1,5 +1,6 @@
 import { type ChildProcess, fork } from 'node:child_process';
 import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { test as base, expect, type Locator, type Page } from '@playwright/test';
@@ -9,6 +10,17 @@ import { ADMINISTRATOR } from './administrator.ts';
 const repository = join(import.meta.dirname, '../..');
 
 export { ADMINISTRATOR, type Locator, type Page };
+
+/**
+ * What the proxy of the real system lets a page do. The web server of the tests sends the same, so
+ * every test also shows that the application keeps to it.
+ */
+export const contentSecurityPolicy = (() => {
+  const proxy = readFileSync(join(repository, 'docker/proxy.Caddyfile'), 'utf8');
+  const [, policy] = /^\s*default "(default-src [^"]+)"$/m.exec(proxy) ?? [];
+  if (!policy) throw new Error('docker/proxy.Caddyfile has no Content-Security-Policy');
+  return policy;
+})();
 
 export interface System {
   url: string;
@@ -26,11 +38,18 @@ export interface System {
  * Each worker has its own API, database and web server on free ports. Tests that run in the same
  * worker share them, so a test must not depend on the register being empty.
  */
-export const test = base.extend<{ translated: void }, { system: System }>({
+export const test = base.extend<{ translated: void }, { system: System; ownSystem: string }>({
+  /**
+   * `test.use({ ownSystem: 'why' })` gives the tests of a file or a group a system that no other test
+   * uses. For what cannot be put back, such as a month that is stored for Auditors: after that,
+   * nothing about the attendance of its Sessions changes any more.
+   */
+  ownSystem: ['', { option: true, scope: 'worker' }],
   system: [
-    // Playwright requires the empty pattern to see that this needs no other fixture.
-    // eslint-disable-next-line no-empty-pattern
-    async ({}, use) => {
+    // Naming the option here is enough: Playwright starts another worker for each value of it, and
+    // so another system.
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    async ({ ownSystem: _ }, use) => {
       const api = fork(join(import.meta.dirname, 'serve.ts'), {
         execArgv: ['--import', 'tsx'],
         env: { ...process.env, TSX_TSCONFIG_PATH: join(repository, 'apps/api/tsconfig.json') },
@@ -39,7 +58,10 @@ export const test = base.extend<{ translated: void }, { system: System }>({
       const web = await preview({
         root: join(repository, 'apps/web'),
         logLevel: 'error',
-        preview: { host: 'localhost', port: 0, proxy: { '/api': apiUrl } },
+        preview: {
+          ...{ host: 'localhost', port: 0, proxy: { '/api': apiUrl } },
+          headers: { 'Content-Security-Policy': contentSecurityPolicy },
+        },
       });
       await use({
         url: web.resolvedUrls!.local[0]!,
@@ -63,13 +85,29 @@ export const test = base.extend<{ translated: void }, { system: System }>({
     { scope: 'worker', timeout: 60_000 },
   ],
   baseURL: ({ system }, use) => use(system.url),
-  /** Fails any test that comes across an error in the page or a text without a translation. */
+  /**
+   * Fails any test that comes across an error in the page, a text without a translation, or
+   * something that the Content-Security-Policy of the proxy does not allow.
+   */
   translated: [
-    async ({ page }, use) => {
+    async ({ page, context }, use) => {
       const problems: string[] = [];
       page.on('pageerror', (error) => problems.push(error.message));
       page.on('console', (message) => {
         if (message.text().startsWith('Missing translation')) problems.push(message.text());
+      });
+      // Browsers word it differently, and not all of them tell the console of everything. This holds
+      // for every page of the test, also for one that it opens itself.
+      await context.addInitScript(() => {
+        document.addEventListener('securitypolicyviolation', (event) => {
+          const { violatedDirective, blockedURI, sourceFile } = event;
+          console.error(`Not allowed by ${violatedDirective}: ${blockedURI} in ${sourceFile}`);
+        });
+      });
+      context.on('console', (message) => {
+        if (/^Not allowed by |Content[- ]Security[- ]Policy/.test(message.text())) {
+          problems.push(message.text());
+        }
       });
       await use();
       expect(problems).toEqual([]);

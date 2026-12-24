@@ -127,6 +127,17 @@ The field becomes optional, and the API leaves it out for anyone without `<group
 
 **In the web application**, give the page in `feature.tsx` its `needs: ['users.manage']` if its API routes use `@Allow`, or `needsInSection: [...]` if they use `@AllowInSection`. Other users get the no-access page, and no menu item. Within a page, `useAccess()` answers the same questions as above. It only decides what to show.
 
+## What a page may load
+
+`docker/proxy.Caddyfile` sends the security headers, for the web application and the API alike.
+
+- **Content-Security-Policy**: `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`. So everything comes from our own files: no script or style written into a page, no `eval` or `new Function`, no picture or font as a `data:` address, nothing from another site. A `style={{ ... }}` of React and a file that is saved with `saveFile` are allowed. Add an exception only for what a browser test shows to be needed, never `'unsafe-inline'` or `'unsafe-eval'` for scripts.
+- **The browser tests run under the same policy.** `e2e/support/test.ts` reads it from the Caddyfile for its web server, and a test fails if a page does anything that the policy refuses, also when the page goes on working.
+- **Zod** would try `new Function` when the first contract is made, which a browser reports although nothing comes of it. `no-eval.ts` turns that off, and `main.tsx` imports it first. A new library that builds code from text needs the same or cannot be used.
+- **The description of the API** at `/api/docs` is a page of Swagger UI. It alone gets `style-src 'self' 'unsafe-inline'; img-src 'self' data:`, and no exception for scripts.
+- **Strict-Transport-Security** (`max-age=31536000`, without `includeSubDomains` and `preload`) is sent only if the site address is a name for which Caddy gets a public certificate. Not for `localhost`, an IP address or a name that ends in `.localhost`, `.local`, `.internal` or `.home.arpa`: a browser would hold everything else at that address to HTTPS for a year.
+- `npm run check:compose` checks the headers of the real proxy, and those three kinds of address.
+
 ## Accounts and sessions
 
 `identity/account-protection.ts` has the rules, with the two limits from the settings.
@@ -563,7 +574,7 @@ The attendance module owns Programs, Sessions and the records of who came. Its p
 | `sounds.ts`      | A sound for each kind of result. Browsers play them only after a tap                                                                                                                                            |
 
 - `zxing-wasm` brings only its own licence. Those of zxing-cpp and whatever else is compiled into the `.wasm` file are in `third-party/`; look there after a large update.
-- The proxy allows the camera with `Permissions-Policy`. A Content-Security-Policy, if one is added, needs `script-src 'self' 'wasm-unsafe-eval'`.
+- The proxy allows the camera with `Permissions-Policy`, and the decoder with `'wasm-unsafe-eval'` in its Content-Security-Policy; see [What a page may load](#what-a-page-may-load).
 - Browser tests: `installCamera(page)` in `e2e/support/camera.ts` gives a page a camera, `hold(page, picture)` holds a card to it, `pictureOfCard(pdf)` makes the picture from a printed card, and `heard(page)` has the tones. One test uses Chromium's own camera with a film.
 - A result goes 4 seconds after its card was last in sight, or 2 if a code that cannot be read is there instead, and at once when the connection is lost. A failed scan stays then, because it says so itself. The next card that can be read replaces a result, but not before it has been on the page for 0.8 seconds, or the answer to a slow scan would never be seen. Someone who holds up a card later than that waits for nothing.
 - `npm run test:speed -- busy-door` measures scans with 5,000 people and 20 staff at work.
@@ -754,7 +765,7 @@ Each test gets a `system` of its own: the real API, a clone of a migrated databa
 
 ### Browser test
 
-Import `test`, `expect` and helpers from `e2e/support/test.ts`. Every test runs on a computer and a phone screen, and in Firefox. Skip one in Firefox only if it needs a tool of Chromium. `CHANNEL=chrome` or `CHANNEL=msedge` runs those for a computer and a phone in the browser that is installed. A worker's tests share one system, so create what you need under names of your own. `system.setClock('...')` moves the clock. Make names with `uniqueName('bekele')`. Call `expectAccessible(page)` on every new screen. A page error or a missing translation fails the test. Keep these to complete journeys: rules belong in API tests.
+Import `test`, `expect` and helpers from `e2e/support/test.ts`. Every test runs on a computer and a phone screen, and in Firefox. Skip one in Firefox only if it needs a tool of Chromium. `CHANNEL=chrome` or `CHANNEL=msedge` runs those for a computer and a phone in the browser that is installed. A worker's tests share one system, so create what you need under names of your own. A file whose tests leave something that cannot be put back, such as a month stored for the Auditors, takes a system for itself with `test.use({ ownSystem: 'why' })`. `system.setClock('...')` moves the clock. Make names with `uniqueName('bekele')`. Call `expectAccessible(page)` on every new screen. A page error, a missing translation or something that the [Content-Security-Policy](#what-a-page-may-load) refuses fails the test. Keep these to complete journeys: rules belong in API tests.
 
 `e2e/every-screen.spec.ts` opens every route and every tab of the profile in both languages. It checks the WCAG rules that a program can judge, that nothing is too wide at a zoom of 200 % and 400 %, that no English is left in Amharic, and that the Tab key reaches every control in order and shows where it is. A new route fails there until you add it to the list, with a role that sees much on it. If it needs a record, make it in `e2e/support/school.ts`.
 

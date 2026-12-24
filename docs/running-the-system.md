@@ -56,7 +56,7 @@ Do this once, on a system that has never been started or that you have just dele
    On Linux, open it with `nano .env` instead of the last line.
 
 2. Fill in these lines, right behind the `=` and without spaces:
-   - `SITE_ADDRESS`: the name that people type to open the system, such as `members.example.org`. With a name on the internet that leads to this computer, browsers open it without a warning. With only an address in the network of the school, each computer and phone must first be told to trust it; ask a developer.
+   - `SITE_ADDRESS`: the name that people type to open the system, such as `members.example.org`. With a name on the internet that leads to this computer, browsers open it without a warning. With only an address in the network of the school, each computer and phone must first be told to trust it; ask a developer. For a name on the internet, the system tells browsers to use only HTTPS with that name for the next year (`Strict-Transport-Security`), so do not use the same name for anything without HTTPS; it does not say this for `localhost` or an address made of numbers. With every page it also tells the browser to load scripts, styles and pictures only from the system itself (`Content-Security-Policy`).
    - `DATABASE_OWNER_PASSWORD` and `DATABASE_APP_PASSWORD`: two different long passwords, of letters and digits only. Nobody has to type them again. The first one cannot be changed here later.
    - `ENCRYPTION_KEY`: this command makes one. Copy all of its answer, also the `=` at the end.
 
