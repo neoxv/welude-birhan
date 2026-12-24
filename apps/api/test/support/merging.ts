@@ -50,5 +50,24 @@ export async function join(...of: Parameters<typeof merge>): Promise<void> {
 export const pairsFor = async (browser: TestClient) =>
   (await browser.get('/api/duplicate-pairs')).body.items as {
     people: { id: string }[];
-    needsStanding: boolean;
+    needsHrHead: boolean;
   }[];
+
+/** What an HR Head says about two records before they are joined. `rightId` is one of the two people. */
+export const answer = async (
+  browser: TestClient,
+  one: string,
+  other: string,
+  said: { rightId?: string; state?: string } = {},
+) =>
+  browser.post('/api/duplicate-pairs/answer', {
+    ...{ one, other, reason: 'By the minutes of the council' },
+    state: (await comparisonOf(browser, one, other)).state,
+    ...said,
+  });
+
+/** The same, which must be accepted. */
+export async function answerFrom(...of: Parameters<typeof answer>): Promise<void> {
+  const { status, body } = await answer(...of);
+  if (status !== 204) throw new Error(`Not answered: ${status} ${JSON.stringify(body)}`);
+}

@@ -22,18 +22,6 @@ export const membership = schema.table('membership', {
 export const isOf = (personId: string) =>
   and(eq(membership.personId, personId), isNull(membership.mergedInto));
 
-/** What an HR Head said about two Memberships of one person that did not agree. */
-export const standingChoice = schema.table('standing_choice', {
-  id: uuid('id').primaryKey(),
-  rightId: uuid('right_id').notNull(),
-  otherId: uuid('other_id').notNull(),
-  /** Stands for all that both said at that time. */
-  state: text('state').notNull(),
-  reason: text('reason').notNull(),
-  decisionReference: text('decision_reference'),
-  recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
-});
-
 export const numberSequence = schema.table('number_sequence', {
   letter: text('letter').notNull(),
   /** The last two digits of the Ethiopian year. */
@@ -97,6 +85,8 @@ export const decision = schema.table('decision', {
   decisionReference: text('decision_reference'),
   letterReference: text('letter_reference'),
   recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
+  /** The account. Null if it was recorded before this was stored. */
+  recordedBy: uuid('recorded_by'),
 });
 
 /** A decision that was called off before it began: for a reason, or because of another decision. */
@@ -107,4 +97,6 @@ export const calledOff = schema.table('called_off', {
   decisionReference: text('decision_reference'),
   becauseOf: uuid('because_of'),
   recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
+  /** The account. Null if it was because of a decision, which has its own, or see above. */
+  recordedBy: uuid('recorded_by'),
 });

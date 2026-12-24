@@ -26,7 +26,9 @@ const OF_SOMETHING_ELSE = new Set([
   ...['attendance.correction.corrected_by', 'attendance.record.recorded_by'],
   ...['audit.entry.actor_id', 'identity.linked_person.account_id', 'import.batch.uploaded_by'],
   ...['people.detail_change.changed_by', 'people.spiritual_change.changed_by'],
-  'people.merge.merged_by',
+  ...['people.merge.merged_by', 'merging.hr_head_answer.recorded_by'],
+  ...['membership.decision.recorded_by', 'membership.called_off.recorded_by'],
+  ...['people.section_period.decided_by', 'people.called_off_move.recorded_by'],
   // Sections, and items of the lists in the settings.
   ...['attendance.program.section_ids', 'attendance.record.section_id'],
   ...['identity.role_grant.section_id', 'people.section_period.section_id'],
@@ -37,6 +39,7 @@ const OF_SOMETHING_ELSE = new Set([
   // Forms, decisions and moves.
   ...['membership.category_period.replaced_by', 'membership.status_period.replaced_by'],
   'people.section_period.replaced_by',
+  ...['merging.hr_head_answer.seen', 'merging.hr_head_answer.planned'],
 ]);
 
 test('every column that can hold the id of a Person says what a merge does with it', async () => {

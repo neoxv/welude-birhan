@@ -14,7 +14,14 @@ import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { CurrentActor } from '../../platform/current-actor.ts';
 import { Database } from '../../platform/database/database.ts';
-import { agree, covering, firstDayOf, joined } from '../../platform/database/joined-periods.ts';
+import {
+  agree,
+  covering,
+  firstDayOf,
+  type HrHeadSaid,
+  joined,
+  type OnRecord,
+} from '../../platform/database/joined-periods.ts';
 import { withoutPlans } from '../../platform/database/periods.ts';
 import { Duplicates } from './duplicates.ts';
 import { Editing } from './editing.ts';
@@ -62,6 +69,16 @@ export class PeopleMerge {
     });
   }
 
+  /** What was recorded about the Sections of either, and the ids of the changes that have begun. */
+  async recorded(one: string, other: string): Promise<OnRecord> {
+    const [a, b] = [await this.sections.recorded(one), await this.sections.recorded(other)];
+    return {
+      begun: [...a.begun, ...b.begun],
+      planned: [...a.planned, ...b.planned],
+      recorded: [...a.recorded, ...b.recorded],
+    };
+  }
+
   /**
    * What both records say, and what follows if they are joined. Say whether the user may see changes
    * that are still to come.
@@ -69,7 +86,7 @@ export class PeopleMerge {
   async compare(
     one: string,
     other: string,
-    { access, seesPlans }: { access: Access; seesPlans: boolean },
+    { access, seesPlans, said }: { access: Access; seesPlans: boolean; said: HrHeadSaid },
   ) {
     const ids = [one, other] as const;
     const rows = await this.database.connection
@@ -80,7 +97,7 @@ export class PeopleMerge {
     const today = this.clock.today();
     const shown = (periods: SectionPeriodOnRecord[]) =>
       seesPlans ? periods : withoutPlans(periods, today);
-    const sections = await this.#sectionsAfter(one, other, seesPlans);
+    const sections = await this.#sectionsAfter(one, other, said, seesPlans);
     const sides = [];
     for (const id of ids) {
       const { version, details } = await this.editing.open(id);
@@ -109,7 +126,7 @@ export class PeopleMerge {
    * part: from then on, the merged record is no longer found. It refuses answers that
    * leave something open, or that would leave someone without what everyone needs.
    */
-  async join(answers: Answers): Promise<void> {
+  async join(answers: Answers, said: HrHeadSaid): Promise<void> {
     const { keptId, mergedId, reason, sectionOf, primaryGuardianOf } = answers;
     const kept = await this.editing.open(keptId);
     const merged = await this.editing.open(mergedId);
@@ -119,7 +136,7 @@ export class PeopleMerge {
     if (guardians.size === 2 && !isEither(primaryGuardianOf)) {
       throw choiceNeeded(['primaryGuardianOf']);
     }
-    const sections = await this.#sectionsAfter(keptId, mergedId);
+    const sections = await this.#sectionsAfter(keptId, mergedId, said);
     const holding = sections.length > 1 ? sectionOf : (sections[0]?.of ?? keptId);
     if (!holding || !isEither(holding)) throw choiceNeeded(['sectionOf']);
 
@@ -132,7 +149,7 @@ export class PeopleMerge {
     });
     await this.editing.join(keptId, mergedId, answers.choices, { id, reason });
     await this.spiritual.join(keptId, mergedId, { id, reason });
-    await this.sections.join(mergedId, keptId, holding);
+    await this.sections.join(mergedId, keptId, holding, said);
     await this.family.join(mergedId, keptId, primaryGuardianOf);
     await this.duplicates.join(mergedId, keptId);
 
@@ -164,13 +181,19 @@ export class PeopleMerge {
    * decision. If nothing was decided and they differ, there are two answers, for an officer to choose.
    * Nothing here depends on what is planned, or it would tell of that.
    */
-  async #sectionsAfter(one: string, other: string, seesPlans = true) {
+  async #sectionsAfter(one: string, other: string, said: HrHeadSaid, seesPlans = true) {
     const today = this.clock.today();
     const [a, b] = [
       withoutPlans(await this.sections.of(one), today),
       withoutPlans(await this.sections.of(other), today),
     ];
-    const holding = (id: string) => this.#sectionsHolding(one, other, id, seesPlans);
+    const holding = async (id: string) => {
+      const { before, after } = await this.sections.joined(one, other, id, said);
+      const periods = seesPlans
+        ? covering([...after.holding, ...after.other])
+        : joined(withoutPlans(before.holding, today), withoutPlans(before.other, today));
+      return { of: id, periods: periods.map(asMergePeriod) };
+    };
     const byDecision = lastDecisionIn(a).localeCompare(lastDecisionIn(b));
     if (byDecision !== 0) return [await holding(byDecision > 0 ? one : other)];
     if (agree(a, b, ({ sectionId }) => sectionId)) {
@@ -179,15 +202,6 @@ export class PeopleMerge {
       return [await holding(isFirst ? one : other)];
     }
     return [await holding(one), await holding(other)];
-  }
-
-  async #sectionsHolding(one: string, other: string, id: string, seesPlans: boolean) {
-    const { before, after } = await this.sections.joined(one, other, id);
-    const today = this.clock.today();
-    const periods = seesPlans
-      ? covering([...after.holding, ...after.other])
-      : joined(withoutPlans(before.holding, today), withoutPlans(before.other, today));
-    return { of: id, periods: periods.map(asMergePeriod) };
   }
 }
 

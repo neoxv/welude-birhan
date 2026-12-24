@@ -15,11 +15,11 @@ import { PartForm } from '../../ui/part-form.tsx';
 import { OnlyOwnSections } from '../duplicates/duplicate-question.tsx';
 import { useAccess } from '../identity/session.ts';
 import { PersonSearch } from '../people/person-search.tsx';
+import { HrHeadForm } from './hr-head-form.tsx';
 import { MergeForm } from './merge-form.tsx';
 import { comparisonKey, comparisonQuery, pairsQuery } from './merging.ts';
 import styles from './merging.module.css';
 import { SideBySide } from './side-by-side.tsx';
-import { StandingForm } from './standing-form.tsx';
 
 const addressOf = (one: string, other: string) => ({
   search: `?${new URLSearchParams({ one, other })}`,
@@ -61,7 +61,7 @@ export function DuplicatesPage() {
             {data?.items.length === 0 && <p>{t('merging:pairs.none')}</p>}
             {data && data.items.length > 0 && (
               <ul className={styles.pairs}>
-                {data.items.map(({ people: [one, other], needsStanding }) => (
+                {data.items.map(({ people: [one, other], needsHrHead }) => (
                   <li key={`${one.id} ${other.id}`}>
                     <Link
                       to={addressOf(one.id, other.id)}
@@ -73,7 +73,7 @@ export function DuplicatesPage() {
                           {[fullName(person), person.memberNumber].filter(Boolean).join(' · ')}
                         </span>
                       ))}
-                      {needsStanding && <small>{t('merging:pairs.needsStanding')}</small>}
+                      {needsHrHead && <small>{t('merging:pairs.needsHrHead')}</small>}
                     </Link>
                   </li>
                 ))}
@@ -163,13 +163,13 @@ function Comparison({ pair, onDone }: ComparisonProps) {
 function Compared({ comparison, pair, onDone }: ComparisonProps & { comparison: MergeComparison }) {
   const { t } = useTranslation();
   const [isDecided, setIsDecided] = useState(false);
-  const { sides, reasons, outcome, blockedBy, mayJoin, mayChooseStanding } = comparison;
+  const { sides, reasons, outcome, blockedBy, mayJoin, question } = comparison;
   const names = { one: fullName(sides[0]), other: fullName(sides[1]) };
   const notSame = useMutation({
     mutationFn: () => command('POST', '/duplicate-pairs/not-duplicate', pair),
     onSuccess: () => onDone(t('merging:notSame.done', names)),
   });
-  const canJoin = mayJoin && !blockedBy && !outcome.needsStanding;
+  const canJoin = mayJoin && !blockedBy && !outcome.needsHrHead;
   const isRight = sides.findIndex(({ id }) => id === outcome.standingOf);
 
   return (
@@ -185,13 +185,13 @@ function Compared({ comparison, pair, onDone }: ComparisonProps & { comparison: 
           </ul>
         </div>
       )}
-      <Notice>{isDecided ? t('merging:standing.done') : undefined}</Notice>
+      <Notice>{isDecided ? t('merging:hrHead.done') : undefined}</Notice>
       {comparison.isDecidedNotDuplicate && <p>{t('merging:notSame.already')}</p>}
       {blockedBy === 'own_record' && <p>{t('merging:blocked.own_record')}</p>}
       {blockedBy === 'related' && <p>{t('merging:errors.related')}</p>}
-      {outcome.needsStanding && !mayChooseStanding && <p>{t('merging:errors.standing_needed')}</p>}
-      {isRight >= 0 && <p>{t('merging:standing.settled', { number: isRight + 1 })}</p>}
-      {!mayJoin && !outcome.needsStanding && <p>{t('merging:blocked.role')}</p>}
+      {outcome.needsHrHead && !question && <p>{t('merging:errors.hr_head_needed')}</p>}
+      {isRight >= 0 && <p>{t('merging:hrHead.settled', { number: isRight + 1 })}</p>}
+      {!mayJoin && !outcome.needsHrHead && <p>{t('merging:blocked.role')}</p>}
       {mayJoin && !comparison.isDecidedNotDuplicate && (
         <div className={styles.part}>
           <p>{t('merging:notSame.explanation')}</p>
@@ -206,8 +206,8 @@ function Compared({ comparison, pair, onDone }: ComparisonProps & { comparison: 
       ) : (
         <SideBySide sides={sides} mayChoose={false} isWrong={() => false} />
       )}
-      {outcome.needsStanding && mayChooseStanding && (
-        <StandingForm comparison={comparison} onDone={() => setIsDecided(true)} />
+      {question && (
+        <HrHeadForm comparison={comparison} question={question} onDone={() => setIsDecided(true)} />
       )}
     </>
   );

@@ -3,10 +3,10 @@ import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { Access, Permission } from '@wbssms/shared/access';
 import type {
   DuplicatePairs,
+  HrHeadAnswer,
   Merge,
   MergeComparison,
   Pair,
-  StandingChoice,
 } from '@wbssms/shared/merging';
 import { NoAccess, type User } from '../../platform/access.ts';
 import { ApiError } from '../../platform/api-error.ts';
@@ -22,6 +22,7 @@ import {
   PersonalViews,
   type PersonOnDay,
 } from '../people/index.ts';
+import { HrHeadAnswers } from './hr-head-answers.ts';
 
 /** Who is asking, and what they may do. */
 export interface Asking {
@@ -48,12 +49,13 @@ export class Merges {
     @Inject(CardMerge) private readonly cardMerge: CardMerge,
     @Inject(LinkedPeople) private readonly linkedPeople: LinkedPeople,
     @Inject(LinkMerge) private readonly linkMerge: LinkMerge,
+    @Inject(HrHeadAnswers) private readonly hrHeadAnswers: HrHeadAnswers,
     @Inject(AttendanceMerge) private readonly attendanceMerge: AttendanceMerge,
   ) {}
 
   /**
    * People who may be the same, ordered by name. A Records Officer gets those of whom they may join
-   * both, and nothing tells them of others. An HR Head gets those whose Memberships do not agree.
+   * both, and nothing tells them of others. An HR Head gets those about whom one has to decide.
    */
   async pairs(access: Access): Promise<DuplicatePairs> {
     const pairs = await this.duplicates.undecidedPairs();
@@ -63,10 +65,8 @@ export class Merges {
       const both = ids.map((id) => people.get(id)!) as [PersonOnDay, PersonOnDay];
       const mayJoin = both.every((person) => access.may('duplicates.resolve', person));
       if (!mayJoin && !both.every((person) => access.may('decisions.record', person))) continue;
-      const needsStanding =
-        both.every(({ memberNumber }) => memberNumber !== null) &&
-        (await this.membershipMerge.needsStanding(...ids));
-      if (mayJoin || needsStanding) items.push({ people: both, reasons, needsStanding });
+      const needsHrHead = (await this.hrHeadAnswers.about(...ids)).question !== null;
+      if (mayJoin || needsHrHead) items.push({ people: both, reasons, needsHrHead });
     }
     const nameOf = ({ people: [{ givenName, fatherName }] }: (typeof items)[number]) =>
       `${givenName} ${fatherName}`;
@@ -89,18 +89,18 @@ export class Merges {
     await this.duplicates.decideNotDuplicate(one, other);
   }
 
-  /** Records whose Category and Status are right, which is a decision like any other. */
-  async chooseStanding(choice: StandingChoice, { user, access }: Asking): Promise<void> {
-    const ids = [choice.rightId, choice.otherId];
+  /** Records what an HR Head says about the two, which is a decision like any other. */
+  async answer(answer: HrHeadAnswer, { user, access }: Asking): Promise<void> {
+    const ids = [answer.one, answer.other];
     await this.people.requireAllFor(access, 'decisions.record', ids);
-    await this.peopleMerge.whileJoining(choice.rightId, choice.otherId, async () => {
+    await this.peopleMerge.whileJoining(answer.one, answer.other, async () => {
       const both = await this.people.requireAllFor(access, 'decisions.record', ids);
       if (await this.#objectionToDeciding(user, ids)) {
-        throw new NoAccess(['decisions.record'], choice.rightId);
+        throw new NoAccess(['decisions.record'], answer.one);
       }
       const { state } = await this.#comparison(both, { user, access });
-      if (state !== choice.state) throw changedMeanwhile();
-      await this.membershipMerge.chooseStanding(choice);
+      if (state !== answer.state) throw changedMeanwhile();
+      await this.hrHeadAnswers.record(answer, user);
     });
   }
 
@@ -123,10 +123,20 @@ export class Merges {
       }
       if (state !== answers.state) throw changedMeanwhile();
 
-      await this.membershipMerge.join(mergedId, keptId);
+      const { question, said } = await this.hrHeadAnswers.about(keptId, mergedId);
+      if (question) {
+        // Not why, for whoever joins records may not know who decided what.
+        throw new ApiError(
+          HttpStatus.CONFLICT,
+          'merging.hr_head_needed',
+          'An HR Head has to decide first whether these records can be joined',
+        );
+      }
+
+      await this.membershipMerge.join(mergedId, keptId, said);
       await this.cardMerge.moveAll(mergedId, keptId);
       await this.linkMerge.moveAll(mergedId, keptId);
-      await this.peopleMerge.join(answers);
+      await this.peopleMerge.join(answers, said);
       for (const personId of ids) {
         await this.audit.recordChange({
           action: personId === keptId ? 'merging.kept' : 'merging.merged',
@@ -154,8 +164,10 @@ export class Merges {
     const may = (permission: Permission) =>
       [first, second].every((person) => access.may(permission, person));
     const seesPlans = may('decision_details.view');
-    const records = await this.peopleMerge.compare(...ids, { access, seesPlans });
-    const memberships = await this.membershipMerge.compare(...ids, { seesPlans });
+    const { question, said } = await this.hrHeadAnswers.about(...ids);
+    const mayAnswer = may('decisions.record') && !(await this.#objectionToDeciding(user, ids));
+    const records = await this.peopleMerge.compare(...ids, { access, seesPlans, said });
+    const memberships = await this.membershipMerge.compare(...ids, { seesPlans, said });
     const withCard = await this.cardMerge.withCard(ids);
     const isOneOfThem = await this.linkMerge.isOneOf(user.id, ids);
     const attendance = await this.attendanceMerge.compare(...ids);
@@ -177,12 +189,13 @@ export class Merges {
       isDecidedNotDuplicate: records.isDecidedNotDuplicate,
       blockedBy: isOneOfThem ? 'own_record' : records.isRelated ? 'related' : null,
       mayJoin: may('duplicates.resolve'),
-      mayChooseStanding: may('decisions.record') && !(await this.#objectionToDeciding(user, ids)),
+      question: mayAnswer ? question : null,
       outcome: {
         memberNumber: memberships.memberNumber,
-        standing: memberships.standing,
-        needsStanding: memberships.needsStanding && !memberships.standingOf,
-        standingOf: memberships.standingOf,
+        // Whoever does not decide learns nothing from whether there is one already.
+        standing: question && !mayAnswer ? [] : memberships.standing,
+        needsHrHead: question !== null,
+        standingOf: said.rightId,
         sections: records.sections,
         needsPrimaryGuardian: records.needsPrimaryGuardian,
         endedTies: records.endedTies,
