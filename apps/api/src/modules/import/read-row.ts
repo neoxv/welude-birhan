@@ -202,9 +202,9 @@ const DATES = [
   'statusUntil',
 ] as const satisfies ImportColumn[];
 
-/** A Status can end some years from now. Everything else has happened. */
-const latestFor = (column: ImportColumn, today: IsoDate): IsoDate =>
-  column === 'statusUntil' ? monthsAfter(today, YEARS_UNTIL_END * 12) : today;
+/** A Status ends some time from now. Everything else has happened. */
+const latestFor = (column: ImportColumn, today: IsoDate): IsoDate | undefined =>
+  column === 'statusUntil' ? monthsAfter(today, YEARS_UNTIL_END * 12) : undefined;
 
 /** The dates in a row as `readRow` understood them on that day, right or wrong. */
 export function datesIn(row: PeopleRow['cells'], day: IsoDate): ImportDate[] {

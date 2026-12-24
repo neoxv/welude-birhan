@@ -104,9 +104,9 @@ export class Cells {
 
   /**
    * The Gregorian date that someone typed by mistake: what was typed is one and lies in the past, but
-   * not in the Ethiopian calendar. `latest` is for a date that may be still to come.
+   * not in the Ethiopian calendar. With `latest` it is one that is still to come, up to that day.
    */
-  gregorianDate(column: ImportColumn, latest = this.#today): RecordedDate | Unknown {
+  gregorianDate(column: ImportColumn, latest?: IsoDate): RecordedDate | Unknown {
     const text = this.typed(column) ?? '';
     // As computers write it. No paper form has a date in this order.
     const [, year, month, day] = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text) ?? [];
@@ -115,10 +115,13 @@ export class Cells {
       const entered = dateIn(typed, calendar);
       if (!entered || problemWith(entered)) return undefined;
       const recorded = recordDate(entered, this.#today);
-      return spanOf(recorded).first <= latest ? recorded : undefined;
+      return spanOf(recorded).first <= (latest ?? this.#today) ? recorded : undefined;
     };
     const isNamed = typed !== text;
-    return !isNamed && sensible('ethiopian') ? undefined : sensible('gregorian');
+    if (!isNamed && sensible('ethiopian')) return undefined;
+    const gregorian = sensible('gregorian');
+    const isOver = latest && gregorian && spanOf(gregorian).last < this.#today;
+    return isOver ? undefined : gregorian;
   }
 
   /** A date that has to be known to the day. */

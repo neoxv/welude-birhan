@@ -119,3 +119,13 @@ test.each<[what: string, birthDate: string]>([
     birthDate === 'long ago' ? [] : [null],
   );
 });
+
+test('an end that is over in the Gregorian calendar is only too late', async () => {
+  const { problems, dates } = await checked({
+    ...REGULAR_ROW,
+    ...{ status: 'On Leave', statusSince: '01/01/2019', statusUntil: '01/01/2025' },
+  });
+
+  expect(problems).toEqual([{ column: 'statusUntil', code: 'membership.ends_too_late' }]);
+  expect(dates.at(-1)).toMatchObject({ column: 'statusUntil', asGregorian: null });
+});
