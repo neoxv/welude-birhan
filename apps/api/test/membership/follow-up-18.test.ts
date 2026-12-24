@@ -17,6 +17,7 @@ import {
   standingOf,
   TRANSFER,
 } from '../support/membership.ts';
+import { join } from '../support/merging.ts';
 import { bornOn, HANA, register, YONAS } from '../support/people.ts';
 import { startTestSystem, type TestSystem } from '../support/system.ts';
 import { CHILDREN, signInWith } from '../support/users.ts';
@@ -252,4 +253,18 @@ test('only whoever files Forms for the person may do it', async () => {
 
   const own = await signInWith(system, { role: 'hr_officer', sectionId });
   expect((await confirm18(own, id)).status).toBe(204);
+});
+
+test('someone whose two records were joined is listed once, by the earlier Membership', async () => {
+  const merged = await member(NEARLY_18, CHILD_FORM);
+  goTo('2026-12-21');
+  await system.runDailyJobs();
+  // The other record began as that of an adult, who owes nothing until Probation ends.
+  const kept = await member(NEARLY_18, FIRST_SEMESTER);
+  expect(await listed(officer, 'turned-18')).toEqual([merged]);
+  await setStatus(system, kept, 'active', '2026-12-21');
+
+  await join(officer, { kept, merged });
+
+  expect(await listed(officer, 'turned-18')).toEqual([kept]);
 });

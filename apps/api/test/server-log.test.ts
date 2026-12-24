@@ -101,7 +101,7 @@ test('a person whom the database refuses stays out of the log', async ({ system,
   // repeats the whole row in its answer.
   await queryAsOwner(
     system.database,
-    "ALTER TABLE people.person ADD CONSTRAINT refused CHECK (given_name <> 'Yonas')",
+    "ALTER TABLE people.person_record ADD CONSTRAINT refused CHECK (given_name <> 'Yonas')",
   );
   const person = {
     ...YONAS,

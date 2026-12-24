@@ -43,7 +43,8 @@
     "old": "Before",
     "new": "After",
     "reason": "Reason",
-    "noReason": "Filled in"
+    "noReason": "Filled in",
+    "ofOther": "In the record that was joined with this one"
   },
   "errors": {
     "age_unlike_category": "The new age does not fit the Category of this Member. Compare the birth date with the paper, and confirm it if it is right.",

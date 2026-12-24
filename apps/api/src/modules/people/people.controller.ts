@@ -43,15 +43,19 @@ export class PeopleController {
     return this.finder.page(search, access);
   }
 
-  /** Shows one person. A view of the personal details of a child, or of a child's guardian, is logged. */
+  /**
+   * Shows one person. For a record that was joined with another one, it shows that one, with its id.
+   * A view of the personal details of a child, or of a child's guardian, is logged.
+   */
   @AllowInSection('basic_details.view')
   @Get(':id')
   @Returns(PersonProfile)
   @Refuses(HttpStatus.NOT_FOUND, 'There is no such person')
   async show(
     @CurrentAccess() access: Access,
-    @Param({ schema: PersonPath }) { id }: z.infer<typeof PersonPath>,
+    @Param({ schema: PersonPath }) path: z.infer<typeof PersonPath>,
   ) {
+    const id = await this.people.presentId(path.id);
     const found = await this.people.requireFor(access, 'basic_details.view', id);
     if (access.may('personal_details.view', found)) await this.views.record(found);
     return this.people.profile(id);

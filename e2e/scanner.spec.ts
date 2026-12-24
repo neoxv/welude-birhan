@@ -70,7 +70,7 @@ async function openSession(page: Page, sectionId?: string) {
 const startScanning = async (page: Page, sessionId: string) => {
   await page.goto(`/attendance/sessions/${sessionId}/scan`);
   await page.getByRole('button', { name: 'Start scanning' }).click();
-  await expect(page.getByText('Hold a card in front of the camera.')).toBeVisible();
+  await expect(page.getByText('Show a card.')).toBeVisible();
 };
 
 /** The result that is on the page now, as it is read out. */
@@ -81,6 +81,10 @@ async function takeAway(page: Page) {
   await hold(page);
   await page.waitForTimeout(1_800);
 }
+
+/** The last scans, the newest first. */
+const lastScans = (page: Page) =>
+  page.getByRole('region', { name: 'Last scans' }).getByRole('listitem');
 
 /** How many scans the page has sent. */
 function countScans(page: Page) {
@@ -341,6 +345,113 @@ test('nothing is called a success that the server has not confirmed', async ({ p
   expect(seen[1]).toContain(abel.name);
 });
 
+test('a result goes when its card does, and stays in the list of the last scans', async ({
+  page,
+}) => {
+  test.slow();
+  await installCamera(page);
+  await signInAs(page, 'hr_officer');
+  const [hana, abel] = [await withCard(page, 'Hana'), await withCard(page, 'Abel')];
+  const { id } = await openSession(page);
+  await page.setViewportSize({ width: 360, height: 640 });
+  await startScanning(page, id);
+  const result = resultOn(page);
+  const ready = page.getByText('Show a card.');
+  const sent = countScans(page);
+  const picture = await page.locator('video').boundingBox();
+  await expect(lastScans(page)).toHaveCount(0);
+
+  // It stays for as long as the card is held up, and then for long enough to be read.
+  await hold(page, hana.card);
+  await expect(result).toContainText(hana.name);
+  await page.waitForTimeout(6_000);
+  await expect(result).toContainText(hana.name);
+  await hold(page);
+  await page.waitForTimeout(2_500);
+  await expect(result).toContainText(hana.name);
+  await expect(result).toBeEmpty({ timeout: 3_500 });
+  await expect(ready).toBeVisible();
+  await expect(lastScans(page)).toHaveText([/^\d\d:\d\d.*Present$/]);
+  await expect(lastScans(page)).toContainText([hana.name]);
+  await expectAccessible(page);
+
+  // The next person does not wait for that.
+  await hold(page, hana.card);
+  await expect(result).toContainText('Already recorded at 08:50');
+  await hold(page, abel.card);
+  await expect(result).toContainText(abel.name, { timeout: 2_000 });
+  await hold(page, pictureOfCode('https://example.org/menu'));
+  await expect(result).toContainText('This is not a Member Card');
+  expect(await page.locator('video').boundingBox()).toEqual(picture);
+  expect(sent).toHaveLength(4);
+  await hold(page);
+  await expect(result).toBeEmpty({ timeout: 6_000 });
+  await expect(lastScans(page)).toContainText(['Not a Member Card', abel.name, hana.name]);
+  await expect(lastScans(page).last()).toContainText('Already recorded');
+  // A smaller picture would cut off the codes.
+  expect(await page.locator('video').boundingBox()).toEqual(picture);
+
+  // Something like a code that cannot be read is not taken for the card before it.
+  await hold(page, abel.card);
+  await expect(result).toContainText('Already recorded at 08:50');
+  await hold(page, damaged(pictureOfCode('A'.repeat(26))));
+  await expect(page.getByText('This code cannot be read.')).toBeVisible({ timeout: 4_000 });
+  await expect(result).toBeEmpty({ timeout: 1_000 });
+  await expectAccessible(page);
+  expect(sent).toHaveLength(5);
+
+  await hold(page);
+  await expect(ready).toBeVisible();
+  await expect(page.getByText('Is a card not read?')).toBeVisible({ timeout: 20_000 });
+  await expect(lastScans(page).first()).toContainText(abel.name);
+  expect(await page.locator('video').boundingBox()).toEqual(picture);
+  await hold(page, hana.card);
+  await expect(result).toContainText(hana.name);
+  await expect(page.getByText('Is a card not read?')).toBeHidden();
+
+  // Without a connection, the page may no longer be right about anything.
+  await page.context().setOffline(true);
+  await expect(result).toBeEmpty({ timeout: 1_000 });
+  await expect(page.getByText('No connection')).toBeVisible({ timeout: 1_000 });
+  await expect(lastScans(page).first()).toContainText(hana.name);
+  await page.context().setOffline(false);
+});
+
+/** The code with its middle painted over, which leaves the corners that a decoder looks for. */
+function damaged({ data, width, height }: Picture): Picture {
+  const picture = new Uint8ClampedArray(data);
+  for (let y = Math.floor(height * 0.4); y < height * 0.65; y += 1) {
+    const start = (y * width + Math.floor(width * 0.35)) * 4;
+    picture.fill(0, start, start + Math.floor(width * 0.4) * 4);
+  }
+  return { data: picture, width, height };
+}
+
+test('the old card of someone who is recorded already says so', async ({ page }) => {
+  await installCamera(page);
+  await signInAs(page, 'hr_officer');
+  const hana = await withCard(page, 'Hana');
+  const { id } = await openSession(page);
+  await startScanning(page, id);
+  const result = resultOn(page);
+  await hold(page, hana.card);
+  await expect(result).toContainText('Present, 08:50');
+  const { code } = await (await page.request.get(`/api/people/${hana.id}/card`)).json();
+  await page.request.post(`/api/people/${hana.id}/card/cancel`, { data: { codeId: code.id } });
+  await heard(page);
+
+  await takeAway(page);
+  await hold(page, hana.card);
+
+  await expect(result).toContainText('Already recorded at 08:50');
+  await expect(result).toContainText(hana.name);
+  await expect(result).toContainText('This card is no longer valid.');
+  await expect(result).not.toContainText('Not checked in');
+  expect(await heard(page)).toEqual([660, 660]);
+  await expectAccessible(page);
+  await expect(page.getByRole('definition')).toHaveText(['1', '0']);
+});
+
 test('a session that ended by idling shows the sign-in page, and nobody is checked in', async ({
   page,
   system,
@@ -480,7 +591,7 @@ test('a camera that is refused, missing or busy is explained, and can be tried a
   await page.getByRole('button', { name: button }).click();
   // This loads the page again.
   await page.getByRole('button', { name: 'Start scanning' }).click();
-  await expect(page.getByText('Hold a card in front of the camera.')).toBeVisible();
+  await expect(page.getByText('Show a card.')).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.stage.isFilming())).toBe(true);
 });

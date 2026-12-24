@@ -24,7 +24,7 @@ export function CardTab({ person }: { person: PersonProfile }) {
   if (error) return <Failure error={error} onRetry={() => void refetch()} />;
   if (!data) return <p>{t('app:loading')}</p>;
 
-  const { canPrint, code } = data;
+  const { canPrint, code, otherCards } = data;
   const begin = () => {
     setDone(undefined);
     print.reset();
@@ -35,6 +35,7 @@ export function CardTab({ person }: { person: PersonProfile }) {
       <Notice>{done}</Notice>
       {cancel.error && <Failure error={cancel.error} />}
       {(canPrint || code) && <Facts facts={[[t('cards:code'), stateOf(code)]]} />}
+      {otherCards > 0 && <p>{t('cards:person.otherCards', { count: otherCards })}</p>}
       {canPrint ? (
         <>
           <p>{t('cards:person.explanation')}</p>

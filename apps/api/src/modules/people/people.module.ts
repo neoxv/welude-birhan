@@ -12,6 +12,7 @@ import { Newcomers } from './newcomers.ts';
 import { PeopleController } from './people.controller.ts';
 import { PeopleByAge } from './people-by-age.ts';
 import { PeopleFinder } from './people-finder.ts';
+import { PeopleMerge } from './people-merge.ts';
 import { People } from './people.ts';
 import { PersonalViews } from './personal-views.ts';
 import { RegistrationController } from './registration.controller.ts';
@@ -48,6 +49,7 @@ import { Standings } from './standings.ts';
     PersonalViews,
     Editing,
     SpiritualDetails,
+    PeopleMerge,
   ],
   exports: [
     People,
@@ -60,6 +62,7 @@ import { Standings } from './standings.ts';
     Registration,
     SectionMoves,
     Duplicates,
+    PeopleMerge,
   ],
 })
 export class PeopleModule {}

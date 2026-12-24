@@ -4,7 +4,7 @@ import type {
   SpiritualDetails as Details,
   SpiritualDetailsChange,
 } from '@wbssms/shared/editing';
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq, sql } from 'drizzle-orm';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { CurrentActor } from '../../platform/current-actor.ts';
@@ -17,6 +17,8 @@ import {
   type FieldChange,
   fieldChanges,
   madeNow,
+  type MergeMade,
+  notKept,
   requireReason,
   requireSameVersion,
 } from './record-change.ts';
@@ -96,27 +98,66 @@ export class SpiritualDetails {
           before.repentanceStatusId,
         );
       }
-      const state = {
-        version: present + 1,
-        encrypted: this.#seal(after, presentPlace(personId)),
-      };
-      await this.database.connection
-        .insert(spiritualDetails)
-        .values({ personId, ...state })
-        .onConflictDoUpdate({ target: spiritualDetails.personId, set: state });
-      const made = madeNow(personId, this.clock, this.actor);
-      const past: PastChange = { reason, changes: changed };
-      await this.database.connection.insert(spiritualChange).values({
-        ...made,
-        encrypted: this.#seal(past, pastPlace(made.id)),
-      });
-      await this.audit.recordChange({
-        action: 'spiritual.details_changed',
-        recordType: 'people.person',
-        recordId: personId,
-        personId,
-        changes: changesBetween(before, after, { sensitive: 'all' }),
-      });
+      await this.#store(personId, present, before, after, { reason, changes: changed });
+    });
+  }
+
+  /**
+   * Joins what two records of one person say, and gives the history of the one to the other. No
+   * officer who joins records may see it, so nobody is asked: what the kept record says goes on, and
+   * what only the other one says is added. Whatever else the other one says is in the history. Call it
+   * in the transaction of the merge.
+   */
+  async join(keptId: string, mergedId: string, { id: mergeId, reason }: MergeMade): Promise<void> {
+    const { version, details: before } = await this.of(keptId);
+    const { details: other } = await this.of(mergedId);
+    const after: Details = {
+      confessorFather: before.confessorFather ?? other.confessorFather,
+      repentanceStatusId: before.repentanceStatusId ?? other.repentanceStatusId,
+    };
+    await this.database.connection
+      .update(spiritualChange)
+      .set({ personId: keptId, mergeId: sql`coalesce(${spiritualChange.mergeId}, ${mergeId})` })
+      .where(eq(spiritualChange.personId, mergedId));
+    const changed = fieldChanges(before, after);
+    if (changed.length > 0) {
+      await this.#store(keptId, version, before, after, { reason, changes: changed });
+    }
+    const lost = notKept(other, after);
+    if (lost.length > 0) await this.#remember(keptId, { reason, changes: lost }, mergeId);
+  }
+
+  /** Call it once the person is locked. */
+  async #store(
+    personId: string,
+    version: number,
+    before: Details,
+    after: Details,
+    past: PastChange,
+  ): Promise<void> {
+    const state = {
+      version: version + 1,
+      encrypted: this.#seal(after, presentPlace(personId)),
+    };
+    await this.database.connection
+      .insert(spiritualDetails)
+      .values({ personId, ...state })
+      .onConflictDoUpdate({ target: spiritualDetails.personId, set: state });
+    await this.#remember(personId, past);
+    await this.audit.recordChange({
+      action: 'spiritual.details_changed',
+      recordType: 'people.person',
+      recordId: personId,
+      personId,
+      changes: changesBetween(before, after, { sensitive: 'all' }),
+    });
+  }
+
+  async #remember(personId: string, past: PastChange, mergeId: string | null = null) {
+    const made = madeNow(personId, this.clock, this.actor, mergeId);
+    await this.database.connection.insert(spiritualChange).values({
+      ...made,
+      encrypted: this.#seal(past, pastPlace(made.id)),
     });
   }
 
@@ -127,8 +168,9 @@ export class SpiritualDetails {
       .from(spiritualChange)
       .where(eq(spiritualChange.personId, personId))
       .orderBy(desc(spiritualChange.sequence));
-    return rows.map(({ id, changedAt, username, encrypted }) => ({
+    return rows.map(({ id, changedAt, username, mergeId, encrypted }) => ({
       id,
+      isOfOther: mergeId !== null,
       changedAt: changedAt.toISOString(),
       username,
       ...this.#open<PastChange>(encrypted, pastPlace(id)),

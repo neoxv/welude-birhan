@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { DuplicateReason, PossibleDuplicates } from '@wbssms/shared/duplicates';
-import { and, eq, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
@@ -72,9 +72,19 @@ export class Duplicates {
    * person at the same moment come one after the other.
    */
   async known(): Promise<KnownPeople> {
-    if (this.database.inTransaction) {
-      await this.database.connection.execute(sql`SELECT pg_advisory_xact_lock(${REGISTER_LOCK})`);
-    }
+    if (this.database.inTransaction) await this.lockRegister();
+    const known = new KnownPeople();
+    for (const [id, someone] of await this.#everyone()) known.add(id, someone);
+    return known;
+  }
+
+  /** Lets nobody else record or join anyone until the transaction ends. */
+  async lockRegister(): Promise<void> {
+    await this.database.connection.execute(sql`SELECT pg_advisory_xact_lock(${REGISTER_LOCK})`);
+  }
+
+  /** What duplicates are found by, of these people or of all. */
+  async #everyone(ids?: string[]): Promise<Map<string, Someone>> {
     const rows = await this.database.connection
       .select({
         id: person.id,
@@ -88,16 +98,53 @@ export class Duplicates {
       })
       .from(person)
       .leftJoin(familyTie, isPrimaryTie)
-      .leftJoin(guardian, eq(guardian.id, familyTie.relativeId));
-    const known = new KnownPeople();
-    for (const row of rows) {
-      known.add(row.id, {
-        ...row,
-        birthDate: birthDateOf(row),
-        guardianPhones: row.guardianPhones ?? [],
-      });
+      .leftJoin(guardian, eq(guardian.id, familyTie.relativeId))
+      .where(ids && inArray(person.id, ids));
+    return new Map(
+      rows.map((row) => [
+        row.id,
+        { ...row, birthDate: birthDateOf(row), guardianPhones: row.guardianPhones ?? [] },
+      ]),
+    );
+  }
+
+  /** Why two people on record may be the same, and whether an officer decided that they are not. */
+  async between(one: string, other: string) {
+    const people = await this.#everyone([one, other]);
+    return {
+      reasons: reasonsBetween(people.get(one)!, people.get(other)!),
+      isDecidedNotDuplicate: (await this.#settledOf(one)).has(other),
+    };
+  }
+
+  /** Remembers that two people on record are not the same. Doing it again changes nothing. */
+  async decideNotDuplicate(one: string, other: string): Promise<void> {
+    await this.database.transaction(async () => {
+      await this.people.lock(one, other);
+      if ((await this.#settledOf(one)).has(other)) return;
+      await this.#rememberNotDuplicate(one, other);
+    });
+  }
+
+  /**
+   * Gives the decisions about one record to another of the same person. One that is there already
+   * stays as it is, and so does one about these two. Call it in the transaction of the merge.
+   */
+  async join(from: string, to: string): Promise<void> {
+    const settled = await this.#settledOf(to);
+    for (const other of await this.#settledOf(from)) {
+      if (other === from || settled.has(other)) continue;
+      const [personId, otherId] = [to, other].sort() as [string, string];
+      await this.database.connection
+        .update(notDuplicate)
+        .set({ personId, otherId })
+        .where(
+          or(
+            and(eq(notDuplicate.personId, from), eq(notDuplicate.otherId, other)),
+            and(eq(notDuplicate.personId, other), eq(notDuplicate.otherId, from)),
+          ),
+        );
     }
-    return known;
   }
 
   /**

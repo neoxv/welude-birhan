@@ -12,6 +12,7 @@ import {
   openSpiritual,
   spiritualHistoryOf,
 } from '../support/editing.ts';
+import { join } from '../support/merging.ts';
 import { HANA, register, YONAS } from '../support/people.ts';
 import { queryAsOwner } from '../support/postgres.ts';
 import { ENCRYPTION_KEY, type TestSystem } from '../support/system.ts';
@@ -70,6 +71,7 @@ test('an HR Officer records them, and an HR Head sees them with their history', 
     id: expect.any(String),
     changedAt: '2026-12-21T07:30:00.000Z',
     username,
+    isOfOther: false,
     reason: 'Abba Tesfa told us',
     changes: [{ field: 'repentanceStatusId', old: begun, new: regular }],
   });
@@ -269,10 +271,14 @@ test('not even their length in the database tells which are recorded, or what ch
   const both = { confessorFather: 'H'.repeat(60), repentanceStatusId: null };
   expect(await result(editSpiritual(officer, dawit, both, longest))).toBe(204);
   await editSpiritual(officer, abel, { confessorFather: null }, 'Wrong');
+  // Joining records writes too: what is added to the one, and what only the other one said.
+  await editSpiritual(officer, biruk, { confessorFather: 'Abba Girma' }, null);
+  const records = await signInWith(system, { role: 'records_officer' });
+  await join(records, { kept: dawit, merged: biruk });
 
   for (const [table, rows] of [
     ['spiritual_details', 3],
-    ['spiritual_change', 5],
+    ['spiritual_change', 8],
   ] as const) {
     const lengths = (await queryAsOwner(
       system.database,
@@ -281,7 +287,9 @@ test('not even their length in the database tells which are recorded, or what ch
     expect(lengths, table).toHaveLength(rows);
     expect(new Set(lengths.map(({ length }) => length)).size, table).toBe(1);
   }
-  expect((await spiritualHistoryOf(officer, dawit))[0].reason).toBe(longest);
+  expect(
+    (await spiritualHistoryOf(officer, dawit)).map(({ reason }: { reason: string }) => reason),
+  ).toContain(longest);
 });
 
 test('what was encrypted at its own length, as at first, can still be read and changed', async ({

@@ -16,9 +16,14 @@ export class PersonalViews {
 
   /**
    * Call it before answering with the personal details of these people, past ones too. A view is
-   * logged for each who is a child, and for each child whose guardian is among them.
+   * logged for each who is a child, and for each child whose guardian is among them. Say if their
+   * family is shown as well.
    */
-  async record(...people: readonly PersonOnDay[]): Promise<void> {
+  async record(
+    seen: PersonOnDay | readonly PersonOnDay[],
+    how: 'as guardian' | 'with family' = 'as guardian',
+  ): Promise<void> {
+    const people = [seen].flat();
     const children = people.filter(({ birthDate }) => isMinor(birthDate, this.clock.today()));
     await this.audit.recordEvents(
       children.map(({ id }) => ({
@@ -30,7 +35,7 @@ export class PersonalViews {
     );
     await this.family.recordGuardianView(
       people.map(({ id }) => id),
-      'as guardian',
+      how,
     );
   }
 }

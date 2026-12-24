@@ -85,12 +85,15 @@
   margin: 0 var(--space-3);
 }
 
-/* Takes what is left of the height, but no less than what a card needs. */
+/*
+ * What the rest usually leaves of the smallest height that the screen has. It must not depend on the
+ * results below: a picture that shrinks for a long name cuts off the code of the next card.
+ */
 .camera {
   position: relative;
   display: grid;
-  flex: 1 1 14rem;
-  min-height: 12rem;
+  flex: none;
+  min-height: max(12rem, 100svh - 25.5rem);
   margin: 0 var(--space-3);
   overflow: hidden;
   border-radius: var(--radius);
@@ -251,8 +254,36 @@
   text-align: center;
 }
 
-/* Beside a result that is still shown. */
-.results > div:not(:empty) + .hint {
+.last {
+  align-self: start;
+  font-size: var(--text-small);
+  line-height: 1.35;
+}
+
+.last h2 {
+  font-size: inherit;
+}
+
+.last ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.last li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  border-top: 1px solid var(--line-strong);
+}
+
+.last li span {
+  overflow-wrap: anywhere;
+}
+
+/* Beside a result that is still shown, or above the last scans. */
+.results > div:not(:empty) + .hint,
+.hint:has(+ .last) {
   padding: var(--space-2);
   font-size: var(--text-body);
 }
@@ -260,6 +291,7 @@
 .controls {
   position: sticky;
   bottom: 0;
+  margin-top: auto;
   display: grid;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3) var(--space-4);
