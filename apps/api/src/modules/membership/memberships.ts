@@ -272,8 +272,9 @@ export class Memberships {
 
   /** By the ids that were asked for, which may be those of records that were joined with another. */
   async #numbersOf(ids: string[]): Promise<Map<string, string>> {
-    const present = await this.people.presentIds(ids);
-    if (present.size === 0) return new Map();
+    if (ids.length === 0) return new Map();
+    const presentIds = await this.people.presentIds(ids);
+    const present = new Map(ids.map((id) => [id, presentIds.get(id) ?? id]));
     const found = await this.database.connection
       .select({ personId: membership.personId, memberNumber: membership.memberNumber })
       .from(membership)

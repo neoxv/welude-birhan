@@ -69,6 +69,7 @@ test('an HR Officer records them, and an HR Head sees them with their history', 
     id: expect.any(String),
     changedAt: '2026-12-21T07:30:00.000Z',
     username,
+    isOfOther: false,
     reason: 'Abba Tesfa told us',
     changes: [{ field: 'repentanceStatusId', old: begun, new: regular }],
   });
