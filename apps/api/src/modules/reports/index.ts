@@ -3,3 +3,4 @@ export { ReportsModule as default } from './reports.module.ts';
 export { ReportFiles, type WantedFile } from './report-files.ts';
 export type { Cell, Column, ReportContent, Writer } from './report-content.ts';
 export { shownPhone } from './report-content.ts';
+export { Turns } from './turns.ts';

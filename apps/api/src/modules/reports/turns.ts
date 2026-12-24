@@ -1,22 +1,28 @@
+import { availableParallelism } from 'node:os';
+import { Injectable } from '@nestjs/common';
+
 interface Turn {
   who: string;
   begin: () => void;
 }
 
 /**
- * Lets only so many pieces of work go on at once, and one of each user. The others wait in the order
- * in which they came, so whoever asks for many holds up nobody but themselves.
+ * Lets only so many pieces of work go on at once, and one of each user. The next is that of whoever
+ * had no turn for the longest time, so a user who asks for many holds up nobody but themselves.
  */
+@Injectable()
 export class Turns {
-  readonly #atOnce: number;
+  /**
+   * The other half of the processors is for the database and for answering everyone else. With more
+   * than two at once, each would only take longer and all of them more memory.
+   */
+  atOnce = Math.min(2, Math.max(1, Math.floor(availableParallelism() / 2)));
   readonly #atWork = new Set<string>();
   readonly #waiting: Turn[] = [];
+  /** Who had a turn since the line was last empty, the longest ago first. */
+  readonly #served = new Set<string>();
 
-  constructor(atOnce: number) {
-    this.#atOnce = atOnce;
-  }
-
-  /** How many of a user's pieces are going on or waiting. */
+  /** How many pieces of work of this user are going on or waiting. */
   countOf(who: string): number {
     return this.#waiting.filter((turn) => turn.who === who).length + Number(this.#atWork.has(who));
   }
@@ -53,12 +59,23 @@ export class Turns {
   }
 
   #beginNext(): void {
-    while (this.#atWork.size < this.#atOnce) {
-      const next = this.#waiting.findIndex(({ who }) => !this.#atWork.has(who));
-      if (next === -1) return;
-      const [turn] = this.#waiting.splice(next, 1);
-      this.#atWork.add(turn!.who);
-      turn!.begin();
+    while (this.#atWork.size < this.atOnce) {
+      const turn = this.#next();
+      if (!turn) break;
+      this.#waiting.splice(this.#waiting.indexOf(turn), 1);
+      this.#atWork.add(turn.who);
+      this.#served.delete(turn.who);
+      this.#served.add(turn.who);
+      turn.begin();
     }
+    if (this.#waiting.length === 0 && this.#atWork.size === 0) this.#served.clear();
+  }
+
+  #next(): Turn | undefined {
+    const free = this.#waiting.filter(({ who }) => !this.#atWork.has(who));
+    const longestAgo = [...this.#served].find((who) => free.some((turn) => turn.who === who));
+    return (
+      free.find(({ who }) => !this.#served.has(who)) ?? free.find(({ who }) => who === longestAgo)
+    );
   }
 }

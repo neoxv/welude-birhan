@@ -16,11 +16,9 @@ import { CurrentRequest } from '../../platform/current-request.ts';
 import { textsIn } from '../../platform/texts.ts';
 import { AuditTrail, type Json, SENSITIVE } from '../audit/index.ts';
 import { People, PersonalViews, type PersonOnDay } from '../people/index.ts';
-import { makeCsv } from './csv.ts';
-import { type ReportContent, type Sheet, sheetOf, type Writer } from './report-content.ts';
-import { makeReportPdf } from './report-pdf.ts';
+import { makeFile } from './make-file.ts';
+import { type ReportContent, sheetOf, type Writer } from './report-content.ts';
 import { Turns } from './turns.ts';
-import { makeWorkbook } from './workbook.ts';
 
 export interface WantedFile {
   /** Its name in the audit log, such as `member_list`. Its text is at `reports:names.<report>`. */
@@ -34,8 +32,6 @@ export interface WantedFile {
   filters?: Record<string, Json>;
 }
 
-/** So many files are made at once. The others wait, without holding any people in memory. */
-const AT_ONCE = 2;
 /** So many files one user can have on the way: one that is being made, and the others waiting. */
 const EACH = 4;
 
@@ -51,20 +47,19 @@ const fileTypes: Record<ReportFormat, FileType> = { pdf: 'application/pdf', xlsx
  */
 @Injectable()
 export class ReportFiles {
-  readonly #turns = new Turns(AT_ONCE);
-
   constructor(
     @Inject(Clock) private readonly clock: Clock,
     @Inject(CurrentRequest) private readonly request: CurrentRequest,
     @Inject(AuditTrail) private readonly audit: AuditTrail,
     @Inject(People) private readonly people: People,
     @Inject(PersonalViews) private readonly views: PersonalViews,
+    @Inject(Turns) private readonly turns: Turns,
   ) {}
 
   /**
    * Call it while answering a request. `contentOf` reads what is in the report, once it is this file's
    * turn. If the user loses access or leaves before the file is given out, nobody gets it: the log
-   * then has the refusal, or `reports.export_stopped` without a number of rows.
+   * then has the refusal, if they are still signed in, or `reports.export_stopped`.
    */
   async make(
     wanted: WantedFile,
@@ -75,7 +70,7 @@ export class ReportFiles {
     if (!access.mayAnywhere('reports.view') && !access.may('reports.view_totals')) {
       throw new NoAccess(['reports.view', 'reports.view_totals']);
     }
-    if (this.#turns.countOf(id) >= EACH) {
+    if (this.turns.countOf(id) >= EACH) {
       throw new ApiError(
         HttpStatus.TOO_MANY_REQUESTS,
         'reports.too_many_files',
@@ -86,7 +81,7 @@ export class ReportFiles {
     const details = { report, format, day, ...forLog({ ...search, ...filters }) };
     const { left } = this.request;
     try {
-      return await this.#turns.take(id, left, async () => {
+      return await this.turns.take(id, left, async () => {
         await this.#requireStill(access);
         const t = textsIn(language);
         const writer: Writer = { t, showDate: (value) => formatDate(value, calendar, t) };
@@ -95,20 +90,20 @@ export class ReportFiles {
         left.throwIfAborted();
 
         const now = this.clock.now();
-        const madeAt = t('calendar:moment', {
+        const madeAtText = t('calendar:moment', {
           date: writer.showDate(dateInAddisAbaba(now)),
           time: timeInAddisAbaba(now),
         });
         const about: ReportContent['about'] = [
           ...content.about,
-          [t('reports:file.made', {}), madeAt],
+          [t('reports:file.made', {}), madeAtText],
         ];
-        const sheet = sheetOf({ ...content, about }, t, now);
-        const file = await made(format, sheet, madeAt, left);
+        const sheet = sheetOf({ ...content, about }, t, { madeAt: now, madeAtText, language });
+        const file = await makeFile({ sheet, format }, left);
 
-        // From here on the file is given out, whatever happens.
         await this.#requireStill(access);
         left.throwIfAborted();
+        // From here on the log says that the file was given out, whatever happens.
         if (detailed.length > 0) await this.views.record(...detailed);
         await this.audit.recordEvent({
           action: 'reports.exported',
@@ -154,16 +149,6 @@ export class ReportFiles {
     }
     return { detailed };
   }
-}
-
-function made(
-  format: ReportFormat,
-  sheet: Sheet,
-  madeAt: string,
-  left: AbortSignal,
-): Buffer | Promise<Buffer> {
-  if (format === 'pdf') return makeReportPdf(sheet, madeAt, left);
-  return format === 'xlsx' ? makeWorkbook(sheet) : makeCsv(sheet);
 }
 
 /**

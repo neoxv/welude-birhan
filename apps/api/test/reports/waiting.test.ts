@@ -10,12 +10,13 @@ import { JUNIORS } from '../support/settings.ts';
 import { startTestSystem, type TestSystem } from '../support/system.ts';
 import { CHILDREN, createUser, type GrantDetails, signInWith } from '../support/users.ts';
 
-/** Two files are made at once. Hana is in the register. */
+/** Two files are made at once, unless a test says otherwise. Hana is in the register. */
 let system: TestSystem;
 let administrator: TestClient;
 let others: TestClient[];
 beforeAll(async () => {
   system = await startTestSystem();
+  system.makeFilesAtOnce(2);
   administrator = await system.signInAsAdministrator();
   const officer = () => signInWith(system, { role: 'hr_officer' });
   others = [await officer(), await officer()];
@@ -221,4 +222,25 @@ test('one user has one file made at a time, a few more waiting, and is told if i
   });
   for (const { status } of await Promise.all(files)) expect(status).toBe(200);
   expect((await listAsFile(eager)).status).toBe(200);
+});
+
+test('on a small computer one file is made at a time, and each user has a turn', async () => {
+  system.makeFilesAtOnce(1);
+  const names: string[] = [];
+  for (const browser of others) {
+    names.push((await browser.get('/api/session')).body.user.username);
+  }
+  const { files } = await whileFilesAreMade(async (begun) => {
+    const files = [1, 2, 3].map(() => listAsFile(others[0]!));
+    await begun(1);
+    await arrive();
+    files.push(listAsFile(others[1]!));
+    await arrive();
+    return { files };
+  });
+  for (const { status } of await Promise.all(files)) expect(status).toBe(200);
+  system.makeFilesAtOnce(2);
+  const order = (await logged()).map(({ actor_username }) => names.indexOf(actor_username!));
+  // The other one asked last, and does not wait for all three.
+  expect(order).toEqual([0, 1, 0, 0]);
 });

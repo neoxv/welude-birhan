@@ -31,8 +31,6 @@ interface About {
   title: string;
   createdAt: Date;
   layout?: 'portrait' | 'landscape';
-  /** Once it is aborted, `rest` throws its reason, so that no more pages are drawn. */
-  signal?: AbortSignal;
 }
 
 /**
@@ -41,7 +39,7 @@ interface About {
  * at the door, are answered in between.
  */
 export async function makePdf(
-  { title, createdAt, layout = 'portrait', signal }: About,
+  { title, createdAt, layout = 'portrait' }: About,
   write: (doc: PdfDocument, rest: () => Promise<void>) => Promise<void>,
 ): Promise<Buffer> {
   const doc = new PDFDocument({
@@ -56,10 +54,7 @@ export async function makePdf(
   const parts: Buffer[] = [];
   doc.on('data', (part: Buffer) => parts.push(part));
   const ended = once(doc, 'end');
-  await write(doc, async () => {
-    await new Promise((resolve) => setImmediate(resolve));
-    signal?.throwIfAborted();
-  });
+  await write(doc, () => new Promise((resolve) => setImmediate(resolve)));
   doc.end();
   await ended;
   return Buffer.concat(parts);
