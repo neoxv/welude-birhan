@@ -31,6 +31,7 @@ const table = {
   'decisions.record': '        -  -  -  x  -  -  -',
   'follow_up.turned_18': '     -  x  -  -  -  -  -',
   'follow_up.ages': '          -  x  x  -  -  -  -',
+  'follow_up.guardians': '     -  x  x  -  -  -  -',
   'follow_up.probations': '    -  -  x  -  -  -  -',
   'follow_up.sections': '      -  -  -  x  -  -  -',
   'cards.manage': '            -  x  x  -  -  -  -',

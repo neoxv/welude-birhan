@@ -30,6 +30,10 @@
     "title": "Age does not fit the Category",
     "explanation": "By the birth date on record, these Members are too young for their Category. Compare the birth date with the paper, and correct it in the profile if it is wrong. If it is right, clear up with the HR Head how they came to this Category."
   },
+  "guardians": {
+    "title": "No guardian",
+    "explanation": "The primary guardian of these children has died. Find out who answers for them now, and add that person as the primary guardian in the profile, under Family. Check the consent as well."
+  },
   "probations": {
     "title": "Probation ending",
     "explanation": "The Probation of these Members ends within 14 days, or should have ended already.",

@@ -2,6 +2,7 @@ import { queryOptions, useQueries } from '@tanstack/react-query';
 import {
   AgesUnlikeCategory,
   BirthDatesToReview,
+  ChildrenWithoutGuardian,
   PeopleOutsideSection,
   PeopleTurned18,
   ProbationsEnding,
@@ -14,6 +15,7 @@ const contracts = {
   'turned-18': PeopleTurned18,
   'birth-dates': BirthDatesToReview,
   ages: AgesUnlikeCategory,
+  guardians: ChildrenWithoutGuardian,
   probations: ProbationsEnding,
   sections: PeopleOutsideSection,
 };
@@ -23,6 +25,7 @@ interface Lists {
   'turned-18': PeopleTurned18;
   'birth-dates': BirthDatesToReview;
   ages: AgesUnlikeCategory;
+  guardians: ChildrenWithoutGuardian;
   probations: ProbationsEnding;
   sections: PeopleOutsideSection;
 }

@@ -6,6 +6,7 @@ export const FOLLOW_UP_LISTS = {
   'turned-18': ['records_officer'],
   'birth-dates': ['records_officer'],
   ages: ['records_officer', 'hr_officer'],
+  guardians: ['records_officer', 'hr_officer'],
   probations: ['hr_officer'],
   sections: ['hr_head'],
 } as const satisfies Record<string, readonly Role[]>;

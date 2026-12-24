@@ -54,6 +54,7 @@ const screens: Record<Exclude<Role, 'section_head'>, Screen[]> = {
     { route: '/follow-up/:list', at: () => '/follow-up/turned-18' },
     { route: '/follow-up/:list', at: () => '/follow-up/birth-dates' },
     { route: '/follow-up/:list', at: () => '/follow-up/ages' },
+    { route: '/follow-up/:list', at: () => '/follow-up/guardians' },
     { route: '/cards' },
   ],
   hr_officer: [

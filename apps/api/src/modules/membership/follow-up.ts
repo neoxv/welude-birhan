@@ -4,6 +4,7 @@ import { daysAfter, isApproximate, isMinor, mayBe18BornBy, turns18 } from '@wbss
 import {
   type AgesUnlikeCategory,
   type BirthDatesToReview,
+  type ChildrenWithoutGuardian,
   type PeopleOutsideSection,
   type PeopleTurned18,
   PROBATION_NOTICE_DAYS,
@@ -86,6 +87,12 @@ export class FollowUp {
         !fitsCategory({ category: category!, cameByAge: byAge.has(id) }, birthDate!, day),
     );
     return pageOf(unlike, page);
+  }
+
+  /** Children whom nobody on record can answer for, because their primary guardian has died. */
+  async guardians(access: Access, page: number): Promise<ChildrenWithoutGuardian> {
+    const sections = access.sections('follow_up.guardians');
+    return pageOf(await this.peopleByAge.withoutGuardian(sections, this.clock.today()), page);
   }
 
   /** A Probation without a fixed length, as after the first semester, has no day to be reviewed on. */

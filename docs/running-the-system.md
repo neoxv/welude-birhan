@@ -108,7 +108,7 @@ docker compose up --detach --wait
 ## Every day and every month
 
 - **Close every Session** on the day itself. One that is still open 30 days after the end of its month is left out of the figures of the school for good. The page "Sessions" lists those that were left open.
-- **Look at "Follow-up lists"** each week: Records Officers for people who turned 18 and birth dates to review, HR Officers for Probations that end, HR Heads for people whose Section does not fit.
+- **Look at "Follow-up lists"** each week: Records Officers for people who turned 18 and birth dates to review, HR Officers for Probations that end, both for children whose guardian has died, HR Heads for people whose Section does not fit.
 - **Leave the system on over midnight.** It then does what is due on the new day, such as making a Child who turned 18 a Candidate. If it was off, it catches up when it starts.
 - **Look once a week** that there is a new backup, and that there is still room on the disk.
 

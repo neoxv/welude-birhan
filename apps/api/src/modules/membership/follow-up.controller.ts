@@ -4,6 +4,7 @@ import type { Access } from '@wbssms/shared/access';
 import {
   AgesUnlikeCategory,
   BirthDatesToReview,
+  ChildrenWithoutGuardian,
   FollowUpQuery,
   PeopleOutsideSection,
   PeopleTurned18,
@@ -53,6 +54,17 @@ export class FollowUpController {
   @Returns(AgesUnlikeCategory)
   ages(@CurrentAccess() access: Access, @Query({ schema: FollowUpQuery }) { page }: FollowUpQuery) {
     return this.followUp.ages(access, page);
+  }
+
+  /** Lists Learners and Members under 18 whose primary guardian has died. */
+  @AllowInSection('follow_up.guardians')
+  @Get('follow-up/guardians')
+  @Returns(ChildrenWithoutGuardian)
+  guardians(
+    @CurrentAccess() access: Access,
+    @Query({ schema: FollowUpQuery }) { page }: FollowUpQuery,
+  ) {
+    return this.followUp.guardians(access, page);
   }
 
   /** Lists Members whose Probation ends within 14 days or should have ended. */

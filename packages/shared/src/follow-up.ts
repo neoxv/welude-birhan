@@ -52,6 +52,13 @@ export type BirthDatesToReview = z.infer<typeof BirthDatesToReview>;
 export const AgesUnlikeCategory = listOf({});
 export type AgesUnlikeCategory = z.infer<typeof AgesUnlikeCategory>;
 
+/**
+ * Learners and Members under 18 without a primary guardian who can answer for them, because the one on
+ * record has died, ordered by name. It does not say who died, which the family in the profile does.
+ */
+export const ChildrenWithoutGuardian = listOf({});
+export type ChildrenWithoutGuardian = z.infer<typeof ChildrenWithoutGuardian>;
+
 /** What ends a Probation: the day itself, a Permanent Form, or a decision that is planned already. */
 export const AfterProbation = z.enum(['active', 'permanent_form', 'planned']);
 export type AfterProbation = z.infer<typeof AfterProbation>;

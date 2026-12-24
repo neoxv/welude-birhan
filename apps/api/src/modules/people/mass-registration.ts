@@ -352,7 +352,7 @@ export class MassRegistration {
   async #requireEssentials(ids: readonly string[]): Promise<void> {
     const today = this.clock.today();
     const stored = await inChunks(ids, (some) =>
-      this.database.connection.select(knownColumns).from(person).where(inArray(person.id, some)),
+      this.database.connection.select(knownColumns()).from(person).where(inArray(person.id, some)),
     );
     for (const known of stored) {
       const [lacking] = lackingEssentials(known, today);

@@ -1,7 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { IsoDate, RecordedDate } from '@wbssms/shared/calendar';
 import type { Category, Status } from '@wbssms/shared/standing';
-import { type SQL, sql, type SQLWrapper } from 'drizzle-orm';
+import { inArray, type SQL, sql, type SQLWrapper } from 'drizzle-orm';
+import { Database } from '../../platform/database/database.ts';
+import { inChunks } from '../../platform/database/chunks.ts';
 
 /**
  * Gives a query with the standing of every Member on a day: the columns `person_id`,
@@ -19,8 +21,8 @@ export type NumberSource = SQL;
 /** Whether someone's Category today is one that people of this birth date have. */
 export type AgeRule = (personId: string, birthDate: RecordedDate) => Promise<boolean>;
 
-/** The day on which each of these people died, of those who are recorded as dead. */
-export type Deaths = (personIds: readonly string[]) => Promise<Map<string, IsoDate>>;
+/** Gives a query with everyone who is recorded as dead: the columns `person_id` and `died_on`. */
+export type DeathSource = () => Promise<SQL>;
 
 /**
  * What a Membership says about people. It belongs to the membership module, which depends on this one
@@ -33,10 +35,17 @@ export class Standings {
   #source: StandingSource | undefined;
   #numbers: NumberSource | undefined;
   #ageRule: AgeRule | undefined;
-  #deaths: Deaths | undefined;
+  #deaths: DeathSource | undefined;
+
+  constructor(@Inject(Database) private readonly database: Database) {}
 
   /** Called once, in the constructor of a service of the membership module. */
-  register(source: StandingSource, numbers: NumberSource, ageRule: AgeRule, deaths: Deaths): void {
+  register(
+    source: StandingSource,
+    numbers: NumberSource,
+    ageRule: AgeRule,
+    deaths: DeathSource,
+  ): void {
     if (this.#source) throw new Error('The standing of people is registered twice');
     this.#source = source;
     this.#numbers = numbers;
@@ -68,8 +77,20 @@ export class Standings {
 
   /** When these people died, as far as anyone recorded it. Leaves out everyone else. */
   async deathsOf(personIds: readonly string[]): Promise<Map<string, IsoDate>> {
+    const deaths = await this.deaths();
+    const found = await inChunks(personIds, (some) =>
+      this.database.connection
+        .select({ id: sql<string>`person_id`, diedOn: sql<IsoDate>`died_on::text` })
+        .from(sql`(${deaths}) AS deaths`)
+        .where(inArray(sql`person_id`, some)),
+    );
+    return new Map(found.map(({ id, diedOn }) => [id, diedOn]));
+  }
+
+  /** Everyone who is recorded as dead, to join in a query: the columns `person_id` and `died_on`. */
+  async deaths(): Promise<SQL> {
     if (!this.#deaths) throw new Error('No module has registered the standing of people');
-    return this.#deaths(personIds);
+    return this.#deaths();
   }
 }
 

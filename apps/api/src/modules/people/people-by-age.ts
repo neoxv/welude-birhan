@@ -1,9 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { type IsoDate, yearsBefore } from '@wbssms/shared/calendar';
 import type { Category } from '@wbssms/shared/standing';
-import { and, eq, gt, inArray, lte, or, type SQL, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, lte, not, or, type SQL, sql } from 'drizzle-orm';
 import { Database } from '../../platform/database/database.ts';
 import { Sections } from '../settings/index.ts';
+import { isMinorOn, knownColumns } from './completeness.ts';
 import { byName, People, type PersonOnDay } from './people.ts';
 import { covers } from './section-periods.ts';
 import { standing, Standings } from './standings.ts';
@@ -83,6 +84,13 @@ export class PeopleByAge {
         ),
       )
       .orderBy(...byName);
+  }
+
+  /** Learners and Members under 18 whose primary guardian cannot answer for them, by name. */
+  async withoutGuardian(sections: SectionIds, day: IsoDate): Promise<PersonOnDay[]> {
+    const { primaryGuardian } = knownColumns(await this.standings.deaths());
+    const isMeant = and(lte(person.learnerFrom, day), isMinorOn(day), not(primaryGuardian));
+    return this.#members(isMeant, sections, day);
   }
 
   async #members(

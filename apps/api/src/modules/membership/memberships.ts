@@ -3,11 +3,10 @@ import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { Access } from '@wbssms/shared/access';
 import type { IsoDate } from '@wbssms/shared/calendar';
 import { type Form, FormType, type Membership } from '@wbssms/shared/membership';
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
 import { QueryBuilder } from 'drizzle-orm/pg-core';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
-import { inChunks } from '../../platform/database/chunks.ts';
 import { coversDay } from '../../platform/database/covers-day.ts';
 import { Database } from '../../platform/database/database.ts';
 import { type Period, placeFor, withoutPlans } from '../../platform/database/periods.ts';
@@ -74,7 +73,7 @@ export class Memberships {
         const cameByAge = (await this.cameByAge([personId])).has(personId);
         return fitsCategory({ ...present, cameByAge }, birthDate, this.clock.today());
       },
-      (personIds) => this.#deathsOf(personIds),
+      () => this.#deaths(),
     );
     names.register('people.person', {
       namesOf: (ids) => this.#numbersOf(ids),
@@ -213,26 +212,26 @@ export class Memberships {
     return new Set(found.map(({ personId }) => personId));
   }
 
-  /** Since when they are Terminated by death. A Termination that was a mistake has ended since. */
-  async #deathsOf(personIds: readonly string[]): Promise<Map<string, IsoDate>> {
+  /** Everyone Terminated by death, since that day. A Termination that was a mistake has ended since. */
+  async #deaths(): Promise<SQL> {
     const { termination_reasons } = await this.lists.all();
     const death = termination_reasons.find(({ code }) => code === 'death')!;
-    const found = await inChunks(personIds, (some) =>
-      this.database.connection
-        .select({ personId: membership.personId, since: statusPeriod.startsOn })
-        .from(membership)
-        .innerJoin(statusPeriod, joinedOnDay(statusPeriod, this.clock.today()))
-        .innerJoin(decision, eq(decision.id, statusPeriod.decisionId))
-        .where(
-          and(
-            inArray(membership.personId, some),
-            isNull(membership.mergedInto),
-            eq(statusPeriod.status, 'terminated'),
-            eq(decision.terminationReasonId, death.id),
-          ),
+    return new QueryBuilder()
+      .select({
+        person_id: sql`${membership.personId}`.as('person_id'),
+        died_on: sql`${statusPeriod.startsOn}`.as('died_on'),
+      })
+      .from(membership)
+      .innerJoin(statusPeriod, joinedOnDay(statusPeriod, this.clock.today()))
+      .innerJoin(decision, eq(decision.id, statusPeriod.decisionId))
+      .where(
+        and(
+          isNull(membership.mergedInto),
+          eq(statusPeriod.status, 'terminated'),
+          eq(decision.terminationReasonId, death.id),
         ),
-    );
-    return new Map(found.map(({ personId, since }) => [personId, since]));
+      )
+      .getSQL();
   }
 
   /** The day of a Form that follows another is bound by the same rule as that of a decision. */

@@ -92,6 +92,13 @@ export const followUpLists: readonly FollowUpList[] = [
       status,
     ],
   }),
+  list<'guardians'>({
+    path: 'guardians',
+    needs: 'follow_up.guardians',
+    title: 'followUp:guardians.title',
+    explanation: 'followUp:guardians.explanation',
+    columns: [{ ...section, main: true }, status],
+  }),
   list<'sections'>({
     path: 'sections',
     needs: 'follow_up.sections',

@@ -317,7 +317,9 @@ export class People {
 
   /** One page of everyone of whom `where` holds. For `PeopleFinder`, which knows who may see whom. */
   async page({ where, order, page, day }: Wanted & { page: number }): Promise<PeoplePage> {
-    const items = await this.#onDay(day, { isIncomplete: isIncomplete(day) })
+    const items = await this.#onDay(day, {
+      isIncomplete: isIncomplete(day, await this.standings.deaths()),
+    })
       .where(where)
       .orderBy(...order)
       .limit(PAGE_SIZE)
@@ -380,7 +382,7 @@ export class People {
   async profile(id: string): Promise<Required<PersonProfile>> {
     const summary = await this.require(id);
     const [row] = await this.database.connection
-      .select(knownColumns)
+      .select(knownColumns(await this.standings.deaths()))
       .from(person)
       .where(eq(person.id, id));
     if (!row) throw await this.whyGone(id);

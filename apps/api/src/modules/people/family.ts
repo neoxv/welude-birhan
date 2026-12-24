@@ -84,11 +84,16 @@ export class Family {
     const phones = await this.#phonesOf(others);
     // Last, so that whoever is still there now was there before.
     const people = await this.people.stillThere([personId, ...others]);
+    const deaths = await this.standings.deathsOf(others);
 
     // A birth date that is corrected can turn a parent on record into a child.
     const isResponsible = (tie: Tie) =>
       (tie.isPrimaryGuardian || responsible.includes(tie.relationshipId)) &&
       !isMinor(people.get(tie.relativeId)!.birthDate, this.clock.today());
+    // Whoever changes the family is told of a death anyway, if they choose that person as guardian.
+    const mayKnowOf = (id: string) =>
+      access.may('basic_details.view', people.get(id)!) ||
+      access.may('personal_details.edit', people.get(personId)!);
     const namesOf = (id: string) => {
       const { givenName, fatherName, grandfatherName } = people.get(id)!;
       return { givenName, fatherName, grandfatherName };
@@ -119,6 +124,7 @@ export class Family {
               ...shown(tie, otherId),
               isResponsible: isResponsible(tie),
               phones: isResponsible(tie) ? phones.get(otherId)! : null,
+              ...(mayKnowOf(otherId) && { hasDied: deaths.has(otherId) }),
             };
           }),
       ).sort((a, b) => Number(b.isPrimaryGuardian) - Number(a.isPrimaryGuardian)),
@@ -375,7 +381,7 @@ export class Family {
    */
   async requireEssentials(personId: string): Promise<void> {
     const [known] = await this.database.connection
-      .select(knownColumns)
+      .select(knownColumns())
       .from(person)
       .where(eq(person.id, personId));
     const [lacking] = lackingEssentials(known!, this.clock.today());

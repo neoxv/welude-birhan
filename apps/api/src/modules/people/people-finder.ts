@@ -144,6 +144,7 @@ export class PeopleFinder {
         isPersonal ? mayKnow : undefined,
         registeredOnly ? isRegistered(day) : undefined,
         ...conditionsOf(filters, day),
+        filters.profile && isIncomplete(day, await this.standings.deaths()),
         found?.matches,
       ),
       mayKnow,
@@ -196,7 +197,7 @@ const isLearner = (day: IsoDate) =>
 const isRegistered = (day: IsoDate) => or(isMember, isLearner(day));
 
 function conditionsOf(filters: PeopleFilters, day: IsoDate): (SQL | undefined)[] {
-  const { sectionId, kind, category, status, minAge, maxAge, profile } = filters;
+  const { sectionId, kind, category, status, minAge, maxAge } = filters;
   const { gender, educationLevelId, occupationId, employmentId } = filters;
   return [
     sectionId && eq(sectionPeriod.sectionId, sectionId),
@@ -210,7 +211,6 @@ function conditionsOf(filters: PeopleFilters, day: IsoDate): (SQL | undefined)[]
     educationLevelId && eq(person.educationLevelId, educationLevelId),
     occupationId && eq(person.occupationId, occupationId),
     employmentId && eq(person.employmentId, employmentId),
-    profile && isIncomplete(day),
   ].map((condition) => condition || undefined);
 }
 

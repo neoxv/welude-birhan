@@ -101,7 +101,15 @@ function Relatives({ person, relatives, mayEdit, onDone }: RelativesProps) {
           rows={relatives}
           rowKey={({ id }) => id}
           columns={[
-            { label: t('people:fields.name'), cell: (tie) => <Name tie={tie} /> },
+            {
+              label: t('people:fields.name'),
+              cell: (tie) => (
+                <>
+                  <Name tie={tie} />
+                  {tie.hasDied && ` (${t('family:hasDied')})`}
+                </>
+              ),
+            },
             { label: t('family:relationship'), cell: relationshipName },
             {
               label: t('family:phones'),
