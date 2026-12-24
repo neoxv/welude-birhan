@@ -21,6 +21,12 @@ import { FieldGroupsInterceptor } from './platform/field-groups.interceptor.ts';
 import { PlatformModule } from './platform/platform.module.ts';
 import { SafeLogger } from './platform/safe-log.ts';
 
+/**
+ * How long a connection may be idle, in milliseconds. The proxy uses one again for up to 2 minutes, and
+ * has to be the first to close it: a request that meets a closed connection is never answered.
+ */
+const IDLE_CONNECTION = 130_000;
+
 /** The whole application as a Nest module. The setup command uses it without the HTTP server. */
 export async function createRootModule(
   config: Config,
@@ -81,6 +87,7 @@ export async function createApp(
     new StandardSchemaSerializerInterceptor(reflector),
     new FieldGroupsInterceptor(reflector),
   );
+  app.getHttpServer().keepAliveTimeout = IDLE_CONNECTION;
   app.enableShutdownHooks();
   publishOpenApi(app);
   return app;

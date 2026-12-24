@@ -12,6 +12,6 @@ export { Standings } from './standings.ts';
 export { Registration } from './registration.ts';
 export { type CallingOffBy, SectionMoves } from './section-moves.ts';
 export { Duplicates } from './duplicates.ts';
-export type { KnownPeople, Match, Someone } from './known-people.ts';
+export { KnownPeople, type Match, type Someone } from './known-people.ts';
 export { beginningsOf, soundAlike, soundKey } from './sounds.ts';
 export { personIds } from './person-ids.ts';
