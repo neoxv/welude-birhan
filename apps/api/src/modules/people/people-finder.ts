@@ -36,7 +36,7 @@ import {
   type PersonOnDay,
 } from './people.ts';
 import { covers } from './section-periods.ts';
-import { oldPaperId, standing } from './standings.ts';
+import { everyNumber, everyPaperId, standing } from './standings.ts';
 import { familyTie, person, sectionPeriod } from './tables.ts';
 
 /** Which people a question is about, besides the search. */
@@ -212,21 +212,27 @@ function conditionsOf(filters: PeopleFilters, day: IsoDate): (SQL | undefined)[]
   ].map((condition) => condition || undefined);
 }
 
-/** The whole number or its beginning, with the letter of the Section or without. */
+/**
+ * The whole number or its beginning, with the letter of the Section or without. Also a number that
+ * they had before two records of them were joined.
+ */
 function hasMemberNumber(text: string): SQL | undefined {
   const typed = text.replace(/[\s-]/g, '').toUpperCase();
   if (!/^[A-Z]?\d{2,}$/.test(typed)) return undefined;
-  const number = sql`replace(${standing.memberNumber}, '-', '')`;
-  return /^\d/.test(typed)
-    ? sql`starts_with(substr(${number}, 2), ${typed})`
-    : sql`starts_with(${number}, ${typed})`;
+  const number = sql`replace(number, '-', '')`;
+  return sql`EXISTS (SELECT 1 FROM unnest(${everyNumber}) number WHERE ${
+    /^\d/.test(typed)
+      ? sql`starts_with(substr(${number}, 2), ${typed})`
+      : sql`starts_with(${number}, ${typed})`
+  })`;
 }
 
 /** The ID or a part of it, compared as by `paperIdKey`. */
 function hasOldPaperId(text: string): SQL | undefined {
   const typed = paperIdKey(text);
   if (typed.length < 2) return undefined;
-  return sql`strpos(lower(regexp_replace(${oldPaperId}, '[[:space:]./_-]', '', 'g')), ${typed}) > 0`;
+  return sql`EXISTS (SELECT 1 FROM unnest(${everyPaperId}) paper_id
+    WHERE strpos(lower(regexp_replace(paper_id, '[[:space:]./_-]', '', 'g')), ${typed}) > 0)`;
 }
 
 /** What phones are compared with: the beginning of an international number, or some of the digits. */

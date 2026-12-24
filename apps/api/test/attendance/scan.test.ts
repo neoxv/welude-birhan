@@ -12,6 +12,7 @@ import type { TestClient } from '../support/client.ts';
 import { record, signInAsHrHead, suspension, termination } from '../support/decisions.ts';
 import { CHILD_FORM, fileForm, FIRST_SEMESTER } from '../support/membership.ts';
 import { HANA, register, YONAS } from '../support/people.ts';
+import { queryAsOwner } from '../support/postgres.ts';
 import type { TestSystem } from '../support/system.ts';
 import { test } from '../support/test.ts';
 import { signInWith, YOUTH } from '../support/users.ts';
@@ -152,6 +153,7 @@ describe('a refused card', () => {
           memberNumber: null,
           sectionId: expect.any(String),
         },
+        record: null,
       },
     ]);
     expect((await operator.get(`${SESSIONS}/${id}`)).body.present).toBe(0);
@@ -186,6 +188,50 @@ describe('a refused card', () => {
     expect((await scan(operator, next, yonasCard)).body.reason).toBe('member_terminated');
   });
 
+  test('says when its owner was recorded already, if they were', async ({ system }) => {
+    const { officer, operator, id, hana, yonas, yonasCard, hanasCard } = await atTheDoor(system);
+    await fileForm(officer, yonas, FIRST_SEMESTER);
+    await cancel(officer, hana, (await cardOf(officer, hana)).code.id);
+    const [hanasNext] = await codesOf(officer, hana);
+    const [first, second] = [
+      (await scan(operator, id, hanasNext)).body.record,
+      (await scan(operator, id, yonasCard)).body.record,
+    ];
+    const hrHead = await signInAsHrHead(system);
+    await record(hrHead, yonas, await termination(hrHead, '2026-12-20'));
+    system.clock.advance({ minutes: 40 });
+
+    expect((await scan(operator, id, hanasCard)).body).toMatchObject({
+      ...{ outcome: 'refused', reason: 'card_cancelled', person: { id: hana } },
+      record: { ...first, recordedAt: '2026-12-20T05:55:00.000Z' },
+    });
+    expect((await scan(operator, id, yonasCard)).body).toMatchObject({
+      ...{ outcome: 'refused', reason: 'member_terminated', person: { id: yonas } },
+      record: second,
+    });
+    expect((await operator.get(`${SESSIONS}/${id}`)).body).toMatchObject({ present: 2, late: 0 });
+    expect(await auditEntries(system, 'attendance.person_checked_in')).toHaveLength(2);
+  });
+
+  test('of someone who is only a relative of others does not say whose it is', async ({
+    system,
+  }) => {
+    const { operator, id, hana, hanasCard } = await atTheDoor(system);
+    // No card can be printed for them, so this gives them Hana's.
+    await queryAsOwner(
+      system.database,
+      `UPDATE cards.code SET person_id = (SELECT id FROM people.person WHERE given_name = 'Sara')
+       WHERE person_id = '${hana}'`,
+    );
+
+    const { status, body } = await scan(operator, id, hanasCard);
+
+    expect([status, body]).toEqual([
+      200,
+      { outcome: 'refused', reason: 'not_registered', person: null, record: null },
+    ]);
+  });
+
   test('that nobody ever had is refused, whatever it says', async ({ system }) => {
     const { operator, id, hanasCard } = await atTheDoor(system);
 
@@ -200,7 +246,7 @@ describe('a refused card', () => {
       const { status, body } = await scan(operator, id, text);
       expect([status, body]).toEqual([
         200,
-        { outcome: 'refused', reason: 'card_unknown', person: null },
+        { outcome: 'refused', reason: 'card_unknown', person: null, record: null },
       ]);
     }
     for (const text of [undefined, null, 7, 'x'.repeat(7090)]) {

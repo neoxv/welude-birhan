@@ -49,6 +49,8 @@ interface Entry {
   id: string;
   changedAt: string;
   username: string;
+  /** It was made to a record that was joined with this one. */
+  isOfOther: boolean;
   /** Null if none was needed, and undefined if the user may not see it. */
   reason?: string | null | undefined;
   changes: { field: Field; old: PastValue; new: PastValue }[];
@@ -70,7 +72,15 @@ export function HistoryTable({ entries }: { entries: Entry[] }) {
       columns={[
         { label: t('editing:history.when'), cell: ({ changedAt }) => showMoment(changedAt) },
         { label: t('editing:history.user'), cell: ({ username }) => username },
-        { label: t('editing:history.detail'), cell: ({ change }) => label(change.field) },
+        {
+          label: t('editing:history.detail'),
+          cell: ({ change, isOfOther }) => (
+            <>
+              {label(change.field)}
+              {isOfOther && <small>{t('editing:history.ofOther')}</small>}
+            </>
+          ),
+        },
         {
           label: t('editing:history.old'),
           cell: ({ change }) => <Recorded>{show(change.field, change.old)}</Recorded>,

@@ -5,8 +5,9 @@ import { type SQL, sql } from 'drizzle-orm';
 
 /**
  * Gives a query with the standing of every Member on a day: the columns `person_id`,
- * `member_number`, `old_paper_id`, `category` and `status`, and one row for each Member. It is joined to the
- * people, so it must be one that the database can plan together with them.
+ * `member_number`, `old_paper_id`, `category` and `status`, and one row for each Member. The lists
+ * `other_numbers` and `other_paper_ids` hold what they had before two records of them were joined. It
+ * is joined to the people, so it must be one that the database can plan together with them.
  */
 export type StandingSource = (day: IsoDate) => SQL;
 
@@ -39,5 +40,6 @@ export const standing = {
   status: sql<Status | null>`standing.status`,
 };
 
-/** To search by. It is not shown in a list. */
-export const oldPaperId = sql<string | null>`standing.old_paper_id`;
+/** To search by, as lists that may be empty. They are not shown. */
+export const everyNumber = sql`(standing.member_number || standing.other_numbers)`;
+export const everyPaperId = sql`(standing.old_paper_id || standing.other_paper_ids)`;

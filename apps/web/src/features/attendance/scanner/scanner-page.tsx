@@ -1,7 +1,7 @@
-import { useQuery } from '@tanstack/react-query';
+import { onlineManager, useQuery } from '@tanstack/react-query';
 import type { SessionDetails } from '@wbssms/shared/attendance';
 import { dateInAddisAbaba, timeInAddisAbaba } from '@wbssms/shared/calendar';
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { useDates } from '../../../dates.ts';
@@ -20,8 +20,12 @@ export function ScannerPage() {
   const { t } = useTranslation();
   const { id = '' } = useParams();
   const { data: session, error, failureCount, fetchStatus, refetch } = useQuery(sessionQuery(id));
-  // It asks every few seconds, so this follows the connection.
-  const isConnected = failureCount === 0 && fetchStatus !== 'paused';
+  // It asks every few seconds, so this follows the connection. The browser knows some losses at once.
+  const isOnline = useSyncExternalStore(
+    (onChange) => onlineManager.subscribe(onChange),
+    () => onlineManager.isOnline(),
+  );
+  const isConnected = isOnline && failureCount === 0 && fetchStatus !== 'paused';
   const title = t('attendance:scanner.title', { program: session?.program.name ?? '' });
 
   return (
@@ -35,7 +39,7 @@ export function ScannerPage() {
         <Link to={`/attendance/sessions/${id}`}>{t('attendance:scanner.toSession')}</Link>
       </header>
       {session ? (
-        <Scanner session={session} />
+        <Scanner session={session} isConnected={isConnected} />
       ) : error ? (
         <Failure error={error} onRetry={() => void refetch()} />
       ) : (
@@ -47,11 +51,11 @@ export function ScannerPage() {
 
 type Mode = 'start' | 'camera' | 'name';
 
-function Scanner({ session }: { session: SessionDetails }) {
+function Scanner({ session, isConnected }: { session: SessionDetails; isConnected: boolean }) {
   const { t } = useTranslation();
   const { showMoment } = useDates();
   const [mode, setMode] = useState<Mode>('start');
-  const scans = useScans(session.id);
+  const scans = useScans(session.id, isConnected);
 
   const goTo = (next: Mode) => {
     allowSound();
@@ -68,6 +72,7 @@ function Scanner({ session }: { session: SessionDetails }) {
 
   const isTaking = takesAttendance(session);
   const hasResult = scans.isWaiting || scans.result || scans.error;
+  const hasPast = mode !== 'name' && scans.past.length > 0;
   return (
     <>
       <dl className={styles.counts} aria-label={t('attendance:session.counts')}>
@@ -85,7 +90,7 @@ function Scanner({ session }: { session: SessionDetails }) {
         <p className={styles.main}>{t('attendance:scanner.startHint')}</p>
       )}
       {isTaking && mode === 'camera' && <Camera onSeen={scans.onSeen} />}
-      {(mode === 'camera' || hasResult) && <Result {...scans} showTime={showTime} />}
+      {(mode === 'camera' || hasResult || hasPast) && <Result {...scans} showTime={showTime} />}
       {isTaking && mode === 'name' && <ByName sessionId={session.id} />}
       {isTaking && (
         <div className={styles.controls}>

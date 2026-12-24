@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, type SQL } from 'drizzle-orm';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
@@ -17,8 +17,9 @@ export interface FoundCode {
 }
 
 /**
- * The codes on Member Cards. A code belongs to a person, who has at most one that works, and keeps
- * it when they become a Member. What a QR code holds must never be logged or sent in an answer: it
+ * The codes on Member Cards. A code belongs to a person, who has at most one that works and is printed,
+ * and keeps it when they become a Member. If two records of a person were joined, the code of the
+ * other works as well, as an extra one. What a QR code holds must never be logged or sent in an answer: it
  * leaves the system only on a printed card.
  */
 @Injectable()
@@ -57,7 +58,7 @@ export class CardCodes {
           .insert(code)
           .values(lacking.slice(start, start + AT_ONCE).map((personId) => this.#newCode(personId)))
           // Someone else may have been given one a moment ago.
-          .onConflictDoNothing({ target: code.personId, where: isNull(code.cancelledAt) })
+          .onConflictDoNothing({ target: code.personId, where: worksAndIsPrinted })
           .returning({ id: code.id, personId: code.personId });
         await this.audit.recordChanges(
           given.map(({ id, personId }) => ({
@@ -69,6 +70,15 @@ export class CardCodes {
         );
       }
     });
+  }
+
+  /** How many codes of this person work beside the one that is printed. */
+  async extraOf(personId: string): Promise<number> {
+    const found = await this.database.connection
+      .select({ id: code.id })
+      .from(code)
+      .where(and(eq(code.personId, personId), isNull(code.cancelledAt), eq(code.isExtra, true)));
+    return found.length;
   }
 
   /** The latest code of each of these people who ever had one, which may be a cancelled one. */
@@ -84,7 +94,7 @@ export class CardCodes {
       .from(code)
       .where(inArray(code.personId, [...personIds]))
       // One that works comes first, even if another was issued at the same moment.
-      .orderBy(code.personId, desc(isNull(code.cancelledAt)), desc(code.issuedAt));
+      .orderBy(code.personId, desc(worksAndIsPrinted!), desc(code.issuedAt));
     return new Map(found.map((row) => [row.personId, row]));
   }
 
@@ -104,23 +114,29 @@ export class CardCodes {
   }
 
   /**
-   * Stops the code at once and for ever. Refuses if it is not the one that works for this person: a
-   * second officer with an old page must not stop the new card that the first has just printed.
+   * Stops the code at once and for ever, and any extra one with it: nobody can tell which of the
+   * cards was lost. Refuses if it is not the one that works for this person: a second officer with an
+   * old page must not stop the new card that the first has just printed.
    */
   async cancel(personId: string, codeId: string): Promise<void> {
     await this.database.transaction(async () => {
-      const cancelled = await this.database.connection
-        .update(code)
-        .set({ cancelledAt: this.clock.now(), encryptedToken: null })
-        .where(and(eq(code.id, codeId), eq(code.personId, personId), isNull(code.cancelledAt)))
-        .returning({ id: code.id });
+      const stop = (which: SQL | undefined) =>
+        this.database.connection
+          .update(code)
+          .set({ cancelledAt: this.clock.now(), encryptedToken: null })
+          .where(and(eq(code.personId, personId), isNull(code.cancelledAt), which))
+          .returning({ id: code.id });
+      const cancelled = await stop(and(eq(code.id, codeId), eq(code.isExtra, false)));
       if (cancelled.length === 0) throw codeChanged();
-      await this.audit.recordChange({
-        action: 'cards.code_cancelled',
-        recordType: 'cards.code',
-        recordId: codeId,
-        personId,
-      });
+      cancelled.push(...(await stop(eq(code.isExtra, true))));
+      await this.audit.recordChanges(
+        cancelled.map(({ id }) => ({
+          action: 'cards.code_cancelled',
+          recordType: 'cards.code',
+          recordId: id,
+          personId,
+        })),
+      );
     });
   }
 
@@ -141,11 +157,14 @@ export class CardCodes {
     const query = this.database.connection
       .select({ id: code.id, personId: code.personId, encryptedToken: code.encryptedToken })
       .from(code)
-      .where(and(inArray(code.personId, [...personIds]), isNull(code.cancelledAt)));
+      .where(and(inArray(code.personId, [...personIds]), worksAndIsPrinted));
     const found = await (lock ? query.for('share') : query);
     return new Map(found.map((row) => [row.personId, row]));
   }
 }
+
+/** A person has at most one of these, which the database ensures. */
+const worksAndIsPrinted = and(isNull(code.cancelledAt), eq(code.isExtra, false));
 
 /** Somebody else has cancelled the code a moment ago. */
 export const codeChanged = () =>

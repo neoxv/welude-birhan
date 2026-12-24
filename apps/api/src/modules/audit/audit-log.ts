@@ -6,7 +6,7 @@ import type {
   AuditSearch,
 } from '@wbssms/shared/audit';
 import { startOfDay } from '@wbssms/shared/calendar';
-import { and, desc, eq, gte, lt, type SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lt, type SQL, sql } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import { ApiError } from '../../platform/api-error.ts';
@@ -34,7 +34,7 @@ export class AuditLog {
         'The last day is before the first',
       );
     }
-    const personId = search.person && (await this.#personId(search.person));
+    const personIds = search.person && (await this.#personIds(search.person));
 
     // One more than a page holds shows whether another follows.
     const rows = await this.database.connection
@@ -43,7 +43,7 @@ export class AuditLog {
       .where(
         and(
           userId ? eq(entry.actorId, userId) : undefined,
-          personId ? eq(entry.personId, personId) : undefined,
+          personIds ? inArray(entry.personId, personIds) : undefined,
           recordType ? eq(entry.recordType, recordType) : undefined,
           recordId ? eq(entry.recordId, recordId) : undefined,
           action ? eq(entry.action, action) : undefined,
@@ -119,9 +119,10 @@ export class AuditLog {
     return { id, username: latest!.username! };
   }
 
-  async #personId(person: string): Promise<string> {
-    if (z.uuid().safeParse(person).success) return person;
-    const id = await this.names.idOf(PERSON, person);
+  /** Several, if records of the person were joined. */
+  async #personIds(person: string): Promise<string[]> {
+    const isId = z.uuid().safeParse(person).success;
+    const id = isId ? person : await this.names.idOf(PERSON, person);
     if (!id) {
       throw new ApiError(
         HttpStatus.NOT_FOUND,
@@ -129,7 +130,7 @@ export class AuditLog {
         'Nobody has this Member Number',
       );
     }
-    return id;
+    return this.names.everyIdOf(PERSON, id);
   }
 
   async #olderThan(id: string): Promise<SQL> {

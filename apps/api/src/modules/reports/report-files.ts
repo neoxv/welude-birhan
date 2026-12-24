@@ -104,7 +104,7 @@ export class ReportFiles {
         await this.#requireStill(access);
         left.throwIfAborted();
         // From here on the log says that the file was given out, whatever happens.
-        if (detailed.length > 0) await this.views.record(...detailed);
+        if (detailed.length > 0) await this.views.record(detailed);
         await this.audit.recordEvent({
           action: 'reports.exported',
           details: {

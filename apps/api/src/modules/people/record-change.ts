@@ -47,7 +47,12 @@ export function requireReason(changes: readonly FieldChange[], reason: string | 
 }
 
 /** The columns that say who made a change, and when. */
-export function madeNow(personId: string, clock: Clock, actor: CurrentActor) {
+export function madeNow(
+  personId: string,
+  clock: Clock,
+  actor: CurrentActor,
+  mergeId: string | null = null,
+) {
   const user = actor.get();
   if (!user) throw new Error('Only a user can change a person');
   return {
@@ -56,5 +61,18 @@ export function madeNow(personId: string, clock: Clock, actor: CurrentActor) {
     changedAt: clock.now(),
     changedBy: user.id,
     username: user.username,
+    mergeId,
   };
 }
+
+/** Of a merge: why it was made, and its id. */
+export interface MergeMade {
+  id: string;
+  reason: string;
+}
+
+/** What the other record said and this one does not, once the two are joined. */
+export const notKept = <T extends { [K in keyof T]: PastValue }>(other: T, after: T) =>
+  fieldChanges(other, after).filter(({ old }) =>
+    Array.isArray(old) ? old.length > 0 : old !== null,
+  );

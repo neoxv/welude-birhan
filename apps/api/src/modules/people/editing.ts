@@ -6,8 +6,9 @@ import {
   type DetailsToEdit,
   type EditableDetails,
 } from '@wbssms/shared/editing';
+import { joinedDetails, type Merge } from '@wbssms/shared/merging';
 import { Names } from '@wbssms/shared/people';
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq, sql } from 'drizzle-orm';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { CurrentActor } from '../../platform/current-actor.ts';
@@ -21,6 +22,8 @@ import {
   type FieldChange,
   fieldChanges,
   madeNow,
+  type MergeMade,
+  notKept,
   requireReason,
   requireSameVersion,
 } from './record-change.ts';
@@ -85,6 +88,49 @@ export class Editing {
     if (changed.length > 0) await this.#store(row, columns, null, changed);
   }
 
+  /**
+   * Joins the details of two records of one person, as an officer chose, and gives the history of the
+   * one to the other. What the other record said and is not kept is in the history too. Call it in the
+   * transaction of the merge.
+   */
+  async join(
+    keptId: string,
+    mergedId: string,
+    choices: Merge['choices'],
+    { id: mergeId, reason }: MergeMade,
+  ): Promise<void> {
+    const kept = await this.#row(keptId);
+    const before = editable(kept);
+    const other = editable(await this.#row(mergedId));
+    const after = asStored(
+      joinedDetails({ id: keptId, details: before }, { id: mergedId, details: other }, choices),
+      before,
+      this.clock.today(),
+    );
+    await this.database.connection
+      .update(detailChange)
+      .set({ personId: keptId, mergeId: sql`coalesce(${detailChange.mergeId}, ${mergeId})` })
+      .where(eq(detailChange.personId, mergedId));
+    const changed = fieldChanges(before, after);
+    // Also if nothing changed, so that a form which is open now is not saved over the merge.
+    await this.#store(kept, columnsOf(after), reason, changed);
+    const lost = notKept(other, after);
+    if (lost.length > 0) {
+      await this.database.connection.insert(detailChange).values({
+        ...madeNow(keptId, this.clock, this.actor, mergeId),
+        ...{ reason, changes: lost },
+      });
+    }
+    if (changed.length === 0) return;
+    await this.audit.recordChange({
+      action: 'people.details_changed',
+      recordType: 'people.person',
+      recordId: keptId,
+      personId: keptId,
+      changes: changesBetween(columnsOf(before), columnsOf(after), { sensitive: 'all' }),
+    });
+  }
+
   /** Every save, the latest first. The names are apart, because more people may see them. */
   async history(personId: string) {
     const rows = await this.database.connection
@@ -92,8 +138,9 @@ export class Editing {
       .from(detailChange)
       .where(eq(detailChange.personId, personId))
       .orderBy(desc(detailChange.sequence));
-    return rows.map(({ id, changedAt, username, reason, changes }) => ({
+    return rows.map(({ id, changedAt, username, mergeId, reason, changes }) => ({
       id,
+      isOfOther: mergeId !== null,
       changedAt: changedAt.toISOString(),
       username,
       reason,
@@ -112,6 +159,7 @@ export class Editing {
       .update(person)
       .set({ ...columns, version: version + 1 })
       .where(eq(person.id, id));
+    if (changes.length === 0) return;
     await this.database.connection
       .insert(detailChange)
       .values({ ...madeNow(id, this.clock, this.actor), reason, changes });

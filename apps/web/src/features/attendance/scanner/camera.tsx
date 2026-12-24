@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../../ui/button.tsx';
-import { loadDecoder, readCodes } from './decoder.ts';
+import { loadDecoder, type Look, NOTHING, readCodes } from './decoder.ts';
 import styles from './scanner.module.css';
 
 /** Why there is no picture. Each has a text at `attendance:scanner.camera`. */
@@ -23,9 +23,9 @@ const LOOK_EVERY_MS = 120;
 
 /**
  * The picture of the camera on the back. While it is on the page, it says several times a second
- * which codes it sees, also when there are none.
+ * what it sees, also when that is nothing.
  */
-export function Camera({ onSeen }: { onSeen: (codes: string[]) => void }) {
+export function Camera({ onSeen }: { onSeen: (look: Look) => void }) {
   const { t } = useTranslation();
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<Problem | 'starting' | 'running'>('starting');
@@ -63,8 +63,8 @@ export function Camera({ onSeen }: { onSeen: (codes: string[]) => void }) {
         if (!isOver()) setState('running');
         while (!isOver()) {
           const started = performance.now();
-          const codes = document.hidden ? [] : await readCodes(element);
-          if (!isOver()) seen(codes);
+          const look = document.hidden ? NOTHING : await readCodes(element);
+          if (!isOver()) seen(look);
           // A slow phone gets as much time for everything else as this takes.
           const took = performance.now() - started;
           await new Promise((resolve) => setTimeout(resolve, Math.max(took, LOOK_EVERY_MS - took)));

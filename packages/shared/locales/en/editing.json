@@ -38,7 +38,8 @@
     "old": "Before",
     "new": "After",
     "reason": "Reason",
-    "noReason": "Filled in"
+    "noReason": "Filled in",
+    "ofOther": "In the record that was joined with this one"
   },
   "errors": {
     "changed_meanwhile": "Someone else has changed this record since you opened it. Nothing of yours is saved. Open it again to see it as it is now.",

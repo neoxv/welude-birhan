@@ -8,6 +8,8 @@ export interface RecordNaming {
   namesOf: (ids: string[]) => Promise<Map<string, string>>;
   /** The id of the record with this name, if a search by name should find it. */
   idOf?: (name: string) => Promise<string | undefined>;
+  /** Every id under which this record is in the log, if there can be several. */
+  everyIdOf?: (id: string) => Promise<string[]>;
 }
 
 /**
@@ -36,6 +38,11 @@ export class RecordNames {
 
   async idOf(recordType: string, name: string): Promise<string | undefined> {
     return this.#namings.get(recordType)?.idOf?.(name);
+  }
+
+  /** Every id of the same record. An entry keeps the one that was right when it was written. */
+  async everyIdOf(recordType: string, id: string): Promise<string[]> {
+    return (await this.#namings.get(recordType)?.everyIdOf?.(id)) ?? [id];
   }
 
   /** Looks up the names of many records, with one question for each kind. */
