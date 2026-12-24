@@ -230,6 +230,25 @@ describe('the audit log', () => {
     expect(JSON.stringify(entries)).not.toContain(hana.memberNumber);
   });
 
+  test('says that a filter by Category or Status was used, but not which', async () => {
+    const search = { category: 'child', status: 'suspended', kind: 'member' };
+    await saved(officer, 'members/list', { format: 'csv', search });
+    await saved(officer, 'members/summary', { format: 'xlsx', search });
+
+    const entries = await logged();
+    const hidden = { sensitive: true };
+    for (const { details } of entries) {
+      expect(details).toMatchObject({ category: hidden, status: hidden, kind: 'member' });
+    }
+    expect(entries).toHaveLength(2);
+    expect(JSON.stringify(entries)).not.toMatch(/child|suspended/);
+
+    const auditor = await signInWith(system, { role: 'auditor' });
+    const { items } = (await auditor.get('/api/audit-log/entries?action=reports.exported')).body;
+    const { body } = await auditor.get(`/api/audit-log/entries/${items[0].id}`);
+    expect(body.details).toMatchObject({ category: hidden, status: hidden });
+  });
+
   test('has a view of each child, and of each guardian of one, whose details are given out', async () => {
     const search = { sectionId: CHILDREN };
     await saved(officer, 'members/list', { format: 'xlsx', search });

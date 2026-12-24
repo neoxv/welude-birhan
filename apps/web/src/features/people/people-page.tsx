@@ -6,6 +6,7 @@ import { Link } from 'react-router';
 import { listsQuery, sectionsQuery } from '../../school.ts';
 import { Failure } from '../../ui/failure.tsx';
 import { Page } from '../../ui/page.tsx';
+import { Pages } from '../../ui/pages.tsx';
 import { Table } from '../../ui/table.tsx';
 import { IncompleteMark } from '../family/missing.tsx';
 import { useAccess } from '../identity/session.ts';
@@ -135,17 +136,7 @@ export function PeoplePage() {
               ]}
             />
           )}
-          {(pages > 1 || page > 1) && (
-            <nav aria-label={t('people:list.pages')} className={styles.pages}>
-              {page > 1 && (
-                <Link to={addressOf(search, page - 1)}>{t('people:list.previous')}</Link>
-              )}
-              <span>{t('people:list.page', { page, pages })}</span>
-              {page < pages && (
-                <Link to={addressOf(search, page + 1)}>{t('people:list.next')}</Link>
-              )}
-            </nav>
-          )}
+          <Pages page={page} pages={pages} addressOf={(other) => addressOf(search, other)} />
         </div>
       )}
     </Page>

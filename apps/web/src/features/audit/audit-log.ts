@@ -79,6 +79,7 @@ export function useAuditTexts() {
       return stored.map((item) => value(area, field, item, names)).join(', ');
     }
     if (typeof stored === 'object') {
+      if ('sensitive' in stored) return t('audit:entry.notKept');
       const approximate = RecordedDate.safeParse(stored);
       return approximate.success ? showDate(approximate.data) : JSON.stringify(stored);
     }

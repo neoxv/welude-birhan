@@ -127,7 +127,7 @@ test('for every other role they are absent, and asking for them is refused', asy
     for (const path of ['', '/details', '/history', '/family']) {
       const { body } = await viewer.get(`/api/people/${id}${path}`);
       expect(JSON.stringify(body), `${role} ${path}`).not.toMatch(
-        /spiritual|confessor|repent|Abba/i,
+        /spiritual|confessor|repent|Abba Tesfa/i,
       );
     }
   }

@@ -1,6 +1,7 @@
 import type { Type } from '@nestjs/common';
 import { createApp } from '../../src/create-app.ts';
 import { AccountProtection, Accounts } from '../../src/modules/identity/index.ts';
+import { DailyJobs } from '../../src/platform/daily-jobs.ts';
 import { missingAuditTexts } from './audit.ts';
 import { TestClient } from './client.ts';
 import { createDatabase, type TestDatabase } from './postgres.ts';
@@ -44,6 +45,12 @@ export interface TestSystem {
   signInAsAdministrator: () => Promise<TestClient>;
   /** Turns on the rules that `RELAXED` leaves out, as they always are in the real system. */
   protectAccounts: (fully?: boolean) => void;
+  /** Does what the real system does once a day by itself. Fails if a job fails. */
+  runDailyJobs: () => Promise<void>;
+  /** Lets the daily jobs run by themselves, as in the real system. */
+  startDailyJobs: (checkEvery: number) => void;
+  /** Another copy of the API on the same database and clock. Stop it before the system. */
+  startCopy: () => Promise<Pick<TestSystem, 'url' | 'runDailyJobs' | 'stop'>>;
   /** Fails if the audit log holds something that an Auditor could not read. */
   stop: () => Promise<void>;
 }
@@ -55,11 +62,8 @@ export async function startTestSystem({
 }: Options = {}): Promise<TestSystem> {
   const clock = new SettableClock(now);
   const database = await createDatabase();
-  const app = await createApp(
-    { databaseUrl: database.applicationUrl, encryptionKey: TEST_KEY, port: 0 },
-    clock,
-    modules,
-  );
+  const config = { databaseUrl: database.applicationUrl, encryptionKey: TEST_KEY, port: 0 };
+  const app = await createApp(config, clock, modules);
   // The setup command itself is tested in first-administrator.test.ts; starting it here for every
   // test would take longer than most tests do.
   if (administrator) await app.get(Accounts).createFirstSystemAdministrator(ADMINISTRATOR);
@@ -93,6 +97,17 @@ export async function startTestSystem({
     signIn,
     signInAsAdministrator: () => signIn(ADMINISTRATOR),
     protectAccounts,
+    runDailyJobs: () => app.get(DailyJobs).run(),
+    startDailyJobs: (checkEvery) => app.get(DailyJobs).start(checkEvery),
+    startCopy: async () => {
+      const copy = await createApp(config, clock, modules);
+      await copy.listen(0, '127.0.0.1');
+      return {
+        url: await copy.getUrl(),
+        runDailyJobs: () => copy.get(DailyJobs).run(),
+        stop: () => copy.close(),
+      };
+    },
     stop: async () => {
       const missing = await missingAuditTexts(database);
       await app.close();

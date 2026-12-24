@@ -125,6 +125,29 @@ test('an Auditor sees and saves totals, and no names', async ({ page, system }) 
   await expect(page.getByRole('table')).toHaveCount(0);
 });
 
+test('the log tells an Auditor that a filter by Status was used, and not which', async ({
+  page,
+  system,
+}) => {
+  await system.setClock('2026-12-20T09:00:00Z');
+  await signInAs(page, 'records_officer');
+  const { user } = (await (await page.request.get('/api/session')).json()) as {
+    user: { username: string };
+  };
+  const saved = await page.request.post('/api/reports/members/list/file', {
+    data: { format: 'csv', search: { status: 'suspended' } },
+  });
+  expect(saved.ok()).toBe(true);
+  await page.request.delete('/api/session');
+  await signInAs(page, 'auditor');
+
+  await page.goto('/audit?action=reports.exported');
+  await page.getByRole('row').filter({ hasText: user.username }).getByRole('link').first().click();
+  const entry = page.getByRole('complementary', { name: 'The open entry' });
+  await expect(entry.getByText('Used, but not kept in the log')).toBeVisible();
+  await expect(entry.getByText(/Suspended|sensitive/)).toHaveCount(0);
+});
+
 test('a report and its file can be in Amharic', async ({ page, system }) => {
   await system.setClock('2026-12-20T09:00:00Z');
   await signInAs(page, 'records_officer');
