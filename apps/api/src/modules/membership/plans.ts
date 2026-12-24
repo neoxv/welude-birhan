@@ -4,7 +4,7 @@ import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
 import { inForce, planState, withoutChange } from '../../platform/database/periods.ts';
 import type { CallingOffBy } from '../people/index.ts';
-import { brokenSpecialRegular } from './decision-rules.ts';
+import { brokenSpecialRegular, withoutBrokenPlans } from './decision-rules.ts';
 import { Periods } from './periods.ts';
 import { calledOff } from './tables.ts';
 
@@ -52,9 +52,20 @@ export class Plans {
 
   /**
    * The same after two records of the person were joined: what was planned of one Membership may leave
-   * no room for Special Regular that was planned of the other.
+   * no room for Special Regular that was planned of the other. Nor can a Status go on that rested on
+   * one that does not count.
    */
   async settleAfterJoining(membershipId: string): Promise<void> {
+    const before = await this.periods.statuses(membershipId);
+    const categories = await this.periods.categories(membershipId);
+    const { periods, impossible } = withoutBrokenPlans(before, categories, this.clock.today());
+    if (impossible.length > 0) await this.periods.saveStatuses(membershipId, before, periods);
+    for (const decisionId of impossible) {
+      const { startsOn } = before.find(({ changeId }) => changeId === decisionId)!;
+      // The one that it was to follow, whether it counts or not.
+      const last = before.findLast((one) => one.decisionId && one.startsOn < startsOn);
+      if (last) await this.#record(randomUUID(), decisionId, { becauseOf: last.decisionId! });
+    }
     const statuses = await this.periods.statuses(membershipId);
     const cause = inForce(statuses).findLast(({ decisionId }) => decisionId)?.decisionId;
     if (cause) await this.settleSpecialRegular(membershipId, cause);

@@ -19,7 +19,7 @@ import {
   type Recorded,
 } from '../../platform/database/joined-periods.ts';
 import { type Period, withoutPlans } from '../../platform/database/periods.ts';
-import { regularTime } from './decision-rules.ts';
+import { regularTime, withoutBrokenPlans } from './decision-rules.ts';
 import { type CategoryPeriod, Periods, type StatusPeriod } from './periods.ts';
 import { Plans } from './plans.ts';
 import {
@@ -160,9 +160,11 @@ export class MembershipMerge {
       { categories: other?.categories ?? [], statuses: other?.statuses ?? [] },
     ];
     if (all) {
+      const categories = [...all.holding.categories, ...all.other.categories];
+      const statuses = [...all.holding.statuses, ...all.other.statuses];
       return [
-        ...covering([...all.holding.categories, ...all.other.categories]).map(ofCategory),
-        ...covering([...all.holding.statuses, ...all.other.statuses]).map(ofStatus),
+        ...covering(categories).map(ofCategory),
+        ...covering(withoutBrokenPlans(statuses, categories, today).periods).map(ofStatus),
       ];
     }
     const shown = <T extends Period>(periods: readonly T[]) =>

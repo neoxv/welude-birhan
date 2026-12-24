@@ -7,6 +7,7 @@ import {
   linkAccount,
   move,
   periodsOf,
+  readmission,
   record,
   signInAsHrHead,
   suspension,
@@ -256,6 +257,34 @@ describe('once an HR Head has answered', () => {
       ['suspended', '2027-01-07', '2027-03-01'],
       ['active', '2027-03-02', null],
     ]);
+  });
+
+  test('a plan that cannot follow without one that does not count is called off', async () => {
+    const { own, double, pair, seen } = await answered();
+    await record(selam, double, await termination(selam, '2027-02-10'));
+    await record(head, double, readmission('2027-03-01'));
+    await record(head, double, await termination(head, '2027-04-01'));
+    expect(await comparisonOf(officer, own, double)).toEqual(seen);
+    const { standing } = (await comparisonOf(head, own, double)).outcome;
+
+    await join(officer, pair, { state: seen.state });
+
+    // Nobody on leave is admitted again. But they can still leave the school.
+    const after = [
+      ['active', '2026-12-20', '2027-01-09'],
+      ['on_leave', '2027-01-10', '2027-03-31'],
+      ['terminated', '2027-04-01', null],
+    ];
+    expect(await periodsOf(head, own, 'status')).toEqual(after);
+    expect(
+      standing
+        .filter(({ kind }) => kind === 'status')
+        .map(({ value, startsOn, endsOn }) => [value, startsOn, endsOn]),
+    ).toEqual(after);
+    const { items } = (await head.get(`/api/people/${own}/timeline`)).body;
+    expect(items.find(({ value }: { value: string }) => value === 'probation')).toMatchObject({
+      isReplaced: true,
+    });
   });
 
   test('a plan that was made and called off by the one concerned stays called off', async () => {

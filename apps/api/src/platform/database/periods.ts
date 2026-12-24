@@ -138,6 +138,28 @@ export const withPlans = <T extends Period>(
   today: IsoDate,
 ): T[] => plans.reduce<T[]>((now, plan) => withChange(now, plan, today), [...periods]);
 
+/**
+ * The periods without the plans that are not possible, given what is so before each of them. Gives
+ * their ids as well, the first one first.
+ */
+export function withPossiblePlans<T extends Period>(
+  periods: readonly T[],
+  isPossible: (first: T, before: readonly T[]) => boolean,
+  today: IsoDate,
+): { periods: T[]; impossible: string[] } {
+  const { now, plans } = plansApart(periods, today);
+  const refused: [T, ...T[]][] = [];
+  const possible = plans.reduce<T[]>((before, plan) => {
+    if (isPossible(plan[0], before)) return withChange(before, plan, today);
+    refused.push(plan);
+    return before;
+  }, now);
+  return {
+    periods: [...possible, ...refused.flat().map(replaced)],
+    impossible: refused.map(([{ changeId }]) => changeId),
+  };
+}
+
 /** The periods as if this change had never been recorded. Its own cover no day. */
 export const withoutChange = <T extends Period>(periods: readonly T[], changeId: string): T[] =>
   inRow(
