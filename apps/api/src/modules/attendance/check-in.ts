@@ -1,6 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Access } from '@wbssms/shared/access';
 import type {
+  AttendanceRecord,
+  CardRefusal,
   CheckedIn,
   CheckInByName,
   CheckInReason,
@@ -23,6 +25,12 @@ interface Operator {
   user: User;
   access: Access;
 }
+
+const refused = (
+  reason: CardRefusal,
+  person: PersonOnDay | null = null,
+  record: AttendanceRecord | null = null,
+): ScanResult => ({ outcome: 'refused', reason, person, record });
 
 /** The one way in which someone is recorded as having come to a Session. */
 @Injectable()
@@ -57,11 +65,13 @@ export class CheckIn {
   async byCard(sessionId: string, scanned: string, operator: Operator): Promise<ScanResult> {
     return this.sessions.whileOpen(sessionId, operator.access, async (session) => {
       const code = await this.cardCodes.find(scanned);
-      if (!code) return { outcome: 'refused', reason: 'card_unknown', person: null };
+      if (!code) return refused('card_unknown');
       // Before anything is said about the card, because that would be about its owner.
       const person = await this.#meet(code.personId, session, operator);
       const reason = code.cancelledAt ? 'card_cancelled' : await this.admission.objectionTo(person);
-      if (reason) return { outcome: 'refused', reason, person };
+      // The name search does not say either that someone is on record only as a relative.
+      if (reason === 'not_registered') return refused(reason);
+      if (reason) return refused(reason, person, await this.records.find(session.id, person.id));
       const checkedIn = await this.#record(
         session,
         person,
