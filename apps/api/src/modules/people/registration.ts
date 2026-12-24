@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { Access } from '@wbssms/shared/access';
 import { ageOn, type IsoDate, recordBirth, type RecordedDate } from '@wbssms/shared/calendar';
-import { MAX_PHONES, type Names, type NewPerson } from '@wbssms/shared/people';
+import { MAX_PHONES, type Names, type NewPerson, type Relative } from '@wbssms/shared/people';
 import { sectionForAge } from '@wbssms/shared/settings';
 import { eq } from 'drizzle-orm';
 import { requireAccess } from '../../platform/access.ts';
@@ -12,6 +12,7 @@ import { Database } from '../../platform/database/database.ts';
 import { AuditTrail, changesBetween } from '../audit/index.ts';
 import { Lists, Sections } from '../settings/index.ts';
 import { Duplicates } from './duplicates.ts';
+import { Editing } from './editing.ts';
 import { Family } from './family.ts';
 import { Newcomers } from './newcomers.ts';
 import { People, type PersonOnDay } from './people.ts';
@@ -40,6 +41,7 @@ export class Registration {
     @Inject(Newcomers) private readonly newcomers: Newcomers,
     @Inject(Duplicates) private readonly duplicates: Duplicates,
     @Inject(People) private readonly people: People,
+    @Inject(Editing) private readonly editing: Editing,
   ) {}
 
   /**
@@ -66,7 +68,7 @@ export class Registration {
     return this.duplicates.recording(async () => {
       const others = known ?? (await this.duplicates.known());
       const onRecord = newcomer.onRecordAs
-        ? await this.#onRecord(newcomer.onRecordAs, access)
+        ? await this.#onRecord(newcomer.onRecordAs, newcomer.family.guardian?.relative, access)
         : undefined;
       const details = onRecord ? completed(onRecord, typed) : typed;
       if (details.phones.length > MAX_PHONES) {
@@ -89,9 +91,10 @@ export class Registration {
 
       const id = onRecord?.id ?? randomUUID();
       if (onRecord) {
+        await this.editing.complete(onRecord, details);
         await this.database.connection
           .update(person)
-          .set({ ...details, learnerFrom: today })
+          .set({ learnerFrom: today })
           .where(eq(person.id, id));
         await this.family.requireAdultIfResponsible(id);
       } else {
@@ -124,9 +127,15 @@ export class Registration {
   }
 
   /** What is known about someone who is on record only for another person, while nobody else changes it. */
-  async #onRecord(id: string, access: Access): Promise<typeof person.$inferSelect> {
+  async #onRecord(
+    id: string,
+    guardian: Relative | undefined,
+    access: Access,
+  ): Promise<typeof person.$inferSelect> {
     await this.people.requireFor(access, 'people.register', id);
-    await this.people.lock(id);
+    // Together with the guardian, because whoever locks several people does it in one order.
+    const others = guardian?.kind === 'existing' ? [guardian.id] : [];
+    await this.family.lockWithRelatives(id, ...others);
     const [row] = await this.database.connection.select().from(person).where(eq(person.id, id));
     if (!row!.learnerFrom) return row!;
     throw new ApiError(

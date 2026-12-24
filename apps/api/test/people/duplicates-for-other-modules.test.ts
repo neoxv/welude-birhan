@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { whileChangesWait } from '../support/audit.ts';
 import type { TestClient } from '../support/client.ts';
+import { edit } from '../support/editing.ts';
 import { ExampleDuplicatesModule, manyRows } from '../support/example-duplicates.ts';
 import { answered, bornOn, HANA, register, YONAS } from '../support/people.ts';
 import { queryAsOwner } from '../support/postgres.ts';
@@ -69,11 +70,8 @@ test('the comparison follows a correction', async () => {
   await register(officer, { ...YONAS, givenName: 'Abel' });
   expect(await pairs()).toBe(0);
 
-  // Details can be edited through the API once #13 is there, whose tests should then replace this.
-  await queryAsOwner(
-    system.database,
-    `UPDATE people.person SET given_name = 'Abiel' WHERE id = '${yonas}'`,
-  );
+  const corrected = await edit(officer, yonas, { givenName: 'Abiel' }, 'It was misspelled');
+  expect(corrected.status).toBe(204);
 
   expect(await pairs()).toBe(1);
   expect((await officer.post('/api/people', { ...YONAS, givenName: 'Abel' })).status).toBe(409);

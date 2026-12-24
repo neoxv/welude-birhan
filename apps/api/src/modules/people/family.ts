@@ -354,22 +354,67 @@ export class Family {
    * that records a birth date for someone who had none, once the person is locked.
    */
   async requireAdultIfResponsible(personId: string): Promise<void> {
-    const { responsible } = await this.#relationships();
     const { birthDate } = await this.people.require(personId);
     if (!isMinor(birthDate, this.clock.today())) return;
-    const ties = await this.#tiesOf(personId);
-    const looksAfter = ties.some(
-      (tie) =>
-        tie.relativeId === personId &&
-        (tie.isPrimaryGuardian || responsible.includes(tie.relationshipId)),
-    );
-    if (!looksAfter) return;
+    if ((await this.#lookedAfterBy(personId)).length === 0) return;
     throw new ApiError(
       HttpStatus.BAD_REQUEST,
       'family.guardian_too_young',
       'The person is a parent or guardian, who must be 18 or older',
       [{ path: 'personal.birthDate', message: 'must be that of an adult' }],
     );
+  }
+
+  /**
+   * Makes changes to this person, and to anyone connected with them, wait for the end of the
+   * transaction. Call it before reading what a change to their birth date or phones depends on. If
+   * the change is to connect them with someone else on record, say so with `others`.
+   */
+  async lockWithRelatives(personId: string, ...others: string[]): Promise<void> {
+    const locked = new Set<string>();
+    for (;;) {
+      const ties = await this.#tiesOf(personId);
+      const around = ties.flatMap((tie) => [tie.personId, tie.relativeId]);
+      const unlocked = [personId, ...others, ...around].filter((id) => !locked.has(id));
+      if (unlocked.length === 0) return;
+      await this.#lock(...unlocked);
+      // Someone may have been connected while this waited. Once the person is locked, nobody can be.
+      for (const id of unlocked) locked.add(id);
+    }
+  }
+
+  /**
+   * Refuses a change to someone's birth date or phones that does not fit what they are to others: a
+   * parent or guardian stays an adult, and everyone keeps their essentials. Call it once the change
+   * is made, in its transaction, which began with `lockWithRelatives`.
+   */
+  async requireFitting(personId: string): Promise<void> {
+    const { birthDate } = await this.people.require(personId);
+    const lookedAfter = await this.#lookedAfterBy(personId);
+    if (lookedAfter.length > 0 && isMinor(birthDate, this.clock.today())) {
+      throw new ApiError(
+        HttpStatus.BAD_REQUEST,
+        'family.guardian_under_18',
+        'The person is on record as a parent or guardian, who must be 18 or older',
+        [{ path: 'changes.birthDate', message: 'must be that of an adult' }],
+      );
+    }
+    await this.requireEssentials(personId);
+    for (const tie of lookedAfter) {
+      if (!tie.isPrimaryGuardian) continue;
+      try {
+        await this.requireEssentials(tie.personId);
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.code !== 'family.phone_missing') throw error;
+        // What is missing is a detail of someone else than the person who is being changed.
+        throw new ApiError(
+          HttpStatus.BAD_REQUEST,
+          'family.phone_of_guardian',
+          'Someone whose primary guardian this is has no other phone',
+          [{ path: 'changes.phones.0', message: 'must be there' }],
+        );
+      }
+    }
   }
 
   /** Connects two people and gives the id of the relative, who may be new. */
@@ -592,6 +637,16 @@ export class Family {
       personId,
       changes: changesBetween(null, details, { sensitive: 'all' }),
     });
+  }
+
+  /** The ties to those for whom this person is responsible, as their parent or guardian. */
+  async #lookedAfterBy(personId: string): Promise<Tie[]> {
+    const { responsible } = await this.#relationships();
+    return (await this.#tiesOf(personId)).filter(
+      (tie) =>
+        tie.relativeId === personId &&
+        (tie.isPrimaryGuardian || responsible.includes(tie.relationshipId)),
+    );
   }
 
   /** The present ties of a person, in both directions. */

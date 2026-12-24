@@ -13,7 +13,7 @@ import type { person } from './tables.ts';
 
 type Row = typeof person.$inferSelect;
 type Details = Required<Pick<PersonProfile, 'personal' | 'contact' | 'work'>>;
-export type DetailColumns = Omit<Row, 'id' | 'learnerFrom' | 'registeredAt'>;
+export type DetailColumns = Omit<Row, 'id' | 'learnerFrom' | 'registeredAt' | 'version'>;
 
 export function columnsOf(
   details: Pick<NewPerson, 'givenName' | 'fatherName' | 'grandfatherName'> & Details,
@@ -112,11 +112,24 @@ export function completed(onRecord: DetailColumns, typed: DetailColumns): Detail
   };
 }
 
-/** Refuses the request if the lists do not offer one of the chosen items. */
-export async function requireOfferedItems(lists: Lists, work: WorkDetails): Promise<void> {
+/**
+ * Refuses the request if the lists do not offer one of the chosen items. The person may keep one that
+ * is retired since: say with `before` what they had.
+ */
+export async function requireOfferedItems(
+  lists: Lists,
+  work: WorkDetails,
+  before?: WorkDetails,
+): Promise<void> {
   const { educationLevelId, occupationId, employmentId, skillIds } = work;
-  if (educationLevelId) await lists.require('education_levels', educationLevelId);
-  if (occupationId) await lists.require('occupations', occupationId);
-  if (employmentId) await lists.require('employment', employmentId);
-  for (const id of skillIds) await lists.require('skills', id);
+  if (educationLevelId)
+    await lists.require('education_levels', educationLevelId, before?.educationLevelId);
+  if (occupationId) await lists.require('occupations', occupationId, before?.occupationId);
+  if (employmentId) await lists.require('employment', employmentId, before?.employmentId);
+  for (const id of skillIds)
+    await lists.require(
+      'skills',
+      id,
+      before?.skillIds.find((had) => had === id),
+    );
 }

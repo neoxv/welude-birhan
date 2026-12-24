@@ -117,6 +117,7 @@
     "decisionReference": "Reference of the decision"
   },
   "audit": {
+    "details_changed": "Details changed",
     "learner_registered": "Learner registered",
     "child_details_viewed": "Personal details of a child viewed",
     "section_given": "Section given",

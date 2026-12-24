@@ -1,7 +1,6 @@
 import { Body, Controller, Get, HttpStatus, Inject, Param, Post } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { Access } from '@wbssms/shared/access';
-import { isMinor } from '@wbssms/shared/calendar';
 import {
   Form,
   FormAccepted,
@@ -11,10 +10,8 @@ import {
 } from '@wbssms/shared/membership';
 import { z } from 'zod';
 import { AllowInSection, CurrentAccess } from '../../platform/access.ts';
-import { Clock } from '../../platform/clock.ts';
 import { Refuses, Returns } from '../../platform/contract.ts';
-import { AuditTrail } from '../audit/index.ts';
-import { Duplicates, People, Registration } from '../people/index.ts';
+import { Duplicates, People, PersonalViews, Registration } from '../people/index.ts';
 import { Memberships } from './memberships.ts';
 
 const PersonPath = z.object({ id: z.uuid() });
@@ -23,9 +20,8 @@ const PersonPath = z.object({ id: z.uuid() });
 @Controller()
 export class MembershipController {
   constructor(
-    @Inject(Clock) private readonly clock: Clock,
-    @Inject(AuditTrail) private readonly audit: AuditTrail,
     @Inject(People) private readonly people: People,
+    @Inject(PersonalViews) private readonly views: PersonalViews,
     @Inject(Duplicates) private readonly duplicates: Duplicates,
     @Inject(Registration) private readonly registration: Registration,
     @Inject(Memberships) private readonly memberships: Memberships,
@@ -74,18 +70,7 @@ export class MembershipController {
     const person = await this.people.requireFor(access, 'basic_details.view', id);
     const membership = await this.memberships.of(id);
     // The Forms are personal details.
-    if (
-      membership &&
-      access.may('personal_details.view', person) &&
-      isMinor(person.birthDate, this.clock.today())
-    ) {
-      await this.audit.recordEvent({
-        action: 'people.child_details_viewed',
-        recordType: 'people.person',
-        recordId: id,
-        personId: id,
-      });
-    }
+    if (membership && access.may('personal_details.view', person)) await this.views.record(person);
     return {
       membership: membership && { ...membership, sectionId: person.sectionId },
       canFile: access.may('people.register', person) ? this.memberships.formsFor(person) : [],
