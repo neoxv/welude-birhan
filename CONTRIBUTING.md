@@ -330,6 +330,7 @@ const found = await this.cardCodes.find(scanned); // { personId, cancelledAt }, 
 await this.cardCodes.giveTo(personIds); // joins your transaction; leaves alone whoever has a code
 ```
 
+- `forPrinting` locks the codes until your transaction ends, so that no card is printed with a code that is being cancelled.
 - `find` says why a card is refused: undefined is a code that was never issued, and `cancelledAt` is set on a cancelled one, whose owner is still known. Ask the people module for the rest, such as whether the person has left. It does not check who is asking.
 - **Everyone gets a code when they are registered**, because the module takes part in it through `Newcomers` of the people module: whatever makes someone a Learner calls `newcomers.registered(personId)` last in its transaction. A Form or a printed card gives a code to whoever has none that works. `giveTo` takes thousands of people at once.
 - A person has at most one code that works (`code_one_active`), and keeps it when they become a Member. A cancelled one is kept without its encrypted token, so it can be neither printed nor revived. To issue a new code, cancel the old one and print.
@@ -355,7 +356,7 @@ The attendance module owns Programs, Sessions and the records of who came. Its p
 | `attendees.ts`         | The Roster: `isExpected` is the whole rule, and `ifMissing` says what follows for whoever did not come. Also whose names a user sees, and the name search                                                                      |
 | `attendance-window.ts` | When attendance can be taken: from 3 hours before a Session begins until 12 hours after. The only place with these two limits                                                                                                  |
 | `admission.ts`         | Who can be recorded as having come: not Terminated Members, nor people who are only a relative of someone                                                                                                                      |
-| `check-in.ts`          | `checkIn` is the only way in which someone is recorded as having come while the Session is open. It judges who is Late, and answers a repeat with the first record                                                             |
+| `check-in.ts`          | `byName` and `byCard` are the only ways in which someone is recorded as having come while the Session is open. Both judge who is Late, answer a repeat with the first record, and tell of a Suspended Member                   |
 | `sessions.ts`          | The states of a Session. `whileOpen` runs work that is allowed only while it is open and within the window, and that holds up its closing until the work is done. `whileCorrectable` does the same between closing and locking |
 | `closing.ts`           | What closing stores                                                                                                                                                                                                            |
 | `corrections.ts`       | What can be corrected                                                                                                                                                                                                          |
@@ -364,11 +365,30 @@ The attendance module owns Programs, Sessions and the records of who came. Its p
 | `programs.ts`          | `coversProgram`: someone limited to Sections runs a Program only if every Section of it is theirs, and never an open one. `requireProgram` refuses the rest                                                                    |
 
 - A Session is on the day in Addis Ababa on which it begins: `dayOf(session)`. The Section, Category and Status of that day decide who is on the Roster, whom a Section Head meets and who is refused as Terminated, also when the Session is read later. Until that day comes, only HR Officers of the whole school see the Roster as it is planned; for everyone else it is that of today. So ask the people module with `dayOf(session)`.
-- Attendance is taken only within the window of `attendance-window.ts`, both ends included. Opening, check-in, the name search and the names for operators are refused or withheld outside it, with `attendance.too_early` or `attendance.too_late`. Do every kind of check-in, also by card (#19), through `CheckIn.checkIn`, and whatever else belongs to the door through `whileOpen`.
+- Attendance is taken only within the window of `attendance-window.ts`, both ends included. Opening, check-in, the name search and the names for operators are refused or withheld outside it, with `attendance.too_early` or `attendance.too_late`. Do every kind of check-in through `CheckIn`, and whatever else belongs to the door through `whileOpen`.
 - The state of a Session does not change when its window ends: one left open stays Open and takes no attendance, but can still be closed. For a page, `Session.attendance` has the two moments and where the present one is.
 - Someone with `sessions.run` but without `basic_details.view` gets names only while the Session is open and within the window. The API then counts the others in `withheld`.
+- `POST /api/attendance/sessions/:id/scans` takes what a camera read. A refused card is an answer with status 200 and `outcome: 'refused'`, so that it can say whose card it is. A Session that takes no attendance is an error, as elsewhere, and so is a card that a Section Head may not know of: it gets the same 403 whatever is wrong with it.
+- What was scanned and the name that was searched for are in the body of a request, never in its address, and in no log.
 - Each name search is logged as `attendance.people_searched` with the number of results. The searched text is never logged. The status and reason of a record are `sensitive` in the log.
 - For a time at the school, use `momentAt('2026-12-27', '09:30')`, and `daysAfter` and `startOfWeek` to count days.
+
+### The scanner
+
+`features/attendance/scanner/` in the web application. The picture never leaves the browser.
+
+| File         | What it does                                                                                                                                     |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `camera.tsx` | Turns the camera on and off, explains why there is none, and says several times a second which codes are in sight                                |
+| `decoder.ts` | Reads the codes with `zxing-wasm`, whose `.wasm` file is built into our own application. Without `locateFile` it would come from a public server |
+| `scans.ts`   | Makes one scan of each time a card is shown, sends one at a time and waits at most 8 seconds. So an answer always belongs to the card shown last |
+| `result.tsx` | Says what came of it. Only an answer of the server that fits the contract is a success; everything else is "Not confirmed"                       |
+| `sounds.ts`  | A sound for each kind of result. Browsers play them only after a tap                                                                             |
+
+- The proxy allows the camera with `Permissions-Policy`. A Content-Security-Policy, if one is added, needs `script-src 'self' 'wasm-unsafe-eval'`.
+- Browser tests: `installCamera(page)` in `e2e/support/camera.ts` gives a page a camera, `hold(page, picture)` holds a card to it, `pictureOfCard(pdf)` makes the picture from a printed card, and `heard(page)` has the tones. One test uses Chromium's own camera with a film.
+- `npm run test:api -- busy-door` measures scans with 5,000 people and 20 staff at work.
+- `docs/scanner-trial.md` says how to try it with a real phone.
 
 ### Closing, correcting and locking
 
@@ -391,7 +411,7 @@ The attendance module owns Programs, Sessions and the records of who came. Its p
 
 **Merging two people** (#21) is no correction, and is possible in every state: add `AttendanceModule` to your `imports` and call `AttendanceMerge.moveAll(from, to)` in your transaction. Where both are on record, the one who came is kept, the earlier check-in if both did. The other record stays with `from`, without a status. It checks no permission and logs nothing: do both yourself.
 
-In API tests, `support/attendance.ts` has `createProgram`, `createSession`, `openSession`, `checkIn`, `closeSession`, `correct` and `attendanceAt`, which gives everyone's status by given name. The clock starts at 12:00 on 20 December 2026, so a Session of that day can be opened if it begins from 00:00 to 15:00.
+In API tests, `support/attendance.ts` has `createProgram`, `createSession`, `openSession`, `findByName`, `checkIn`, `closeSession`, `correct` and `attendanceAt`, which gives everyone's status by given name. The clock starts at 12:00 on 20 December 2026, so a Session of that day can be opened if it begins from 00:00 to 15:00.
 
 ## Import
 
@@ -610,8 +630,10 @@ In a browser test, find the field with `page.getByRole('group', { name: 'Birth d
 - `features/<feature>/feature.tsx` exports the routes and menu items of a feature; see `features/identity`. State who may open a page with `needs` or `needsInSection`. Menu groups and their order are in `app/feature.ts`.
 - Wrap each page in `<Page title actions>`. Talk to the API with `request(schema, 'GET', '/path')` or `command(...)` from `api.ts` inside TanStack Query, and show errors with `<Failure error>`. When a session ends, the application goes to the sign-in page by itself. Whenever the signed-in user changes, `query-client.ts` forgets everything that was read. Keep what belongs to a user in queries or in the state of a page, not in a variable or in the browser's storage.
 - A component with rules of its own can be shown and tested before any page uses it, in `apps/web/gallery/`: at `/gallery/` under `npm run dev`, and in browser tests as in `e2e/date-field.spec.ts`. The gallery is not part of the application that is shipped.
+- A change that cannot reach the API fails at once and is not kept for later. If the user waits for the answer in front of someone, give `request` a time limit: `{ within: 8_000 }`.
+- A page that needs the whole screen, such as the scanner, has `handle: { isFullScreen: true }` on its route. It gets no bar and no menu, so it must lead back itself.
 - `form.ts` reads a form whose inputs are named after the fields of a contract, and goes to the first one that is wrong.
-- Say what has just been done with `<Notice>`. List things with `<Table>`. Show names with their values in `<Facts>`. Build new kinds of input on `<Field>`, which gives them their label and hint, and an error that screen readers announce. If something appears when a field is left, wrap it in `afterPress` from `ui/press.ts`: it would otherwise move the button that the user is pressing.
+- `<ButtonLink>` leads to another page and looks like a button. Say what has just been done with `<Notice>`. List things with `<Table>`. Show names with their values in `<Facts>`. Build new kinds of input on `<Field>`, which gives them their label and hint, and an error that screen readers announce. If something appears when a field is left, wrap it in `afterPress` from `ui/press.ts`: it would otherwise move the button that the user is pressing.
 - Look in `ui/` before making a component, and put a new one there when a second feature needs it. Each has a CSS module beside it.
-- Take colours, spacing and type sizes from `styles/tokens.css`, never as literal values. Green carries the interface, gold only edges a green area, and red means an error and nothing else: mark warnings another way.
+- Take colours, spacing and type sizes from `styles/tokens.css`, never as literal values. Green carries the interface, gold only edges a green area, red means an error and nothing else, and amber marks a warning. Say the same with a sign and in words, because some people cannot tell these colours apart.
 - Anything to tap is at least `var(--touch)` high. The one layout breakpoint is `48rem`.

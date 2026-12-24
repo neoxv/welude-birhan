@@ -7,6 +7,7 @@ import {
   closeSession,
   createProgram,
   createSession,
+  findByName,
   openSession,
   THIS_MORNING,
 } from '../support/attendance.ts';
@@ -241,7 +242,7 @@ describe('attendance is taken from 3 hours before the Session begins until 12 ho
       ...attendance,
       timing: 'during',
     });
-    expect((await inTime.get(`${SESSIONS}/${id}/name-search?name=yonas`)).status).toBe(200);
+    expect((await findByName(inTime, id, 'yonas')).status).toBe(200);
     expect((await inTime.get(`${SESSIONS}/${id}/people`)).body.items).toHaveLength(1);
     expect((await checkIn(inTime, id, yonas)).record.status).toBe('late');
 
@@ -252,7 +253,7 @@ describe('attendance is taken from 3 hours before the Session begins until 12 ho
       attendance: { ...attendance, timing: 'after' },
     });
     for (const { status, body } of [
-      await after.get(`${SESSIONS}/${id}/name-search?name=hana`),
+      await findByName(after, id, 'hana'),
       await after.post(`${SESSIONS}/${id}/check-ins`, { personId: hana, reason: 'lost' }),
       await after.post(`${SESSIONS}/${id}/check-ins`, { personId: yonas, reason: 'lost' }),
     ]) {
