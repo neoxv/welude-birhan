@@ -1,0 +1,64 @@
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import type { Access, Permission } from '@wbssms/shared/access';
+import type { Session } from '@wbssms/shared/attendance';
+import { requireAccess } from '../../platform/access.ts';
+import { ApiError } from '../../platform/api-error.ts';
+import { People, type PersonOnDay } from '../people/index.ts';
+import { dayOf } from './attendees.ts';
+
+/** Whether someone is in the register for themselves, and not only as the relative of another. */
+const isRegistered = ({ isLearner, memberNumber }: PersonOnDay): boolean =>
+  isLearner || memberNumber !== null;
+
+/** Who can be recorded as having come to a Session. */
+@Injectable()
+export class Admission {
+  constructor(@Inject(People) private readonly people: People) {}
+
+  /** The person as they were on the day of the Session, if the user has the permission for them. */
+  async requirePerson(
+    personId: string,
+    session: Session,
+    access: Access,
+    permission: Permission,
+  ): Promise<PersonOnDay> {
+    const person = (await this.people.byIds([personId], dayOf(session))).get(personId);
+    // Someone limited to a Section must not learn who else exists, as in `people.requireFor`.
+    requireAccess(access, permission, {
+      sectionId: person?.sectionId ?? null,
+      ...(person && { personId }),
+    });
+    if (!person) {
+      throw new ApiError(
+        HttpStatus.NOT_FOUND,
+        'people.person_not_found',
+        'There is no such person',
+      );
+    }
+    return person;
+  }
+
+  /** Refuses whoever is not in the register for themselves, and Terminated Members. */
+  async requireAdmitted(person: PersonOnDay): Promise<void> {
+    if (!isRegistered(person) && !(await this.#isRegisteredToday(person.id))) {
+      throw new ApiError(
+        HttpStatus.CONFLICT,
+        'attendance.not_registered',
+        'This person is neither a Learner nor a Member',
+      );
+    }
+    if (person.status === 'terminated') {
+      throw new ApiError(
+        HttpStatus.CONFLICT,
+        'attendance.member_terminated',
+        'The Membership was terminated on the day of the Session',
+      );
+    }
+  }
+
+  /** For someone who was registered after midnight, during a Session that began the day before. */
+  async #isRegisteredToday(personId: string): Promise<boolean> {
+    const today = (await this.people.byIds([personId])).get(personId);
+    return today !== undefined && isRegistered(today);
+  }
+}

@@ -121,7 +121,9 @@
     "session_created": "Session set up",
     "session_opened": "Session opened",
     "person_checked_in": "Person checked in",
-    "people_searched": "People searched by name"
+    "people_searched": "People searched by name",
+    "session_closed": "Session closed",
+    "record_corrected": "Attendance corrected"
   },
   "records": {
     "program": "Program",
@@ -144,6 +146,12 @@
     "too_early": "It is too early to take attendance at this Session.",
     "too_late": "The time to take attendance at this Session is over.",
     "not_registered": "This person is neither a Learner nor a Member, so they cannot be checked in. Ask them to register first.",
-    "member_terminated": "This person's Membership is Terminated, so they cannot be checked in. Ask them to speak to an HR Officer."
+    "member_terminated": "This person's Membership is Terminated, so they cannot be checked in. Ask them to speak to an HR Officer.",
+    "not_begun": "The Session has not begun yet, so it cannot be closed.",
+    "cannot_close": "Only an open Session can be closed. This one was not opened, or somebody has already closed it.",
+    "session_not_closed": "The Session has not been closed yet, so there is nothing to correct.",
+    "session_locked": "The Session is locked. Its attendance can no longer be changed.",
+    "nothing_to_correct": "This is already what is recorded. Nothing was changed.",
+    "not_by_standing": "This does not fit what is on record about the person for that day. Load the page again to see what is possible."
   }
 }

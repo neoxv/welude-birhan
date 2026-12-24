@@ -1,18 +1,19 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Access } from '@wbssms/shared/access';
+import type { Access, Permission } from '@wbssms/shared/access';
 import type {
+  Correction,
   FoundPeople,
+  NotHere,
   Program,
   Session,
   SessionDetails,
   SessionPeople,
 } from '@wbssms/shared/attendance';
 import { dateInAddisAbaba, type IsoDate } from '@wbssms/shared/calendar';
-import { Clock } from '../../platform/clock.ts';
 import { AuditTrail } from '../audit/index.ts';
 import { People, type PersonOnDay } from '../people/index.ts';
-import { windowOf } from './attendance-window.ts';
-import { Records } from './records.ts';
+import { attendanceRecordFrom, type KeptRecord, Records } from './records.ts';
+import type { FoundSession } from './sessions.ts';
 
 const SEARCH_LIMIT = 20;
 
@@ -24,6 +25,28 @@ const SEARCH_LIMIT = 20;
 const isExpected = ({ category, status }: PersonOnDay): boolean =>
   status !== 'terminated' && category !== 'special_regular' && category !== 'honorary';
 
+/**
+ * What someone is who did not come to a Session, as they were on its day. Null for whoever is not on
+ * the Roster, which at an open Program is everyone.
+ */
+export function ifMissing(
+  person: PersonOnDay,
+  { sectionIds }: Pick<Program, 'sectionIds'>,
+): NotHere | null {
+  const isInSection = person.sectionId !== null && sectionIds?.includes(person.sectionId);
+  if (!isInSection || !isExpected(person)) return null;
+  return person.status === 'on_leave' ? 'excused' : 'absent';
+}
+
+/** Someone who is expected at a Session or on record there. */
+interface PersonAt {
+  person: PersonOnDay;
+  isExpected: boolean;
+  record: KeptRecord | undefined;
+  /** Of a closed Session. */
+  corrections?: Correction[];
+}
+
 /** The day of a Session at the school, which decides in what Section and standing everyone was. */
 export const dayOf = ({ startsAt }: Pick<Session, 'startsAt'>): IsoDate =>
   dateInAddisAbaba(new Date(startsAt));
@@ -32,66 +55,118 @@ export const dayOf = ({ startsAt }: Pick<Session, 'startsAt'>): IsoDate =>
 @Injectable()
 export class Attendees {
   constructor(
-    @Inject(Clock) private readonly clock: Clock,
     @Inject(AuditTrail) private readonly audit: AuditTrail,
     @Inject(People) private readonly people: People,
     @Inject(Records) private readonly records: Records,
   ) {}
 
-  /** The people expected at a Program on a day. Null for an open Program, which has no Roster. */
-  async roster({ sectionIds }: Program, day: IsoDate): Promise<PersonOnDay[] | null> {
-    if (!sectionIds) return null;
-    return (await this.people.inSections(sectionIds, day)).filter(isExpected);
-  }
-
-  /** The Session, with when attendance can be taken and how many on its Roster have not come. */
-  async details(session: Session): Promise<SessionDetails> {
-    const roster = await this.roster(session.program, dayOf(session));
-    const records = await this.records.of(session.id);
+  /** The Session, with how many on its Roster have no record, or how it closed. */
+  async details(session: FoundSession): Promise<SessionDetails> {
+    if (!session.closing) {
+      const missing = (await this.everyoneAt(session)).filter(
+        ({ isExpected, record }) => isExpected && !record,
+      );
+      return {
+        ...session,
+        missing: session.program.sectionIds && missing.length,
+        closing: null,
+      };
+    }
+    const records = [...(await this.records.of(session.id)).values()];
+    const count = (wanted: NotHere) => records.filter(({ status }) => status === wanted).length;
     return {
       ...session,
-      attendance: windowOf(session, this.clock.now()),
-      missing: roster && roster.filter(({ id }) => !records.has(id)).length,
+      missing: session.program.sectionIds && 0,
+      closing: { ...session.closing, excused: count('excused'), absent: count('absent') },
     };
   }
 
   /**
-   * The Roster with what is recorded about each, and whoever else came. Someone who may only run the
-   * Session sees names while it is open and attendance can be taken, and not before or after.
+   * The Roster ordered by name, and then whoever else came. It follows the decisions about the day of
+   * the Session until that is closed. From then on it is what was stored.
    */
-  async at(session: Session, access: Access): Promise<SessionPeople> {
+  async everyoneAt(
+    session: Pick<FoundSession, 'id' | 'program' | 'startsAt'>,
+  ): Promise<PersonAt[]> {
     const day = dayOf(session);
-    const roster = (await this.roster(session.program, day)) ?? [];
+    const { program } = session;
+    const roster = (await this.people.inSections(program.sectionIds ?? [], day)).filter(
+      (person) => ifMissing(person, program) !== null,
+    );
     const records = await this.records.of(session.id);
     const expected = new Set(roster.map(({ id }) => id));
     const others = await this.people.byIds(
       [...records.keys()].filter((id) => !expected.has(id)),
       day,
     );
-    const isTaking =
-      session.state === 'open' && windowOf(session, this.clock.now()).timing === 'during';
+    return [...roster, ...others.values()].map((person) => ({
+      person,
+      isExpected: expected.has(person.id),
+      record: records.get(person.id),
+    }));
+  }
+
+  /** The same for a closed Session, as it was stored. */
+  async #asClosed(session: Session): Promise<PersonAt[]> {
+    const records = await this.records.of(session.id);
+    const corrections = await this.records.correctionsOf(session.id);
+    const people = await this.people.byIds([...records.keys()], dayOf(session));
+    const everyone = [...people.values()].map((person) => {
+      const record = records.get(person.id);
+      return {
+        ...{ person, record, isExpected: record?.isExpected ?? false },
+        corrections: corrections.get(person.id) ?? [],
+      };
+    });
+    return [
+      ...everyone.filter(({ isExpected }) => isExpected),
+      ...everyone.filter(({ isExpected }) => !isExpected),
+    ];
+  }
+
+  /**
+   * The Roster with what is recorded about each, and whoever else came. Someone who may only run the
+   * Session sees names while it is open and attendance can be taken, and not before or after. What was
+   * corrected, and whoever has no attendance left after it, is only for those who may correct.
+   */
+  async at(session: FoundSession, access: Access): Promise<SessionPeople> {
+    const isTaking = session.state === 'open' && session.attendance.timing === 'during';
     const mayName = (person: PersonOnDay) =>
       access.may('basic_details.view', person) || (isTaking && access.may('sessions.run', person));
-    const everyone = [...roster, ...others.values()];
-    const visible = everyone.filter(mayName);
+    const mayCorrect = (person: PersonOnDay) =>
+      session.closing !== null && access.may('attendance.correct', person);
+    const everyone = session.closing
+      ? (await this.#asClosed(session)).filter(
+          ({ person, record, corrections }) =>
+            record?.status || (corrections?.length && mayCorrect(person)),
+        )
+      : await this.everyoneAt(session);
+    const visible = everyone.filter(({ person }) => mayName(person));
     return {
-      items: visible.map((person) => ({
-        person,
-        isExpected: expected.has(person.id),
-        record: records.get(person.id) ?? null,
+      items: visible.map(({ person, isExpected, record, corrections = [] }) => ({
+        ...{ person, isExpected },
+        record: record?.status ? attendanceRecordFrom(record) : null,
+        ...(mayCorrect(person) && {
+          corrections: { ifMissing: ifMissing(person, session.program), made: corrections },
+        }),
       })),
       withheld: everyone.length - visible.length,
     };
   }
 
   /**
-   * The people with this name whom the user may check in to the Session. The log keeps that they
+   * The people with this name whom the user may record at the Session. The log keeps that they
    * searched and how many they were shown, but not the name.
    */
-  async search(name: string, session: Session, access: Access): Promise<FoundPeople> {
+  async search(
+    name: string,
+    session: Session,
+    access: Access,
+    permission: Permission = 'sessions.run',
+  ): Promise<FoundPeople> {
     const found = await this.people.withName(name, {
       day: dayOf(session),
-      sections: access.sections('sessions.run'),
+      sections: access.sections(permission),
       limit: SEARCH_LIMIT + 1,
     });
     const items = found.slice(0, SEARCH_LIMIT);
