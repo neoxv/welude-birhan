@@ -3,6 +3,7 @@ import { Category, Status } from '@wbssms/shared/standing';
 import { expect } from 'vitest';
 import type { TestClient } from '../support/client.ts';
 import { checkIn, createProgram, createSession, openSession } from '../support/attendance.ts';
+import { readmission, record, signInAsHrHead, termination } from '../support/decisions.ts';
 import {
   FIRST_SEMESTER,
   HONORARY_FORM,
@@ -158,11 +159,11 @@ test('the Category and Status on the day of the Session decide, whenever the Ros
   const officer = await signInWith(system, { role: 'hr_officer' });
   const member = async (givenName: string) =>
     (await registerMember(officer, { ...YONAS, givenName }, FIRST_SEMESTER)).id;
-  await setStatus(system, await member('Leaving'), 'terminated', '2026-12-27');
+  const head = await signInAsHrHead(system);
+  await record(head, await member('Leaving'), await termination(head, '2026-12-27'));
   await setCategory(system, await member('Longserving'), 'special_regular', '2026-12-27');
   const back = await member('Returning');
-  await setStatus(system, back, 'terminated', '2026-12-20');
-  await setStatus(system, back, 'probation', '2026-12-27');
+  await record(head, back, await termination(head, '2026-12-20'), readmission('2026-12-27'));
   const programId = await createProgram(system, 'Bible study', [YOUTH]);
   const [before, after] = [
     await createSession(officer, programId, { date: '2026-12-26' }),

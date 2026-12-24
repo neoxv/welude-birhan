@@ -1,4 +1,5 @@
 import amharic from '../packages/shared/locales/am/followUp.json' with { type: 'json' };
+import amharicMembership from '../packages/shared/locales/am/membership.json' with { type: 'json' };
 import amharicPreferences from '../packages/shared/locales/am/preferences.json' with { type: 'json' };
 import { fillEssentials, fillGuardian, uniquePerson } from './support/people.ts';
 import { expect, expectAccessible, openMenu, type Page, test } from './support/test.ts';
@@ -56,6 +57,10 @@ test('a Records Officer follows up a Child whose birth date is approximate', asy
   await expectAccessible(page);
   await row.getByRole('link').click();
   await expect(page.getByRole('heading', { name: fullNameOf(child) })).toBeVisible();
+  await page.goto(`${page.url()}/membership`);
+  await expect(
+    page.getByRole('cell', { name: amharicMembership.timeline.turned18, exact: true }),
+  ).toBeVisible();
 });
 
 test('HR sees whose Probation is over and whose Section does not fit', async ({ page, system }) => {

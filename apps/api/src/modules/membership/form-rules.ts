@@ -110,8 +110,9 @@ export function statusesAfterPermanentForm(
 ): NewStatuses | undefined {
   // Only a Probation ends with it. Whoever is Active stays so, and a leave goes on.
   if (present.status !== 'probation') return undefined;
-  if (form.clergy) return statusesFrom(form, day);
+  // It is to become something else on a day that is known, such as Terminated.
   if (present.endsOn) return undefined;
+  if (form.clergy) return statusesFrom(form, day);
   const { probationEndsOn } = present;
   const isOver = !probationEndsOn || probationEndsOn < day;
   return [{ status: 'active', startsOn: isOver ? day : daysAfter(probationEndsOn, 1) }];

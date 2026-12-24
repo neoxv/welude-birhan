@@ -1,6 +1,7 @@
 import { expect } from 'vitest';
 import { auditEntries, whileChangesWait } from '../support/audit.ts';
 import type { TestClient } from '../support/client.ts';
+import { leave, readmission, record, signInAsHrHead, termination } from '../support/decisions.ts';
 import { ExampleImportModule } from '../support/example-import.ts';
 import {
   CHILD_FORM,
@@ -9,7 +10,6 @@ import {
   membershipOf,
   PERMANENT_FORM,
   registerMember,
-  setStatus,
   standingOf,
 } from '../support/membership.ts';
 import { bornOn, HANA, register, YONAS } from '../support/people.ts';
@@ -55,6 +55,22 @@ test('a Child becomes a Candidate on the 18th birthday and stays Active', async 
     statusUntil: null,
   });
   expect(await on(system, officer, id, '2026-12-20')).toBe('child active');
+});
+
+test('the timeline says that the Category changed by itself, as no Form or decision led to it', async ({
+  system,
+}) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const { id } = await registerMember(officer, NEARLY_18, CHILD_FORM);
+  goTo(system, BIRTHDAY);
+  await system.runDailyJobs();
+
+  const { items } = (await officer.get(`/api/people/${id}/timeline`)).body;
+  const categories = items.filter(({ kind }: { kind: string }) => kind === 'category');
+  expect(categories).toMatchObject([
+    { value: 'candidate', startsOn: BIRTHDAY, endsOn: null, isAutomatic: true, form: null },
+    { value: 'child', endsOn: '2026-12-20', isAutomatic: false, form: 'child' },
+  ]);
 });
 
 test('the change is logged as done by the system, without what is personal', async ({ system }) => {
@@ -144,9 +160,10 @@ test('a leave goes on, but nobody else is touched', async ({ system }) => {
   const officer = await signInWith(system, { role: 'records_officer' });
   const child = async (birth = NEARLY_18) => (await registerMember(officer, birth, CHILD_FORM)).id;
   const onLeave = await child();
-  await setStatus(system, onLeave, 'on_leave', '2026-12-20');
+  const head = await signInAsHrHead(system);
+  await record(head, onLeave, leave('2026-12-20'));
   const terminated = await child();
-  await setStatus(system, terminated, 'terminated', '2026-12-20');
+  await record(head, terminated, await termination(head, '2026-12-20'));
   const approximate = await child(bornOn(HANA, '2009-03-10', 'year'));
   const regular = await child();
   const learner = await register(officer, NEARLY_18);
@@ -170,10 +187,11 @@ test('someone who had left the school by then is a Candidate from the day of com
 }) => {
   const officer = await signInWith(system, { role: 'records_officer' });
   const { id } = await registerMember(officer, NEARLY_18, CHILD_FORM);
-  await setStatus(system, id, 'terminated', '2026-12-20');
+  const head = await signInAsHrHead(system);
+  await record(head, id, await termination(head, '2026-12-20'));
   goTo(system, '2027-03-01');
   await system.runDailyJobs();
-  await setStatus(system, id, 'probation', '2027-03-01');
+  await record(head, id, readmission('2027-03-01'));
 
   await system.runDailyJobs();
 

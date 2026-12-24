@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Family, Relatives } from '@wbssms/shared/family';
+import { Family } from '@wbssms/shared/family';
 import { request } from '../../api.ts';
 import { peopleKey } from '../people/people.ts';
 
@@ -9,14 +9,6 @@ export const familyQuery = (personId: string) =>
     queryFn: () => request(Family, 'GET', `/people/${personId}/family`),
     // Each request for a child is logged as a view, which coming back to the window is not.
     refetchOnWindowFocus: false,
-  });
-
-/** People on record with this name, to choose a relative from. */
-export const relativesQuery = (name: string) =>
-  queryOptions({
-    queryKey: [...peopleKey, 'relatives', name],
-    queryFn: () => request(Relatives, 'GET', `/relatives?name=${encodeURIComponent(name)}`),
-    enabled: name !== '',
   });
 
 /**

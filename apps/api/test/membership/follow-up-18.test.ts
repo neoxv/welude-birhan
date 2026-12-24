@@ -3,6 +3,7 @@ import { auditEntries, whileChangesWait } from '../support/audit.ts';
 import type { TestClient } from '../support/client.ts';
 import { ExampleImportModule } from '../support/example-import.ts';
 import { confirm18, followUp, listed } from '../support/follow-up.ts';
+import { record, signInAsHrHead, termination } from '../support/decisions.ts';
 import {
   CHILD_FORM,
   fileForm,
@@ -105,7 +106,10 @@ test('someone who left the school is on neither list', async () => {
   expect(await listed(officer, 'turned-18')).toEqual([exact]);
   expect(await listed(officer, 'birth-dates')).toEqual([approximate]);
 
-  for (const id of [exact, approximate]) await setStatus(system, id, 'terminated', '2026-12-21');
+  const head = await signInAsHrHead(system);
+  for (const id of [exact, approximate]) {
+    await record(head, id, await termination(head, '2026-12-21'));
+  }
 
   expect(await listed(officer, 'turned-18')).toEqual([]);
   expect(await listed(officer, 'birth-dates')).toEqual([]);
@@ -179,7 +183,8 @@ test('it is refused for whoever is no Child', async () => {
   const learner = await register(officer, YONAS);
   const candidate = await member(YONAS, FIRST_SEMESTER);
   const terminated = await member(YEAR_ONLY, CHILD_FORM);
-  await setStatus(system, terminated, 'terminated', '2026-12-20');
+  const head = await signInAsHrHead(system);
+  await record(head, terminated, await termination(head, '2026-12-20'));
   goTo('2028-01-01');
 
   const answers = [];

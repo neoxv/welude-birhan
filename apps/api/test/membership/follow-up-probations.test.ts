@@ -1,5 +1,6 @@
 import { expect } from 'vitest';
 import type { TestClient } from '../support/client.ts';
+import { readmission, record, signInAsHrHead, termination } from '../support/decisions.ts';
 import { followUp, listed } from '../support/follow-up.ts';
 import {
   CLERGY_FORM,
@@ -7,12 +8,9 @@ import {
   FIRST_SEMESTER,
   PERMANENT_FORM,
   registerMember,
-  setCategory,
-  setStatus,
   TRANSFER,
 } from '../support/membership.ts';
 import { YONAS } from '../support/people.ts';
-import { queryAsOwner } from '../support/postgres.ts';
 import type { TestSystem } from '../support/system.ts';
 import { test } from '../support/test.ts';
 import { signInWith } from '../support/users.ts';
@@ -71,21 +69,20 @@ test('the earliest end comes first, and whoever left the school is not listed', 
   system,
 }) => {
   const officer = await signInWith(system, { role: 'hr_officer' });
+  const head = await signInAsHrHead(system);
   const first = await member(officer, TRANSFER);
   const left = await member(officer, TRANSFER);
   goTo(system, '2026-12-25');
   const second = await member(officer, TRANSFER);
-  // A Regular Member who was readmitted, with an end that only the HR Head can act on.
   const readmitted = await member(officer, PERMANENT_FORM);
-  await setCategory(system, readmitted, 'regular', '2026-12-25');
-  await setStatus(system, readmitted, 'probation', '2026-12-25');
-  await queryAsOwner(
-    system.database,
-    `UPDATE membership.status_period p SET probation_ends_on = '2027-03-21'
-       FROM membership.membership m
-       WHERE m.id = p.membership_id AND m.person_id = '${readmitted}' AND p.status = 'probation'`,
+  goTo(system, '2027-02-01');
+  await record(
+    head,
+    readmitted,
+    await termination(head, '2027-01-01'),
+    readmission('2027-02-01', '2027-03-21'),
   );
-  await setStatus(system, left, 'terminated', '2027-01-01');
+  await record(head, left, await termination(head, '2027-01-01'));
   goTo(system, '2027-03-15');
 
   const { items, total } = await followUp(officer, 'probations');
@@ -93,7 +90,7 @@ test('the earliest end comes first, and whoever left the school is not listed', 
   expect(total).toBe(3);
   expect(items).toMatchObject([
     { id: first, probationEndsOn: '2027-03-19', next: 'permanent_form' },
-    { id: readmitted, probationEndsOn: '2027-03-21', next: 'decision' },
+    { id: readmitted, probationEndsOn: '2027-03-21', next: 'active' },
     { id: second, next: 'permanent_form' },
   ]);
 });

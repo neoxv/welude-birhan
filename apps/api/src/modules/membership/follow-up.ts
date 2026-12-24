@@ -96,8 +96,8 @@ export class FollowUp {
     const visible = ending.flatMap(({ personId, probationEndsOn, endsByItself }) => {
       const person = people.get(personId)!;
       if (!access.may('follow_up.probations', person)) return [];
-      const owesForm = BEFORE_REGULAR.includes(person.category!);
-      const next = endsByItself ? 'active' : owesForm ? 'permanent_form' : 'decision';
+      // Only a Candidate's has no end of its own.
+      const next = endsByItself ? 'active' : 'permanent_form';
       return { ...person, probationEndsOn, isOverdue: probationEndsOn < day, next } as const;
     });
     return pageOf(visible, page);

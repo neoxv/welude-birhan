@@ -188,7 +188,7 @@ await this.registration.registerLearner(newPerson, access); // { id }, joins you
 - None of these check who is asking. For one person whom a request names, call `people.requireFor(access, 'basic_details.view', id)` instead of `require`. Limit a list to `access.sections(...)`.
 - `sectionId` is null for someone too young for any Section, who gets none until a Section is recorded. `birthDate` is null only for someone who is on record for another person, such as a guardian: the database asks for a gender and a birth date only of those who were registered (`learner_from`).
 - **Basic details** are the names, the Section, whether someone is a Learner, and the Member Number, Category and Status. Everything else is in the group `personal_details`, including gender, birth date and age. The list of people has basic details only, and for who may see personal details whether the profile is incomplete. A route that shows personal details of a child (`isMinor`) logs `people.child_details_viewed`, as `people.controller.ts` does.
-- The database refuses two Section periods of one person on the same day (`section_period_overlap`), and any deletion. To change a Section, end the period on the day before and add another. If it began on that same day, it then covers no day, but stays on record.
+- The database refuses two Section periods of one person on the same day (`section_period_overlap`), and any deletion. A Section changes only by a decision, through `SectionMoves.move`; see [Decisions](#decisions). `reason` and `decision_reference` of a period are in the group `decision_details`.
 - Someone is on record only for another person, such as a guardian, as long as `learner_from` is null. They have no Section, and nothing more is asked of them. The day stays when a Learner becomes a Member: someone is a Learner (`isLearner`) from it on for as long as they have no Member Number.
 - `people.lock(id)` makes other changes to the same person wait until your transaction ends. Call it before reading what the change depends on.
 - Put `PersonName` and `PhoneNumber` from `@wbssms/shared/people` in the contract of anything that takes a name or a phone. They put it into the one form in which it is stored, so stored phones can be compared directly. `fullName(person)` writes the name.
@@ -249,7 +249,7 @@ A person's details come in parts: `personal`, `contact` and `work`. A new kind o
 | How details are stored | `person-details.ts`, which turns the parts into columns and back                                                                                                                                                                                                                                                                                                                                                       |
 | The profile            | A `profileTabs` entry in the `feature.tsx` of _your_ feature, with the permission it `needs`. Its `content` gets the `person` and asks the API for the rest by itself. For more in an existing tab, add a component to that tab in `features/people/profile/`                                                                                                                                                          |
 
-In API tests, `support/people.ts` has `YONAS`, 19 years old, `HANA`, who is 10 and brings a new guardian, `register(officer, HANA)` and `moveToSection`. Registering `HANA` therefore adds two people. For someone else under 18, begin with `HANA`. `support/family.ts` connects people. In browser tests, `e2e/support/people.ts` fills in the form. In browser tests, `signInAs(page, 'section_head', 'Children')` from `e2e/support/users.ts` signs in as a new user with a role.
+In API tests, `support/people.ts` has `YONAS`, 19 years old, `HANA`, who is 10 and brings a new guardian, `register(officer, HANA)` and `moveToSection`, which records a real decision as a new HR Head. That adds someone to the register: the HR Head. Registering `HANA` therefore adds two people. For someone else under 18, begin with `HANA`. `support/family.ts` connects people. In browser tests, `e2e/support/people.ts` fills in the form. In browser tests, `signInAs(page, 'section_head', 'Children')` from `e2e/support/users.ts` signs in as a new user with a role, and `signInAsHrHead(page)` as one who may record decisions.
 
 ## Membership
 
@@ -264,19 +264,19 @@ await this.memberships.file(personId, form, access, { joinedOn }); // for an imp
 
 **Category and Status** are periods, `category_period` and `status_period`, both days included.
 
-- Change them only through `Periods`. It ends the period before, or cuts it short, and never deletes it. A period that something replaced on its first day covers no day, but stays on record.
+- Change them only through `Periods`, and say what led to it: `{ formId }` or `{ decisionId }`. It ends the period before, or cuts it short, and never deletes it. A period that something replaced on its first day covers no day, but stays on record.
 - The database refuses two on the same day (`category_period_overlap`, `status_period_overlap`).
 - **A Status with an end is stored together with the one that follows**, such as six months of Probation and then Active. So the Status is right on every day without a job. Give `setStatuses` the whole sequence; only the last may be without an end.
 - `probation_ends_on` is when a Probation of fixed length is over. After a transfer-in the Status itself has no end, because Probation lasts until the Permanent Form. Someone is overdue when they are still on Probation after that day.
 
 **Member Numbers** are the letter of the Section at the time, the last two digits of the Ethiopian year of joining, and a count, such as `C190001`.
 
-- A number never changes. Not the change of Section, of its letter or of the format alters one.
+- A number never changes, and the database refuses to change one. Not the change of Section, of its letter or of the format alters one.
 - An administrator chooses a hyphen before the count or none, and 4 to 6 digits. The letter and the year always stay, and the count goes on whatever the format, so two numbers never differ in their form alone. The database compares them without the hyphen (`member_number_unique`). To look one up, do the same: capital letters, no hyphen.
 - `MemberNumbers.issue` locks the count of a letter and year until the transaction ends, so registrations with the same letter wait for each other. Call it late and do nothing slow after it. Whoever issues many in one transaction locks the people first and goes by letter and year, or two such transactions can block each other.
 - When a count is used up, `issue` refuses with `membership.numbers_used_up` until more digits are allowed.
 
-**Turning 18.** `ComingOfAge` makes a Child a Candidate as a daily job, from the 18th Ethiopian birthday on, and leaves the Status alone. It leaves out whoever is Terminated; someone readmitted later is a Candidate from the day of coming back. It never changes someone whose birth date is approximate. Whoever corrects a birth date or imports a Child has nothing to call: the next run finds them.
+**Turning 18.** `ComingOfAge` makes a Child a Candidate as a daily job, from the 18th Ethiopian birthday on, and leaves the Status alone. It leaves out whoever is Terminated; someone readmitted later is a Candidate from the day of coming back. It never changes someone whose birth date is approximate. The new Category has neither a Form nor a decision as its source, which is how the timeline knows that it came by age. Whoever corrects a birth date or imports a Child has nothing to call: the next run finds them.
 
 **The follow-up lists** in `follow-up.ts` are worked out for today whenever they are asked for. Each has a permission of its own, `follow_up.…`, for the role that acts on it. To show one to another role, add the permission to that role in `access.ts`; the menu, the page and the home page follow.
 
@@ -290,6 +290,27 @@ await this.memberships.file(personId, form, access, { joinedOn }); // for an imp
 Terminated Members are on none. The lists show no birth date or age of anyone who may be a child, because each such view would have to be logged; that is in the profile. `PeopleByAge` in the people module finds people by their age for a query of this kind.
 
 In API tests, `support/membership.ts` has a complete Form of each type, `registerMember(officer, HANA, CHILD_FORM)` and `fileForm`.
+
+### Decisions
+
+An HR Head records what was decided on paper with `POST /api/people/:id/decisions`: a Status, Special Regular or another Section. `GET` on the same path with `?on=` gives what is possible from that day on, and the page offers nothing else. Both use the same rules: `decision-rules.ts` in the membership module has the spec's table of Status changes, and `SectionMoves` in the people module those for Sections.
+
+**Which day a decision can have** is the same for all three, and only `placeFor` in `platform/database/periods.ts` decides it. The changes of one kind follow each other:
+
+- Not before the person joined or, for a Section, was registered, and at most 12 months ahead.
+- Not before a change of the same kind that has begun, because that one was decided on what was so then. The day of that change itself is possible: the change then covers no day, but stays on record.
+- A change that is still to come gives way to one for an earlier day. The page says so first.
+- What follows by itself, such as Active after a leave, is part of the same change. So an early return, or a suspension during a leave, replaces both. After the suspension the leave does not go on; it can be recorded again.
+- Attendance has no say. Someone who is Terminated from last month may have been recorded as Present since. No decision alters what is recorded about a Session.
+- A Form filed for an existing Member, also by an import, follows the same rule.
+
+**Nobody decides about themselves.** A System Administrator links accounts to people on the user's page (`linked-people.ts` in the identity module), but not their own. `objectionToDeciding(accountId, personId)` refuses whoever is not linked to anyone, and whoever is or _ever was_ linked to this person, so taking the link away does not help. Several accounts can belong to one person, and each is refused. Use the same check for whatever else nobody may do for themselves. It cannot know about an account that was linked to the wrong person, nor about a second record of the HR Head: whoever builds the merging of two people (#21) must carry the links, past ones too, over to the one that stays.
+
+**Special Regular** takes more than 20 Ethiopian years as a Regular Member: every day in the Category Regular, except while Terminated. Only what is on record counts. So an import must begin the Category Regular on the day on which someone really became Regular, not on the day of the import.
+
+**Reasons and references** are in the field group `decision_details`, for HR Officers and HR Heads. The other roles that see basic details get the timeline (`GET /api/people/:id/timeline`) without them, and without changes that never applied. Seeing them is logged as `membership.decision_details_viewed`, and none of their text is ever in the audit log.
+
+In API tests, `support/decisions.ts` has `signInAsHrHead`, each kind of decision, such as `leave('2026-12-20', '2027-01-08')`, `record(head, id, ...decisions)`, which fails if one is refused, `answerTo` for a refusal and `periodsOf`. `setCategory` and `setStatus` in `support/membership.ts` write to the database, and are only for what no decision could bring about.
 
 ## Member Cards
 
@@ -371,7 +392,7 @@ if (access.may('spiritual_details.view', person)) {
 ```
 
 - `personId` is the Person whom the entry is about. Set it whenever there is one, also when the record is a card or a Session. If there are several, write an entry for each, all at once with `recordChanges` or `recordEvents`: one by one, a thousand entries take seconds.
-- `sensitive` names the fields whose values must not be stored; the log then shows only that they changed. Use `'all'` for a record whose every field is personal, or `SENSITIVE` for a single value. `details` and `recordId` are stored as they are, so never put a name, a phone number or free text in them.
+- `sensitive` names the fields whose values must not be stored; the log then shows only that they changed. Everything about someone's standing is personal too: Category, Status, Section, the dates of each, and why they changed. Use `'all'` for a record whose every field is personal, or `SENSITIVE` for a single value. `details` and `recordId` are stored as they are, so never put a name, a phone number or free text in them.
 - Every `action` has a text at `<area>:audit.<what_happened>` and every `recordType` at `<area>:records.<kind>`. `test:web` finds missing ones, if you write them as plain strings.
 - Every field in `changes` and `details` has a text at `<area>:fields.<field>`, where the area is that of the `action`. A test system that stops with one missing in its log fails the test.
 - Values are shown as they are, except dates, moments and yes or no. If a field holds codes, such as `hr_head`, point at their texts: `"values": { "role": "$t(identity:roles.{{value}})" }`, the same in both languages.

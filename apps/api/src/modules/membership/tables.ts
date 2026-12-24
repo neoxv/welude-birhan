@@ -42,6 +42,7 @@ export const categoryPeriod = schema.table('category_period', {
   /** The last day. The day before `startsOn` if it was replaced before it began. */
   endsOn: date('ends_on'),
   formId: uuid('form_id'),
+  decisionId: uuid('decision_id'),
 });
 
 export const statusPeriod = schema.table('status_period', {
@@ -54,4 +55,21 @@ export const statusPeriod = schema.table('status_period', {
   /** The last day of a Probation of fixed length, which itself lasts until a Permanent Form. */
   probationEndsOn: date('probation_ends_on'),
   formId: uuid('form_id'),
+  decisionId: uuid('decision_id'),
+});
+
+export const decision = schema.table('decision', {
+  id: uuid('id').primaryKey(),
+  membershipId: uuid('membership_id').notNull(),
+  /** Either this or the next. */
+  status: text('status').$type<Status>(),
+  category: text('category').$type<Category>(),
+  startsOn: date('starts_on').notNull(),
+  /** The last day that was decided. The period tells when the Status ended. */
+  endsOn: date('ends_on'),
+  terminationReasonId: uuid('termination_reason_id'),
+  reason: text('reason'),
+  decisionReference: text('decision_reference'),
+  letterReference: text('letter_reference'),
+  recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
 });

@@ -44,7 +44,8 @@ test('a Section that is replaced on the day it began stays on record', async ({ 
   expect((await officer.get(`/api/people/${hana}`)).body.sectionId).toBe(JUNIORS);
   const periods = await queryAsOwner(
     system.database,
-    'SELECT section_id FROM people.section_period ORDER BY ends_on NULLS LAST',
+    `SELECT section_id FROM people.section_period WHERE person_id = '${hana}'
+     ORDER BY ends_on NULLS LAST`,
   );
   expect(periods).toEqual([{ section_id: CHILDREN }, { section_id: JUNIORS }]);
 });

@@ -21,9 +21,11 @@ import { Table } from '../../ui/table.tsx';
 import { useAccess } from '../identity/session.ts';
 import { peopleKey } from '../people/people.ts';
 import { Recorded } from '../people/profile/recorded.tsx';
+import { DecisionForm } from './decision-form.tsx';
 import { FormFields, readFormFields, typeIn, useFormOptions } from './form-fields.tsx';
 import { membershipQuery } from './membership.ts';
 import styles from './membership.module.css';
+import { TimelineTable } from './timeline.tsx';
 
 /** The Membership, the Forms behind it, and the way to file another. */
 export function MembershipTab({ person }: { person: PersonProfile }) {
@@ -39,12 +41,16 @@ export function MembershipTab({ person }: { person: PersonProfile }) {
     <>
       <Notice>{done}</Notice>
       {membership ? <Standing membership={membership} /> : <p>{t('membership:notYet')}</p>}
+      {access.may('decisions.record', person) && (
+        <DecisionForm key={person.id} personId={person.id} onDone={setDone} />
+      )}
       {canFile.length > 0 ? (
         // Once a Form is filed, what was typed or refused before is no longer about this person.
         <FileForm key={canFile.join()} personId={person.id} types={canFile} onDone={setDone} />
       ) : (
         access.may('people.register', person) && <p>{t('membership:file.none')}</p>
       )}
+      <TimelineTable personId={person.id} />
       {membership?.forms && <Filed forms={membership.forms} />}
     </>
   );

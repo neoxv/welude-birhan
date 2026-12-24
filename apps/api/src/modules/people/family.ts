@@ -21,7 +21,7 @@ import { AuditTrail, changesBetween } from '../audit/index.ts';
 import { Lists } from '../settings/index.ts';
 import { knownColumns, missingDetails } from './completeness.ts';
 import { Duplicates, type Reach } from './duplicates.ts';
-import { byName, People } from './people.ts';
+import { byName, nameBegins, OFFERED, People } from './people.ts';
 import { birthDateOf, changesOf, columnsOfRelative } from './person-details.ts';
 import { covers } from './section-periods.ts';
 import { consent, familyTie, person, sectionPeriod } from './tables.ts';
@@ -30,9 +30,6 @@ type Tie = Pick<
   typeof familyTie.$inferSelect,
   'id' | 'personId' | 'relativeId' | 'relationshipId' | 'isPrimaryGuardian'
 >;
-
-/** How many people the search for a relative offers. More of the name leaves fewer. */
-const OFFERED = 10;
 
 /** Who is related to whom, who is responsible for a child, and what those adults agreed to. */
 @Injectable()
@@ -143,16 +140,11 @@ export class Family {
    */
   async candidates(name: string, access: Access): Promise<Relatives> {
     const day = this.clock.today();
-    const words = name.split(/\s+/).map(
-      (word) => sql`(starts_with(lower(${person.givenName}), lower(${word}))
-        OR starts_with(lower(${person.fatherName}), lower(${word}))
-        OR starts_with(lower(${person.grandfatherName}), lower(${word})))`,
-    );
     const found = await this.database.connection
       .select({ id: person.id, phones: person.phones })
       .from(person)
       .leftJoin(sectionPeriod, and(eq(sectionPeriod.personId, person.id), covers(day)))
-      .where(and(...words, await this.#withinReach(access)))
+      .where(and(nameBegins(name), await this.#withinReach(access)))
       .orderBy(...byName)
       .limit(OFFERED);
     const people = await this.people.byIds(found.map(({ id }) => id));

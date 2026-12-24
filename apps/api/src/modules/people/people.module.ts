@@ -10,6 +10,7 @@ import { PeopleByAge } from './people-by-age.ts';
 import { People } from './people.ts';
 import { RegistrationController } from './registration.controller.ts';
 import { Registration } from './registration.ts';
+import { SectionMoves } from './section-moves.ts';
 import { SectionPeriods } from './section-periods.ts';
 import { Standings } from './standings.ts';
 
@@ -23,9 +24,10 @@ import { Standings } from './standings.ts';
     Newcomers,
     Registration,
     SectionPeriods,
+    SectionMoves,
     Family,
     Duplicates,
   ],
-  exports: [People, PeopleByAge, Standings, Newcomers, Registration, Duplicates],
+  exports: [People, PeopleByAge, Standings, Newcomers, Registration, SectionMoves, Duplicates],
 })
 export class PeopleModule {}

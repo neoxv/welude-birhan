@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { IsoDate } from './calendar.ts';
+import { Names, PersonSummary } from './people.ts';
 import { Preferences } from './preferences.ts';
 import { TypedText } from './text.ts';
 
@@ -73,6 +74,23 @@ export const CurrentSession = z.object({
 });
 export type CurrentSession = z.infer<typeof CurrentSession>;
 
+/** Who a user is in the register. */
+export const LinkedPerson = Names.extend({
+  id: z.uuid(),
+  memberNumber: z.string().nullable(),
+});
+export type LinkedPerson = z.infer<typeof LinkedPerson>;
+
+/** Null takes the link away. */
+export const PersonLink = z.object({ personId: z.uuid().nullable() });
+export type PersonLink = z.infer<typeof PersonLink>;
+
+export const LinkablePeopleQuery = z.object({ name: TypedText.min(2).max(100) });
+export type LinkablePeopleQuery = z.infer<typeof LinkablePeopleQuery>;
+
+/** The first few people with this name, with basic details only. */
+export const LinkablePeople = z.object({ items: z.array(PersonSummary) });
+
 /** An account as a System Administrator sees it. */
 export const UserAccount = z.object({
   id: z.uuid(),
@@ -84,6 +102,8 @@ export const UserAccount = z.object({
   /** Whether signing in takes a code as well as the password. */
   twoStep: z.boolean(),
   createdAt: z.iso.datetime(),
+  /** The user's own record in the register. Null while nobody has said who they are. */
+  person: LinkedPerson.nullable(),
   /** Those that apply today or will later. The audit log has the others. */
   grants: z.array(RoleGrant),
 });

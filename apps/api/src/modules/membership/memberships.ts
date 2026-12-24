@@ -9,10 +9,12 @@ import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { coversDay } from '../../platform/database/covers-day.ts';
 import { Database } from '../../platform/database/database.ts';
+import { type Period, placeFor } from '../../platform/database/periods.ts';
 import { AuditTrail, changesBetween, RecordNames } from '../audit/index.ts';
 import { CardCodes } from '../cards/index.ts';
 import { People, type PersonOnDay, Registration, Standings } from '../people/index.ts';
 import { Sections } from '../settings/index.ts';
+import { refusedDate } from './decision-rules.ts';
 import {
   categoryFrom,
   objectionTo,
@@ -79,6 +81,7 @@ export class Memberships {
         );
       }
       const present = await this.current(personId);
+      if (present) await this.#requireDay(present, day);
       const objection = objectionTo(form.type, person, day);
       if (objection) throw objection;
       return present
@@ -113,6 +116,15 @@ export class Memberships {
     return { ...current, forms };
   }
 
+  /** The id of the Membership of this person, if they have one. */
+  async idOf(personId: string): Promise<string | undefined> {
+    const [found] = await this.database.connection
+      .select({ id: membership.id })
+      .from(membership)
+      .where(eq(membership.personId, personId));
+    return found?.id;
+  }
+
   /** The row, with today's Category and Status. */
   async current(personId: string) {
     const today = this.clock.today();
@@ -137,6 +149,18 @@ export class Memberships {
     return found;
   }
 
+  /** The day of a Form that follows another is bound by the same rule as that of a decision. */
+  async #requireDay({ id, status }: Current, day: IsoDate): Promise<void> {
+    const changing: Period[][] = [
+      await this.periods.categories(id),
+      ...(status === 'probation' ? [await this.periods.statuses(id)] : []),
+    ];
+    for (const periods of changing) {
+      const { problem } = placeFor(periods, day, this.clock.today());
+      if (problem) throw refusedDate(problem);
+    }
+  }
+
   async #begin(person: PersonOnDay, form: FormToFile, joinedOn: IsoDate) {
     const sectionId = person.sectionId ?? (await this.registration.placeInSection(person));
     if (!sectionId) {
@@ -158,8 +182,8 @@ export class Memberships {
     const formId = await this.#saveForm(id, form, joinedOn);
     const category = categoryFrom[form.type];
     const statuses = statusesFrom(form, joinedOn);
-    await this.periods.setCategory(id, { category, startsOn: joinedOn }, formId);
-    await this.periods.setStatuses(id, statuses, formId);
+    await this.periods.setCategory(id, { category, startsOn: joinedOn }, { formId });
+    await this.periods.setStatuses(id, statuses, { formId });
     await this.#log(person.id, formId, form, null, {
       memberNumber,
       joinedOn,
@@ -186,10 +210,10 @@ export class Memberships {
     }
     const formId = await this.#saveForm(id, form, day);
     const category = categoryFrom[form.type];
-    await this.periods.setCategory(id, { category, startsOn: day }, formId);
+    await this.periods.setCategory(id, { category, startsOn: day }, { formId });
     const { status, statusUntil: endsOn, probationEndsOn } = present;
     const statuses = statusesAfterPermanentForm(form, { status, endsOn, probationEndsOn }, day);
-    if (statuses) await this.periods.setStatuses(id, statuses, formId);
+    if (statuses) await this.periods.setStatuses(id, statuses, { formId });
     const after = (await this.current(present.personId))!;
     await this.#log(present.personId, formId, form, present, after);
     return { memberNumber };
@@ -208,7 +232,10 @@ export class Memberships {
     return id;
   }
 
-  /** One entry for the Form and what followed from it. What is on the papers stays out of the log. */
+  /**
+   * One entry for the Form and what followed from it. Auditors, who read the log, may not see the
+   * standing of a person: they learn the Member Number and which fields changed.
+   */
   async #log(
     personId: string,
     formId: string,
@@ -222,11 +249,10 @@ export class Memberships {
       recordId: formId,
       personId,
       changes: {
-        ...changesBetween(null, { type: form.type }, { sensitive: [] }),
-        ...changesBetween(before && logged(before), logged(after), { sensitive: ['oldPaperId'] }),
-        ...changesBetween(null, evidenceIn(form), {
-          sensitive: ['formerSchool', 'letterReference', 'churchEducation', 'decisionReference'],
-        }),
+        ...(!before &&
+          changesBetween(null, { memberNumber: after.memberNumber }, { sensitive: [] })),
+        ...changesBetween(before && logged(before), logged(after), { sensitive: 'all' }),
+        ...changesBetween(null, { type: form.type, ...evidenceIn(form) }, { sensitive: 'all' }),
       },
     });
   }
@@ -272,10 +298,9 @@ type Logged = Pick<
   Current,
   'memberNumber' | 'joinedOn' | 'oldPaperId' | 'category' | 'status' | 'probationEndsOn'
 >;
-const logged = (known: Logged): Logged => {
-  const { memberNumber, joinedOn, oldPaperId, category, status, probationEndsOn } = known;
-  return { memberNumber, joinedOn, oldPaperId, category, status, probationEndsOn };
-};
+const logged = ({ joinedOn, oldPaperId, category, status, probationEndsOn }: Logged) => ({
+  ...{ joinedOn, oldPaperId, category, status, probationEndsOn },
+});
 
 /** What a Form says, in the columns of its row. */
 function evidenceIn(form: FormToFile) {

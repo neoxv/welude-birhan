@@ -1,6 +1,7 @@
 import { expect } from 'vitest';
 import { followUp, listed } from '../support/follow-up.ts';
-import { CHILD_FORM, HONORARY_FORM, registerMember, setStatus } from '../support/membership.ts';
+import { record, signInAsHrHead, termination } from '../support/decisions.ts';
+import { CHILD_FORM, HONORARY_FORM, registerMember } from '../support/membership.ts';
 import { bornOn, HANA, moveToSection, register, YONAS } from '../support/people.ts';
 import { ADULTS, bands, JUNIORS, YOUTH_TO_35 } from '../support/settings.ts';
 import type { TestSystem } from '../support/system.ts';
@@ -119,7 +120,8 @@ test('Honorary Members are listed, and whoever left the school is not', async ({
   const misplaced = { ...YONAS, sectionId: ADULTS };
   const { id: honorary } = await registerMember(officer, misplaced, HONORARY_FORM);
   const { id: left } = await registerMember(officer, misplaced, HONORARY_FORM);
-  await setStatus(system, left, 'terminated', '2026-12-20');
+  const decider = await signInAsHrHead(system);
+  await record(decider, left, await termination(decider, '2026-12-20'));
 
   expect(await listed(head, 'sections')).toEqual([honorary]);
 });

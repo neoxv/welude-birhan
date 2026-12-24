@@ -3,14 +3,9 @@ import { MAX_CARDS_IN_FILE } from '@wbssms/shared/cards';
 import { expect } from 'vitest';
 import { auditEntries } from '../support/audit.ts';
 import { cancel, cardOf, print, printed } from '../support/cards.ts';
+import { record, signInAsHrHead, termination } from '../support/decisions.ts';
 import { readCards } from '../support/read-cards.ts';
-import {
-  CHILD_FORM,
-  fileForm,
-  FIRST_SEMESTER,
-  registerMember,
-  setStatus,
-} from '../support/membership.ts';
+import { CHILD_FORM, fileForm, FIRST_SEMESTER, registerMember } from '../support/membership.ts';
 import { bornOn, HANA, moveToSection, register, YONAS } from '../support/people.ts';
 import { JUNIORS } from '../support/settings.ts';
 import { test } from '../support/test.ts';
@@ -151,7 +146,8 @@ test('a Member who has left gets no card, and is not offered one', async ({ syst
   const officer = await signInWith(system, { role: 'records_officer' });
   const { id: hana } = await registerMember(officer, HANA, CHILD_FORM);
   const abel = await register(officer, { ...HANA, givenName: 'Abel' });
-  await setStatus(system, hana, 'terminated', '2026-12-20');
+  const head = await signInAsHrHead(system);
+  await record(head, hana, await termination(head, '2026-12-20'));
 
   const { status, body } = await print(officer, [abel, hana]);
 

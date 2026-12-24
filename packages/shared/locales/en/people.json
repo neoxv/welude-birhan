@@ -82,12 +82,16 @@
     "fieldOfStudy": "Field of study",
     "occupationId": "Occupation",
     "employmentId": "Employment",
-    "skillIds": "Skills"
+    "skillIds": "Skills",
+    "startsOn": "First day",
+    "reason": "Reason",
+    "decisionReference": "Reference of the decision"
   },
   "audit": {
     "learner_registered": "Learner registered",
     "child_details_viewed": "Personal details of a child viewed",
-    "section_given": "Section given"
+    "section_given": "Section given",
+    "section_moved": "Moved to another Section"
   },
   "records": {
     "person": "Person"
@@ -95,6 +99,11 @@
   "errors": {
     "person_not_found": "This person is not in the register.",
     "birth_date_in_future": "The birth date is in the future. Check it.",
-    "too_young_for_section": "This person is too young for a Section. Register them without one."
+    "too_young_for_section": "This person is too young for a Section. Register them without one.",
+    "same_section": "The person belongs to this Section on that day already.",
+    "before_registration": "The day is before this person was registered. Check it.",
+    "later_move": "A later move is on record already. Choose the day of that move or a later one.",
+    "too_far_ahead": "The day is more than a year ahead. Check the year.",
+    "not_registered": "This person is on record only for someone else, and has no Section."
   }
 }

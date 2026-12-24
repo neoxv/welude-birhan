@@ -33,8 +33,7 @@
     "next": "What follows",
     "after": {
       "active": "Becomes Active by itself",
-      "permanent_form": "Needs a Permanent Form",
-      "decision": "Needs a decision of the HR Head"
+      "permanent_form": "Needs a Permanent Form"
     }
   },
   "sections": {

@@ -60,6 +60,75 @@
     "none": "No Form can be filed for this person now.",
     "done": "The Form is filed. The Member Number is {{memberNumber}}."
   },
+  "decisions": {
+    "title": "Record a decision",
+    "explanation": "Record what was decided on paper. It cannot be removed, only followed by another decision.",
+    "startsOnHint": "The day from which the decision counts. It may have passed.",
+    "startsOnMissing": "Enter the first day",
+    "which": "Decision",
+    "whichMissing": "Choose what was decided",
+    "choices": {
+      "probation": "Readmission",
+      "active": "Return to Active",
+      "on_leave": "Leave",
+      "suspended": "Suspension",
+      "terminated": "Termination",
+      "special_regular": "Special Regular",
+      "section": "Move to another Section"
+    },
+    "meaning": {
+      "probation": "The Member comes back on Probation and keeps the Member Number.",
+      "active": "What the Member is on now ends on the day before.",
+      "on_leave": "The Member stays away for a while with the agreement of the school.",
+      "suspended": "The Member may not take part for a while.",
+      "terminated": "The Membership ends. The record is kept.",
+      "special_regular": "The Member no longer has to attend the regular programs.",
+      "section": "The Member Number does not change."
+    },
+    "section": "New Section",
+    "sectionMissing": "Choose the Section",
+    "endsOnHint": {
+      "on_leave": "The Member is Active again on the next day. Leave it empty if the end is not known.",
+      "suspended": "The Member is Active again on the next day.",
+      "probation": "The Member is Active again on the next day, except a Candidate, who needs a Permanent Form. Leave it empty if the end is not known."
+    },
+    "endsOnWrong": "Enter the last day. It cannot be before the first day.",
+    "reasonHint": "In English. Only HR can read it.",
+    "reasonWrong": "Enter it in English, in at most 500 letters",
+    "optional": "{{hint}} Leave it empty if there is none.",
+    "terminationReasonMissing": "Choose the reason",
+    "replaces": "A change recorded for {{date}} will be replaced.",
+    "earliest": {
+      "status": "The Status can change from {{date}} on.",
+      "category": "The Category can change from {{date}} on.",
+      "section": "The Section can change from {{date}} on."
+    },
+    "regularYears_one": "{{count}} completed year as a Regular Member is on record. Special Regular takes more than {{needed}}.",
+    "regularYears_other": "{{count}} completed years as a Regular Member are on record. Special Regular takes more than {{needed}}.",
+    "blocked": {
+      "own_record": "This is your own record. Another HR Head records decisions about you.",
+      "user_unknown": "You cannot record decisions yet. A System Administrator has to link your account to you in the register first."
+    },
+    "submit": "Record the decision",
+    "done": "The decision is recorded."
+  },
+  "timeline": {
+    "title": "Timeline",
+    "empty": "Nothing is recorded yet.",
+    "what": "What",
+    "why": "What led to it",
+    "kinds": {
+      "status": "Status",
+      "category": "Category",
+      "section": "Section"
+    },
+    "open": "No end yet",
+    "replaced": "Never applied: another change took its place",
+    "automatic": "By itself, when the time before it ended",
+    "turned18": "Turned 18",
+    "registration": "Registration",
+    "decision": "Decision"
+  },
   "registered": "The Member is registered. The Member Number is {{memberNumber}}.",
   "filed": "Filed Forms",
   "whichForm": "Form",
@@ -83,19 +152,21 @@
     "believerDeclared": "Believer declaration",
     "bylawsAccepted": "Bylaws accepted",
     "churchEducation": "Proof of church education",
-    "decisionReference": "Reference of the decision"
-  },
-  "values": {
-    "type": "$t(membership:forms.{{value}})",
-    "category": "$t(membership:categories.{{value}})",
-    "status": "$t(membership:statuses.{{value}})"
+    "decisionReference": "Reference of the decision",
+    "startsOn": "First day",
+    "endsOn": "Last day",
+    "terminationReasonId": "Reason in the bylaws",
+    "reason": "Reason"
   },
   "audit": {
     "form_filed": "Form filed",
-    "category_changed": "Category changed"
+    "category_changed": "Category changed",
+    "decision_recorded": "Decision recorded",
+    "decision_details_viewed": "Reasons for decisions viewed"
   },
   "records": {
     "form": "Form",
+    "decision": "Decision",
     "membership": "Membership"
   },
   "errors": {
@@ -110,6 +181,17 @@
     "section_needed": "No Section has this age, and the Member Number begins with the letter of one. Ask a System Administrator to check the ages of the Sections.",
     "numbers_used_up": "All Member Numbers of this Section and year have been issued. Ask a System Administrator to allow longer numbers. Nothing was saved.",
     "not_a_child": "Only a Child can be made a Candidate, and this person is none, or no longer. Load the page again.",
-    "perhaps_not_18": "With this approximate birth date, the person may still be under 18. Find out the exact date and correct it, or wait until the last day it can be."
+    "perhaps_not_18": "With this approximate birth date, the person may still be under 18. Find out the exact date and correct it, or wait until the last day it can be.",
+    "before_joining": "The day is before this person became a Member. Check it.",
+    "later_change": "A later change is on record already. Choose the day of that change or a later one.",
+    "too_far_ahead": "The day is more than a year ahead. Check the year.",
+    "ends_before_start": "The last day is before the first day.",
+    "status_not_possible": "This Status cannot follow the one that the person has on that day.",
+    "permanent_form_needed": "A Candidate stays on Probation until a Permanent Form is filed.",
+    "probation_not_over": "Probation has not ended by that day.",
+    "category_not_possible": "Only a Regular Member who has not left the school can become Special Regular.",
+    "regular_too_short": "Special Regular takes more than 20 years as a Regular Member.",
+    "reference_needed": "This reason needs a reference. Enter what is on the paper.",
+    "not_a_member": "This person is not a Member, so only their Section can change."
   }
 }

@@ -33,8 +33,7 @@
     "next": "የሚከተለው",
     "after": {
       "active": "በራሱ ንቁ ይሆናል",
-      "permanent_form": "ቋሚ ቅጽ ያስፈልገዋል",
-      "decision": "የሰው ኃይል ኃላፊው ውሳኔ ያስፈልገዋል"
+      "permanent_form": "ቋሚ ቅጽ ያስፈልገዋል"
     }
   },
   "sections": {

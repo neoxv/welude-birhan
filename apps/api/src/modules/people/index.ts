@@ -5,6 +5,7 @@ export { PeopleByAge } from './people-by-age.ts';
 export { Newcomers } from './newcomers.ts';
 export { Standings } from './standings.ts';
 export { Registration } from './registration.ts';
+export { SectionMoves } from './section-moves.ts';
 export { Duplicates } from './duplicates.ts';
 export type { KnownPeople, Match, Someone } from './known-people.ts';
 export { beginningsOf, soundAlike, soundKey } from './sounds.ts';

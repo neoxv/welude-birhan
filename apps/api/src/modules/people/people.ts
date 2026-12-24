@@ -33,6 +33,9 @@ export interface PersonOnDay extends PersonSummary {
 
 const PAGE_SIZE = 50;
 
+/** How many people a search for one of them offers. More of the name leaves fewer. */
+export const OFFERED = 10;
+
 /** Reads people. Except in `requireFor`, the caller decides what the user may see. */
 @Injectable()
 export class People {
@@ -60,6 +63,15 @@ export class People {
     const found = await this.#onDay(day)
       .where(inArray(sectionPeriod.sectionId, [...sectionIds]))
       .orderBy(...byName);
+    return found.map(personOnDay);
+  }
+
+  /** The first few people with this name, ordered by it. Everyone on record, whether registered or not. */
+  async named(name: string): Promise<PersonOnDay[]> {
+    const found = await this.#onDay(this.clock.today())
+      .where(nameBegins(name))
+      .orderBy(...byName)
+      .limit(OFFERED);
     return found.map(personOnDay);
   }
 
@@ -186,6 +198,16 @@ export class People {
       .leftJoin(this.standings.on(day), sql`standing.person_id = ${person.id}`);
   }
 }
+
+/** That each word begins one of the three names. */
+export const nameBegins = (typed: string): SQL | undefined =>
+  and(
+    ...typed.split(/\s+/).map(
+      (word) => sql`(starts_with(lower(${person.givenName}), lower(${word}))
+        OR starts_with(lower(${person.fatherName}), lower(${word}))
+        OR starts_with(lower(${person.grandfatherName}), lower(${word})))`,
+    ),
+  );
 
 export const byName = [
   asc(person.givenName),

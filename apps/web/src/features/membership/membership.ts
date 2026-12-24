@@ -1,5 +1,7 @@
-import { queryOptions } from '@tanstack/react-query';
+import type { IsoDate } from '@wbssms/shared/calendar';
+import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 import { MembershipOfPerson } from '@wbssms/shared/membership';
+import { PossibleDecisions, Timeline } from '@wbssms/shared/decisions';
 import { request } from '../../api.ts';
 import { peopleKey } from '../people/people.ts';
 
@@ -8,5 +10,23 @@ export const membershipQuery = (personId: string) =>
     queryKey: [...peopleKey, 'membership', personId],
     queryFn: () => request(MembershipOfPerson, 'GET', `/people/${personId}/membership`),
     // Each request for a child is logged as a view, which coming back to the window is not.
+    refetchOnWindowFocus: false,
+  });
+
+export const timelineQuery = (personId: string) =>
+  queryOptions({
+    queryKey: [...peopleKey, 'timeline', personId],
+    queryFn: () => request(Timeline, 'GET', `/people/${personId}/timeline`),
+    // Each request for the reasons of decisions is logged as a view.
+    refetchOnWindowFocus: false,
+  });
+
+/** What can be decided about a person with effect from a day. */
+export const possibleDecisionsQuery = (personId: string, day: IsoDate) =>
+  queryOptions({
+    queryKey: [...peopleKey, 'decisions', personId, day],
+    queryFn: () => request(PossibleDecisions, 'GET', `/people/${personId}/decisions?on=${day}`),
+    // What was typed stays while another day is looked up.
+    placeholderData: keepPreviousData,
     refetchOnWindowFocus: false,
   });
