@@ -70,6 +70,11 @@ export const PossibleCorrections = z.object({
   kinds: z.array(CorrectionKind),
   /** Null for whoever never was Regular. */
   regularSince: IsoDate.nullable(),
+  /**
+   * If two Memberships were joined and the later one is right: the first day on which it counts. That
+   * day stays, and "Regular since" is a day after it, unless it began with a Permanent Form.
+   */
+  laterMembershipFrom: IsoDate.nullable(),
   /** The Forms that count, with the types that each can have been instead of its own. */
   forms: z.array(z.object({ id: z.uuid(), types: z.array(FormType) })),
   /** The last change of the Category, if it can be taken back. */

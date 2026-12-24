@@ -72,6 +72,7 @@ interface FieldsProps {
 
 function Fields({ possible, membership, correct, onDone }: FieldsProps) {
   const { t } = useTranslation();
+  const { showDate } = useDates();
   const form = useRef<HTMLFormElement>(null);
   const { isWrong, check, setWrong } = useWrongFields(form);
   const [kind, setKind] = useState<CorrectionKind>();
@@ -105,28 +106,38 @@ function Fields({ possible, membership, correct, onDone }: FieldsProps) {
         )}
       </>
     ),
-    dates: () =>
-      (['joinedOn', 'regularSince'] as const).map(
-        (field) =>
-          (field === 'joinedOn' || possible.regularSince) && (
-            <DateField
-              key={field}
-              label={t(`membership:fields.${field}`)}
-              defaultValue={
-                field === 'joinedOn'
-                  ? { date: membership.joinedOn, precision: 'day' }
-                  : { date: possible.regularSince!, precision: 'day' }
-              }
-              onChange={(value) => setDays((now) => ({ ...now, [field]: value }))}
-              hint={t(
-                field === 'joinedOn'
-                  ? 'membership:corrections.dayHint'
-                  : 'membership:corrections.regularSinceHint',
-              )}
-              error={isWrong(field) ? t('membership:corrections.dayMissing') : undefined}
-            />
-          ),
-      ),
+    dates: () => (
+      <>
+        {possible.laterMembershipFrom && (
+          <p>
+            {t('membership:corrections.laterMembership', {
+              date: showDate(possible.laterMembershipFrom),
+            })}
+          </p>
+        )}
+        {(['joinedOn', 'regularSince'] as const).map(
+          (field) =>
+            (field === 'joinedOn' || possible.regularSince) && (
+              <DateField
+                key={field}
+                label={t(`membership:fields.${field}`)}
+                defaultValue={
+                  field === 'joinedOn'
+                    ? { date: membership.joinedOn, precision: 'day' }
+                    : { date: possible.regularSince!, precision: 'day' }
+                }
+                onChange={(value) => setDays((now) => ({ ...now, [field]: value }))}
+                hint={t(
+                  field === 'joinedOn'
+                    ? 'membership:corrections.dayHint'
+                    : 'membership:corrections.regularSinceHint',
+                )}
+                error={isWrong(field) ? t('membership:corrections.dayMissing') : undefined}
+              />
+            ),
+        )}
+      </>
+    ),
     form: () => <CorrectedFormFields possible={possible} forms={forms} isWrong={isWrong} />,
     taking_back: () =>
       possible.takesBack && (

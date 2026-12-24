@@ -157,6 +157,7 @@
     "dayHint": "If the paper tells only the year, choose a day in that year.",
     "dayMissing": "Enter the day",
     "regularSinceHint": "The day of the Permanent Form. If it is the day of joining, the person was Regular from the start.",
+    "laterMembership": "Two Memberships were joined here. The later one counts from {{date}}, and that day stays. \"Joined on\" is before it and \"Regular since\" after it. If the later one began with a Permanent Form, \"Regular since\" stays too.",
     "form": "Which Form",
     "formOf": "{{form}}, filed on {{date}}",
     "type": "What it really is",
@@ -312,6 +313,7 @@
     "regular_before_joining": "Nobody can be Regular before they joined. Check both days.",
     "later_rests": "Something that was recorded for a later day would not be possible any more, such as a leave, a Termination or Special Regular. Look at the timeline. Nothing was changed.",
     "other_form_not_possible": "The Category changed again after this Form. Take that change back first, or load the page again.",
+    "joined_from_two": "Two Memberships were joined, and from the first day of the later one only that one counts. That day cannot be changed. \"Joined on\" has to be before it and \"Regular since\" after it. If the later one began with a Permanent Form, \"Regular since\" cannot be changed either. What the Forms say can still be corrected.",
     "nothing_to_take_back": "The Category has not changed since this person joined. Load the page again.",
     "nothing_to_check": "This date was compared with the paper already, or it was corrected. Load the page again."
   }
