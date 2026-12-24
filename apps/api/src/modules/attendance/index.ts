@@ -7,4 +7,5 @@ export {
   type PersonFigures,
   type SessionFigures,
 } from './attendance-figures.ts';
+export { SchoolMonths } from './school-months.ts';
 export { personIds } from './person-ids.ts';

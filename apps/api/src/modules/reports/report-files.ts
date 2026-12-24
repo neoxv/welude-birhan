@@ -113,7 +113,10 @@ export class ReportFiles {
           action: 'reports.exported',
           details: {
             ...details,
-            rows: sheet.tables.reduce((sum, { rows }) => sum + rows.length, 0),
+            // It would tell how many people the hidden value holds of, and often of whom.
+            rows: Object.values(details).includes(SENSITIVE)
+              ? SENSITIVE
+              : sheet.tables.reduce((sum, { rows }) => sum + rows.length, 0),
             ...(detailed.length > 0 && { withPersonalDetails: true }),
           },
         });

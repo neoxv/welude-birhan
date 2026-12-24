@@ -144,7 +144,11 @@ test('the log tells an Auditor that a filter by Status was used, and not which',
   await page.goto('/audit?action=reports.exported');
   await page.getByRole('row').filter({ hasText: user.username }).getByRole('link').first().click();
   const entry = page.getByRole('complementary', { name: 'The open entry' });
-  await expect(entry.getByText('Used, but not kept in the log')).toBeVisible();
+  // The number of rows would tell how many people have the Status.
+  for (const field of ['Status', 'Rows']) {
+    const fact = entry.locator('dl > div').filter({ has: page.getByText(field, { exact: true }) });
+    await expect(fact.locator('dd')).toHaveText('Not kept in the log');
+  }
   await expect(entry.getByText(/Suspended|sensitive/)).toHaveCount(0);
 });
 
