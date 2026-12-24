@@ -10,7 +10,7 @@ import type {
   Relatives,
 } from '@wbssms/shared/family';
 import type { NewConsent, NewFamily, Relative } from '@wbssms/shared/people';
-import { and, asc, desc, eq, exists, inArray, isNull, or, type SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, exists, inArray, isNull, ne, or, type SQL, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { NoAccess } from '../../platform/access.ts';
 import { ApiError } from '../../platform/api-error.ts';
@@ -33,6 +33,15 @@ type Tie = Pick<
 >;
 
 class ConnectedMeanwhile extends Error {}
+
+interface JoinedTies {
+  /** They are family of each other, so they cannot be one person. */
+  isRelated: boolean;
+  /** Ties to someone who has a tie to both records. Two people have one tie at most. */
+  ending: Tie[];
+  /** The tie to the primary guardian, by the id of the record. */
+  guardians: ReadonlyMap<string, Tie>;
+}
 
 /** Who is related to whom, who is responsible for a child, and what those adults agreed to. */
 @Injectable()
@@ -60,10 +69,9 @@ export class Family {
       .from(consent)
       .where(eq(consent.personId, personId))
       .orderBy(desc(consent.givenOn), desc(consent.recordedAt));
-    const others = [
-      ...ties.flatMap((tie) => [tie.personId, tie.relativeId]),
-      ...given.map(({ givenBy }) => givenBy),
-    ];
+    // Someone may have given consent under a record that was joined with another one.
+    const givers = await this.people.presentIds(given.map(({ givenBy }) => givenBy));
+    const others = [...ties.flatMap((tie) => [tie.personId, tie.relativeId]), ...givers.values()];
     const people = await this.people.byIds(others);
     const phones = await this.#phonesOf(others);
 
@@ -109,7 +117,7 @@ export class Family {
         id,
         method,
         givenOn,
-        givenBy: namesOf(givenBy),
+        givenBy: namesOf(givers.get(givenBy)!),
       })),
     };
   }
@@ -373,22 +381,38 @@ export class Family {
    * the change is to connect them with someone else on record, say so with `others`.
    */
   async lockWithRelatives(personId: string, ...others: string[]): Promise<void> {
+    await this.#lockAround([personId], others);
+  }
+
+  /** Locks these people, everyone connected with them, and the others. */
+  async #lockAround(people: readonly string[], others: readonly string[] = []): Promise<void> {
+    // There is nothing to lock of an id that belongs to nobody.
+    const known = await this.people.presentIds([...people, ...others]);
+    const asked = [...known.keys()];
     const around = async () => {
-      const ties = await this.#tiesOf(personId);
-      return [personId, ...others, ...ties.flatMap((tie) => [tie.personId, tie.relativeId])];
+      const ids = [...asked];
+      for (const id of people) {
+        ids.push(...(await this.#tiesOf(id)).flatMap((tie) => [tie.personId, tie.relativeId]));
+      }
+      return ids;
     };
     for (let ids = await around(); ; ids = await around()) {
       try {
         // Locks are given back when the part of a transaction in which they were taken fails.
         await this.database.transaction(async () => {
-          await this.#lock(...ids);
-          // Someone may have been connected while this waited. To lock them as well would be out of
-          // order, so begin again. Once the person is locked, nobody else can be connected.
-          if ((await around()).some((id) => !ids.includes(id))) throw new ConnectedMeanwhile();
+          const locked = await this.people.lockPresent(ids);
+          // Someone may have been connected while this waited, or joined with another record. To lock
+          // them as well would be out of order, so begin again. Once the person is locked, nobody
+          // else can be connected.
+          const all = [...ids, ...(await around())];
+          if (all.some((id) => !locked.has(id))) throw new ConnectedMeanwhile();
         });
         return;
       } catch (error) {
         if (!(error instanceof ConnectedMeanwhile)) throw error;
+        const present = await this.people.presentIds(asked);
+        // Of someone asked for who is in another record now, `lock` says so.
+        if (asked.some((id) => present.get(id) !== id)) await this.people.lock(...asked);
       }
     }
   }
@@ -438,7 +462,7 @@ export class Family {
       relative.kind === 'new'
         ? await this.#addPerson(relative)
         : await this.#choose(relative.id, personId, access);
-    await this.#lock(personId, relativeId);
+    await this.people.lock(personId, relativeId);
     const { responsible } = await this.#relationships();
     if (isPrimaryGuardian || responsible.includes(relationshipId)) {
       await this.#requireAdult(relativeId);
@@ -529,7 +553,7 @@ export class Family {
     await this.database.transaction(async () => {
       const find = async () => (await this.#tiesOf(personId)).find(({ id }) => id === tieId);
       const seen = await find();
-      if (seen) await this.#lock(seen.personId, seen.relativeId);
+      if (seen) await this.people.lock(seen.personId, seen.relativeId);
       const tie = seen && (await find());
       // A child's guardians are changed with the child, not with the guardian.
       const isOwn =
@@ -545,16 +569,6 @@ export class Family {
       await change(tie);
       await this.requireEssentials(personId);
     });
-  }
-
-  /** In the same order everywhere, so that two changes never wait for each other. */
-  async #lock(...ids: string[]): Promise<void> {
-    await this.database.connection
-      .select({ id: person.id })
-      .from(person)
-      .where(inArray(person.id, ids))
-      .orderBy(asc(person.id))
-      .for('no key update');
   }
 
   async #requireAdult(id: string): Promise<void> {
@@ -647,6 +661,76 @@ export class Family {
       personId,
       changes: changesBetween(null, details, { sensitive: 'all' }),
     });
+  }
+
+  /**
+   * What joining these two records does to their ties. It is the same whichever record is kept:
+   * where both are tied to the same relative, the tie that says more goes on.
+   */
+  async joining(one: string, other: string): Promise<JoinedTies> {
+    const { responsible } = await this.#relationships();
+    const [ofOne, ofOther] = [await this.#tiesOf(one), await this.#tiesOf(other)];
+    const isBetween = (tie: Tie) => ofOther.some(({ id }) => id === tie.id);
+    if (ofOne.some(isBetween)) return { isRelated: true, ending: [], guardians: new Map() };
+
+    const weightOf = (tie: Tie) =>
+      tie.isPrimaryGuardian ? 2 : Number(responsible.includes(tie.relationshipId));
+    const ending = ofOne.flatMap((tie) => {
+      const relative = tie.personId === one ? tie.relativeId : tie.personId;
+      const double = ofOther.find((its) => [its.personId, its.relativeId].includes(relative));
+      if (!double) return [];
+      const [less] = [tie, double].sort(
+        (a, b) => weightOf(a) - weightOf(b) || (a.id < b.id ? 1 : -1),
+      );
+      return [less!];
+    });
+    const isEnding = (tie: Tie) => ending.some(({ id }) => id === tie.id);
+    const guardians = new Map(
+      [...ofOne, ...ofOther]
+        .filter((tie) => tie.isPrimaryGuardian && !isEnding(tie))
+        .filter((tie) => tie.personId === one || tie.personId === other)
+        .map((tie) => [tie.personId, tie]),
+    );
+    return { isRelated: false, ending, guardians };
+  }
+
+  /**
+   * Lets two records of one person be joined: until the transaction ends, nobody else changes them,
+   * anyone connected with them, or who is on record. Call it once the register is locked.
+   */
+  async lockToJoin(one: string, other: string): Promise<void> {
+    await this.#lockAround([one, other]);
+  }
+
+  /**
+   * Gives the ties and consents of one record to another of the same person. `guardianOf` says whose
+   * primary guardian goes on, if both have one. The other stays a relative.
+   */
+  async join(from: string, to: string, guardianOf: string | null): Promise<void> {
+    const { ending, guardians } = await this.joining(from, to);
+    for (const tie of ending) await this.#end(tie);
+    const demoted = guardians.size === 2 && guardians.get(guardianOf === from ? to : from);
+    if (demoted) await this.#end(demoted);
+
+    const { connection } = this.database;
+    // What was said between the two, before anyone knew that they are one, stays as it was.
+    await connection
+      .update(familyTie)
+      .set({ personId: to })
+      .where(and(eq(familyTie.personId, from), ne(familyTie.relativeId, to)));
+    await connection
+      .update(familyTie)
+      .set({ relativeId: to })
+      .where(and(eq(familyTie.relativeId, from), ne(familyTie.personId, to)));
+    await connection
+      .update(consent)
+      .set({ personId: to })
+      .where(and(eq(consent.personId, from), ne(consent.givenBy, to)));
+    await connection
+      .update(consent)
+      .set({ givenBy: to })
+      .where(and(eq(consent.givenBy, from), ne(consent.personId, to)));
+    if (demoted) await this.#save({ ...demoted, personId: to, isPrimaryGuardian: false });
   }
 
   /** The ties to those for whom this person is responsible, as their parent or guardian. */
