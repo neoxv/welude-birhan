@@ -441,3 +441,20 @@ describe('of two changes at the same moment, the second is judged by the first',
     expect(answers).toEqual([[204], [409, 'membership.terminated']]);
   });
 });
+
+test.each(['1900-01-01', '2208-12-31'])(
+  'nothing can be decided for %s, but asking is fine',
+  async (on) => {
+    await record(
+      head,
+      yonas,
+      leave('2026-12-10', '2027-01-10'),
+      await termination(head, '2027-02-01'),
+    );
+
+    const answer = await head.get(`/api/people/${yonas}/decisions?on=${on}`);
+
+    expect(answer.status).toBe(200);
+    expect(answer.body).toMatchObject({ statuses: [], categories: [], sections: [] });
+  },
+);

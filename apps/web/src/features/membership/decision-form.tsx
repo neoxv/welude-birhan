@@ -155,13 +155,21 @@ function Fields({ personId, onDone }: Props) {
     }
     if ('endsOn' in decision) {
       const { endsOn: last, status } = decision;
-      const summary = 'membership:decisions.summary';
-      said.push([t('membership:fields.endsOn'), last ? showDate(last) : t(`${summary}.noEnd`)]);
+      said.push([
+        t('membership:fields.endsOn'),
+        last ? showDate(last) : t('membership:decisions.summary.noEnd'),
+      ]);
       if (status === 'probation' && data?.category === 'candidate') {
-        said.push([t(`${summary}.afterwards`), t(`${summary}.untilForm`)]);
+        said.push([
+          t('membership:decisions.summary.afterwards'),
+          t('membership:decisions.summary.untilForm'),
+        ]);
       } else if (last) {
         const date = showDate(daysAfter(last, 1));
-        said.push([t(`${summary}.afterwards`), t(`${summary}.activeFrom`, { date })]);
+        said.push([
+          t('membership:decisions.summary.afterwards'),
+          t('membership:decisions.summary.activeFrom', { date }),
+        ]);
       }
     }
     if ('terminationReasonId' in decision) {
@@ -311,17 +319,16 @@ function Notes({ possible, day }: { possible: PossibleDecisions; day: string }) 
           )
         );
       })}
-      {earliest.status && earliestTermination && (
-        <>
-          {day >= earliest.status && day < earliestTermination && (
-            <p>
-              {t('membership:decisions.earliestTermination', {
-                date: showDate(earliestTermination),
-              })}
-            </p>
-          )}
-        </>
-      )}
+      {earliest.status &&
+        earliestTermination &&
+        day >= earliest.status &&
+        day < earliestTermination && (
+          <p>
+            {t('membership:decisions.earliestTermination', {
+              date: showDate(earliestTermination),
+            })}
+          </p>
+        )}
       {regularYears !== null && (
         <p>
           {t('membership:decisions.regularYears', {

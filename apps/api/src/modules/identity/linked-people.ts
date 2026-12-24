@@ -89,8 +89,15 @@ export class LinkedPeople {
         ),
       )
       .limit(1);
+    const isLinked = what === 'linked';
     await this.audit.recordChange({
-      action: actions[headship ? 'head' : 'other'][what],
+      action: headship
+        ? isLinked
+          ? 'identity.hr_head_linked'
+          : 'identity.hr_head_unlinked'
+        : isLinked
+          ? 'identity.person_linked'
+          : 'identity.person_unlinked',
       recordType: 'identity.account',
       recordId: accountId,
       personId,
@@ -98,8 +105,3 @@ export class LinkedPeople {
     });
   }
 }
-
-const actions = {
-  head: { linked: 'identity.hr_head_linked', unlinked: 'identity.hr_head_unlinked' },
-  other: { linked: 'identity.person_linked', unlinked: 'identity.person_unlinked' },
-} as const;
