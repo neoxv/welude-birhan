@@ -34,6 +34,7 @@ const listed = (page: Page) =>
 test('an officer finds people on a day, and saves the same ones as files', async ({
   page,
   system,
+  isMobile,
 }) => {
   await system.setClock('2026-12-20T09:00:00Z');
   await signInAs(page, 'records_officer');
@@ -54,11 +55,15 @@ test('an officer finds people on a day, and saves the same ones as files', async
   await expect(listed(page)).toHaveText([fullName(haile), fullName(sara)]);
   await expect(page.getByText('2 people', { exact: true })).toBeVisible();
   for (const name of ['Category', 'Status', 'Section', 'Gender']) {
-    const total = page
-      .getByRole('table', { name: `By ${name}` })
-      .getByRole('row')
-      .last();
-    await expect(total).toHaveText(/^Total0022$/);
+    const table = page.getByRole('table', { name: `By ${name}` });
+    await expect(table.getByRole('row').last()).toHaveText(/^Total0022$/);
+    // On a phone, a wide table can be moved sideways.
+    if (isMobile) continue;
+    const hidden = await table.evaluate((element) => {
+      const { scrollWidth, clientWidth } = element.parentElement!;
+      return scrollWidth - clientWidth;
+    });
+    expect(hidden, name).toBe(0);
   }
   await expectAccessible(page);
 

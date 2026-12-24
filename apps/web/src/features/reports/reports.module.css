@@ -50,6 +50,12 @@
   gap: var(--space-4);
 }
 
+/* Five columns fit beside another table, so that the totals are not out of sight. */
+.summary th,
+.summary td {
+  padding-inline: var(--space-2);
+}
+
 /* Numbers stand under each other, and the last row and column are what the others add up to. */
 .summary td,
 .summary thead th:not(:first-child) {
