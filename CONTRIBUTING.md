@@ -544,7 +544,7 @@ The import module owns the files in which volunteers typed paper forms: the temp
 - **Old paper IDs** are compared by `paperIdKey`, only here. The same one on two people is a question for the officer (`old_paper_id`), and so is a Member Number typed as one (`member_number`). Registration does not ask about them.
 - **Dates**: `ImportRow.dates` has each date as it was understood, worked out from the cells when the rows are read. `asGregorian` is there if it makes sense only as a Gregorian date.
 - **Who may see it**: Records and HR Officers of the whole school, with `import.upload`. An upload, each view of rows and each download is logged with the id of the batch. The name of the file may name a person, so it is never logged.
-- **Speed**: `npm run test:api -- large-file` checks 5,000 rows while others register people.
+- **Speed**: `npm run test:api -- large-file` checks 5,000 rows while others register people, and 5,000 rows that are alike, as when a row is dragged down the sheet. `KnownPeople` compares names once for all namesakes. Pass `most` to `matchesOf` if only so many are listed: otherwise a file of namesakes makes millions of matches.
 
 For whoever commits a file (#23):
 

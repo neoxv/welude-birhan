@@ -11,7 +11,7 @@ import {
   MAX_IMPORT_ROWS,
 } from '@wbssms/shared/import';
 import type { PersonSummary } from '@wbssms/shared/people';
-import { and, asc, count, desc, eq, inArray, type SQL, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, getTableColumns, inArray, type SQL, sql } from 'drizzle-orm';
 import type { User } from '../../platform/access.ts';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
@@ -21,13 +21,14 @@ import { People } from '../people/index.ts';
 import { datesIn } from './read-row.ts';
 import { FileReader } from './file-reader.ts';
 import type { PeopleRow } from './people-sheet.ts';
-import { RowChecks } from './row-checks.ts';
+import { type FoundDuplicate, RowChecks } from './row-checks.ts';
 import { batch, possibleDuplicate, row } from './tables.ts';
 import { EXAMPLE, headingOf } from './template.ts';
 
 const PAGE_SIZE = 50;
 const LATEST = 100;
 const ROWS_AT_ONCE = 500;
+const DUPLICATES_AT_ONCE = 10_000;
 /** What is shown of a name. One that is longer is wrong anyway. */
 const MOST_OF_NAME = 60;
 
@@ -76,11 +77,12 @@ export class Imports {
         exampleRows: sheet.exampleRows,
         absentColumns: sheet.absentColumns,
       });
-      for (const some of chunks(rows)) {
+      for (const some of chunks(rows, ROWS_AT_ONCE)) {
         await connection.insert(row).values(some.map((each) => ({ ...each, batchId: id })));
       }
-      for (const some of chunks(duplicates))
-        await connection.insert(possibleDuplicate).values(some);
+      for (const some of chunks(duplicates, DUPLICATES_AT_ONCE)) {
+        await connection.execute(insertOf(some));
+      }
       await this.audit.recordChange({
         action: 'import.file_checked',
         recordType: 'import.batch',
@@ -267,8 +269,24 @@ const shortened = (fileName: string): string =>
     .trim()
     .slice(0, 200) || 'import.xlsx';
 
-function* chunks<T>(items: readonly T[]): Generator<T[]> {
-  for (let start = 0; start < items.length; start += ROWS_AT_ONCE) {
-    yield items.slice(start, start + ROWS_AT_ONCE);
+/**
+ * There can be twenty for each row. As one JSON value they take a fraction of the time that a hundred
+ * thousand times eight parameters do.
+ */
+function insertOf(duplicates: readonly FoundDuplicate[]): SQL {
+  const columns = Object.entries(getTableColumns(possibleDuplicate)) as [
+    keyof FoundDuplicate,
+    { name: string },
+  ][];
+  const values = duplicates.map((duplicate) =>
+    Object.fromEntries(columns.map(([key, { name }]) => [name, duplicate[key]])),
+  );
+  return sql`INSERT INTO ${possibleDuplicate}
+    SELECT * FROM jsonb_populate_recordset(NULL::${possibleDuplicate}, ${JSON.stringify(values)}::jsonb)`;
+}
+
+function* chunks<T>(items: readonly T[], size: number): Generator<T[]> {
+  for (let start = 0; start < items.length; start += size) {
+    yield items.slice(start, start + size);
   }
 }
