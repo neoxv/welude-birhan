@@ -47,6 +47,20 @@ jobs:
       - run: npm ci
       - run: npm run test:api -- --shard=${{ matrix.part }}/3
 
+  # On a computer of its own and one file at a time, so that it measures nothing else.
+  speed:
+    name: test:speed
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run test:speed
+
   browser:
     name: test:browser
     runs-on: ubuntu-latest

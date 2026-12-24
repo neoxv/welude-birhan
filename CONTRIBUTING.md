@@ -6,22 +6,23 @@ The language of the domain is in `GLOSSARY.md`, what to build in `docs/specs/ver
 
 Needs Node 24.12 or later, and Docker. Run `npm ci` once.
 
-| Command                                  | What it does                                                                                                                   |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `docker compose up --detach`             | Starts the whole system at https://localhost. Settings: `.env.example`                                                         |
-| `docker compose run --rm setup`          | Creates the first System Administrator. Refuses once one exists                                                                |
-| `docker compose run --rm restore-access` | Gives a System Administrator a new password when none can sign in. They must set up two-step sign-in again                     |
-| `npm run dev`                            | A throwaway system with an administrator, for looking at screens. Restart it after changing the API. `PORT` sets the web port  |
-| `npm run lint` / `npm run format`        | ESLint and Prettier / rewrites files in the agreed format                                                                      |
-| `npm run typecheck`                      | TypeScript for every package                                                                                                   |
-| `npm run notices`                        | Writes the licences of others that browsers must be given. `test:web` says when to run it                                      |
-| `npm run check:boundaries`               | Which module uses what (see below)                                                                                             |
-| `npm run test:web`                       | Quick tests without a database: shared package, translations, repository checks                                                |
-| `npm run test:api`                       | API tests. One file: `npm run test:api -- sign-in`. A part: `-- --shard=1/2`                                                   |
-| `npm run test:browser`                   | Builds the web application and runs the browser tests. If a browser is missing: `npx playwright install --only-shell chromium` |
-| `npm run check:compose`                  | Starts the Compose system from nothing on free ports, checks it over HTTPS and removes it                                      |
+| Command                                  | What it does                                                                                                                             |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `docker compose up --detach`             | Starts the whole system at https://localhost. Settings: `.env.example`                                                                   |
+| `docker compose run --rm setup`          | Creates the first System Administrator. Refuses once one exists                                                                          |
+| `docker compose run --rm restore-access` | Gives a System Administrator a new password when none can sign in. They must set up two-step sign-in again                               |
+| `npm run dev`                            | A throwaway system with an administrator, for looking at screens. Restart it after changing the API. `PORT` sets the web port            |
+| `npm run lint` / `npm run format`        | ESLint and Prettier / rewrites files in the agreed format                                                                                |
+| `npm run typecheck`                      | TypeScript for every package                                                                                                             |
+| `npm run notices`                        | Writes the licences of others that browsers must be given. `test:web` says when to run it                                                |
+| `npm run check:boundaries`               | Which module uses what (see below)                                                                                                       |
+| `npm run test:web`                       | Quick tests without a database: shared package, translations, repository checks                                                          |
+| `npm run test:api`                       | API tests, except those of speed. One file: `npm run test:api -- sign-in`. A part: `-- --shard=1/2`                                      |
+| `npm run test:speed`                     | API tests that judge how long something takes (`*.speed.ts`), one file at a time. `npm run test:api` and this together are all API tests |
+| `npm run test:browser`                   | Builds the web application and runs the browser tests. If a browser is missing: `npx playwright install --only-shell chromium`           |
+| `npm run check:compose`                  | Starts the Compose system from nothing on free ports, checks it over HTTPS and removes it                                                |
 
-All checks can run at the same time, in any number of worktrees: each test run starts its own PostgreSQL on a free port and removes it. `TEST_WORKERS` (4 by default) caps the workers of a run; browser tests use half as many. Two runs of `test:browser` in the _same_ worktree share `apps/web/dist`, so run those one after the other. Every push runs all of them (`.github/workflows/checks.yml`).
+All checks except `test:speed` can run at the same time, in any number of worktrees: each test run starts its own PostgreSQL on a free port and removes it. `TEST_WORKERS` (4 by default) caps the workers of a run; browser tests use half as many. Two runs of `test:browser` in the _same_ worktree share `apps/web/dist`, so run those one after the other. Run `test:speed` while the computer has little else to do, because it measures that too. Every push runs all of them (`.github/workflows/checks.yml`), `test:speed` on a computer of its own. A test with a limit to the time that something takes belongs in a file `<name>.speed.ts`.
 
 ## Layout
 
@@ -209,7 +210,7 @@ await this.registration.registerLearner(newPerson, access); // { id }, joins you
 - **Names** are found by `NameSearch`. It reads each name on record once, decides in memory which of them each typed word finds (`name-finder.ts`), and gives the query those names. There are a few hundred names among thousands of people, so this takes some milliseconds. No key is stored and no index is needed, and whoever changes a name has nothing to call. Use it wherever people are searched by name. `soundAlike` is stricter: it decides whether two whole names are one.
 - **On the page**, filters are in the query of the address, and the text behind the `#`, which a browser sends to no server. Signing in again drops that part, because it may be somebody else who signs in. Build such addresses with `addressOf` in `features/people/search/people-search.ts`, for example to link a number to the people it counts.
 
-`npm run test:api -- large-search` measures searches with 5,000 people. `SEARCH_USERS=20 SEARCH_ROUNDS=10` makes it the load that the spec asks for.
+`npm run test:speed -- large-search` measures searches with 5,000 people. `SEARCH_USERS=20 SEARCH_ROUNDS=10` makes it the load that the spec asks for.
 
 ### Guardians and family
 
@@ -227,7 +228,7 @@ await this.registration.registerLearner(newPerson, access); // { id }, joins you
 
 The people module cannot ask the membership module, which depends on it. Instead, `Standings` in the people module is a place where the membership module registers a query: the number, Category and Status of every Member on a day. `people.ts` joins it as `standing` wherever it reads people, so there is no copy to keep up to date. `PeopleFinder` filters by them. In another query, use the columns of `standing`, such as `eq(standing.status, 'active')` or `isNull(standing.memberNumber)`. They work for any day.
 
-`npm run test:api -- large-register` checks the speed with 5,000 people.
+`npm run test:speed -- large-register` checks the speed with 5,000 people.
 
 ### Duplicates
 
@@ -409,7 +410,7 @@ await this.cardCodes.giveTo(personIds); // joins your transaction; leaves alone 
 - A person has at most one code that works (`code_one_active`), and keeps it when they become a Member. A cancelled one is kept without its encrypted token, so it can be neither printed nor revived. To issue a new code, cancel the old one and print.
 - **What the QR code holds** is 26 random characters, stored as a SHA-256 hash and encrypted. Never log it, put it in an answer or show it on a screen: only the printed card has it. Scanned text is as secret, so take it in the body of a request and never in its path.
 - To move a code to another person, as a merge does, change its `person_id`. It stays readable, because it is encrypted for the place `cards.code:<id of the code>`. If both people have one that works, the second becomes an extra (`is_extra`): it is never printed again, and cancelling stops both.
-- A card is only for Learners, and Members who have not left. One file holds at most `MAX_CARDS_IN_FILE`; `npm run test:api -- large-section` measures that many.
+- A card is only for Learners, and Members who have not left. One file holds at most `MAX_CARDS_IN_FILE`; `npm run test:speed -- large-section` measures that many.
 
 In API tests, `support/cards.ts` has `print`, `printed` and `codesOf`, and `support/read-cards.ts` reads the text and the QR codes of a PDF file with programs that had no part in making it.
 
@@ -453,11 +454,11 @@ return this.reportFiles.make(
 - **After a move**, the head of the Section before still finds the person on the days before it, without personal details. Their gender is counted as "In another Section now".
 - **An Auditor** gets the totals of the whole school (`/api/reports/school/totals`) with no filter except the day. With filters, a total of one or none would answer a question about a person, such as whether the holder of a Member Number is suspended. Keep it so in other reports for Auditors.
 
-`npm run test:api -- large-report` measures files with 5,000 people, how long others wait meanwhile, and the memory that many reports hold.
+`npm run test:speed -- large-report` measures files with 5,000 people, how long others wait meanwhile, and the memory that many reports hold.
 
 ### Attendance reports
 
-`AttendanceFigures` in the attendance module counts, and is the only place that does. The person's history, the reports and the files all ask it, and a report that counts attendance must do so too. `attendance-agrees.test.ts` compares every one of them, and the pages of the Sessions, with a plain count of random data. `npm run test:api -- large-attendance` measures them with 5,000 people and three years of Sundays while cards are scanned.
+`AttendanceFigures` in the attendance module counts, and is the only place that does. The person's history, the reports and the files all ask it, and a report that counts attendance must do so too. `attendance-agrees.test.ts` compares every one of them, and the pages of the Sessions, with a plain count of random data. `npm run test:speed -- large-attendance` measures them with 5,000 people and three years of Sundays while cards are scanned.
 
 **The rate** is `attendanceRate`: Present and Late, divided by Present, Late and Absent, in whole percent. Nothing else may work it out.
 
@@ -525,7 +526,7 @@ The attendance module owns Programs, Sessions and the records of who came. Its p
 - The proxy allows the camera with `Permissions-Policy`. A Content-Security-Policy, if one is added, needs `script-src 'self' 'wasm-unsafe-eval'`.
 - Browser tests: `installCamera(page)` in `e2e/support/camera.ts` gives a page a camera, `hold(page, picture)` holds a card to it, `pictureOfCard(pdf)` makes the picture from a printed card, and `heard(page)` has the tones. One test uses Chromium's own camera with a film.
 - A result goes 4 seconds after its card was last in sight, or 2 if a code that cannot be read is there instead, and at once when the connection is lost. A failed scan stays then, because it says so itself. The next card that can be read replaces a result at once, so none of this holds up a queue.
-- `npm run test:api -- busy-door` measures scans with 5,000 people and 20 staff at work.
+- `npm run test:speed -- busy-door` measures scans with 5,000 people and 20 staff at work.
 - `docs/scanner-trial.md` says how to try it with a real phone.
 
 ### Closing, correcting and locking
@@ -580,7 +581,7 @@ The import module owns the files in which volunteers typed paper forms: the temp
 - **Old paper IDs** are compared by `paperIdKey`, only here. The same one on two people is a question for the officer (`old_paper_id`), and so is a Member Number typed as one (`member_number`). Registration does not ask about them.
 - **Dates**: `ImportRow.dates` has each date as it was understood, worked out from the cells when the rows are read. `asGregorian` is there if it makes sense only as a Gregorian date.
 - **Who may see it**: Records and HR Officers of the whole school, with `import.upload`. An upload, each view of rows and each download is logged with the id of the batch. The name of the file may name a person, so it is never logged.
-- **Speed**: `npm run test:api -- large-file` checks 5,000 rows while others register people.
+- **Speed**: `npm run test:speed -- large-file` checks 5,000 rows while others register people.
 
 For whoever commits a file (#23):
 
@@ -651,7 +652,7 @@ The name also stands for an id among the changed values, such as the Section of 
 
 **Member Numbers** come in the same way, from the membership module . It registers `people.person` with `namesOf`, which gives the Member Number of each Person, and `idOf`, which gives the Person with a Member Number. Nothing else needs to change: the log then shows the number wherever an entry is about a Person, and the Person filter accepts it beside the id. **Never register a person's name**: Auditors may not see names.
 
-`npm run test:api -- large-audit-log` checks the speed with 100,000 entries. Put `AUDIT_LOG_SIZE=1000000` before it to measure the target itself, one second with a million, and see each time with `--reporter=verbose`.
+`npm run test:speed -- large-audit-log` checks the speed with 100,000 entries. Put `AUDIT_LOG_SIZE=1000000` before it to measure the target itself, one second with a million, and see each time with `--reporter=verbose`.
 
 ## Adding a migration
 

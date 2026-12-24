@@ -40,6 +40,7 @@
   },
   "scripts": {
     "test": "vitest run",
+    "test:speed": "vitest run --config vitest.speed.config.ts",
     "build": "tsc -p tsconfig.build.json"
   }
 }
