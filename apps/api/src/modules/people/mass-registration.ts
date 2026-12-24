@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { isMinor, type RecordedDate } from '@wbssms/shared/calendar';
+import { type IsoDate, isMinor, type RecordedDate } from '@wbssms/shared/calendar';
 import { MAX_PHONES, type NewPerson, type Relative } from '@wbssms/shared/people';
 import { and, asc, inArray, isNull, or } from 'drizzle-orm';
 import { forChunks, inChunks } from '../../platform/database/chunks.ts';
@@ -10,14 +10,22 @@ import { AuditTrail, type Changes, changesBetween } from '../audit/index.ts';
 import { Lists } from '../settings/index.ts';
 import { knownColumns } from './completeness.ts';
 import { Editing } from './editing.ts';
-import { type CheckedNewcomer, NewcomerChecks } from './newcomer-checks.ts';
-import { lackingEssentials } from './newcomer-rules.ts';
+import { Family } from './family.ts';
+import { type CheckedNewcomer, NewcomerChecks, objectionTo } from './newcomer-checks.ts';
+import { lackingEssentials, requireAlive, requireGivenInLife } from './newcomer-rules.ts';
 import { Newcomers } from './newcomers.ts';
 import { People, type PersonOnDay } from './people.ts';
 import { changesOf, columnsOf, columnsOfRelative, completed } from './person-details.ts';
+import { Standings } from './standings.ts';
 import { consent, familyTie, notDuplicate, person, sectionPeriod } from './tables.ts';
 
 export type NewRelative = Extract<Relative, { kind: 'new' }>;
+
+/**
+ * What someone on record is to another: their primary guardian, their parent or guardian, or related
+ * in some other way, such as their child or sister.
+ */
+export type Relation = 'primary_guardian' | 'guardian' | 'other';
 
 /** Someone on record who has a part in a mass registration. Nobody else can change them meanwhile. */
 export interface PersonOnRecord {
@@ -27,8 +35,10 @@ export interface PersonOnRecord {
   isRegistered: boolean;
   /** Whether they are the parent or guardian of someone. */
   isResponsible: boolean;
-  /** Everyone to whom they are related, one way or the other. */
-  relatives: ReadonlySet<string>;
+  /** The day on which they died, if that is recorded. */
+  diedOn: IsoDate | undefined;
+  /** Everyone to whom they are related, and what these are to them. */
+  relatives: ReadonlyMap<string, Relation>;
   /** Everyone who resembles them and was found to be somebody else. */
   others: ReadonlySet<string>;
   row: typeof person.$inferSelect;
@@ -36,8 +46,11 @@ export interface PersonOnRecord {
 
 /** The guardian whom someone will have, new or on record. */
 export interface GuardianToBe {
+  /** New or on record. */
+  id: string;
   phones: readonly string[];
   birthDate: RecordedDate | null;
+  diedOn: IsoDate | undefined;
 }
 
 export interface NewcomerToRecord {
@@ -68,6 +81,8 @@ export class MassRegistration {
     @Inject(Editing) private readonly editing: Editing,
     @Inject(Newcomers) private readonly newcomers: Newcomers,
     @Inject(NewcomerChecks) private readonly checks: NewcomerChecks,
+    @Inject(Family) private readonly family: Family,
+    @Inject(Standings) private readonly standings: Standings,
   ) {}
 
   /**
@@ -88,7 +103,8 @@ export class MassRegistration {
     const found = rows.map(({ id }) => id);
     const people = await this.people.byIds(found);
     const responsible = await this.#responsible();
-    const relatives = new Map(found.map((id) => [id, new Set<string>()]));
+    const deaths = await this.standings.deathsOf(found);
+    const relatives = new Map(found.map((id) => [id, new Map<string, Relation>()]));
     const others = new Map(found.map((id) => [id, new Set<string>()]));
     const guardians = new Set<string>();
     const ties = await inChunks(found, (some) =>
@@ -103,9 +119,15 @@ export class MassRegistration {
         ),
     );
     for (const { personId, relativeId, isPrimaryGuardian, relationshipId } of ties) {
-      relatives.get(personId)?.add(relativeId);
-      relatives.get(relativeId)?.add(personId);
-      if (isPrimaryGuardian || responsible.includes(relationshipId)) guardians.add(relativeId);
+      const isResponsible = isPrimaryGuardian || responsible.includes(relationshipId);
+      relatives
+        .get(personId)
+        ?.set(
+          relativeId,
+          isPrimaryGuardian ? 'primary_guardian' : isResponsible ? 'guardian' : 'other',
+        );
+      relatives.get(relativeId)?.set(personId, 'other');
+      if (isResponsible) guardians.add(relativeId);
     }
     const pairs = await inChunks(found, (some) =>
       connection
@@ -126,6 +148,7 @@ export class MassRegistration {
           phones: row.phones,
           isRegistered: row.learnerFrom !== null,
           isResponsible: guardians.has(row.id),
+          diedOn: deaths.get(row.id),
           relatives: relatives.get(row.id)!,
           others: others.get(row.id)!,
         },
@@ -169,6 +192,15 @@ export class MassRegistration {
       }
       if (guardian && isMinor(guardian.birthDate, today)) {
         objections.push({ path: 'family.guardian', code: 'family.guardian_too_young' });
+      }
+      if (guardian) {
+        // Whoever was the guardian before stays it, as by hand.
+        const isGuardian = onRecord?.relatives.get(guardian.id) === 'primary_guardian';
+        const dead =
+          (!isGuardian && objectionTo(() => requireAlive(guardian.diedOn))) ||
+          (family.consent &&
+            objectionTo(() => requireGivenInLife(guardian.diedOn, family.consent!.givenOn)));
+        if (dead) objections.push(dead);
       }
       if (onRecord?.isResponsible && isMinor(checked.birthDate, today)) {
         objections.push({ path: 'personal.birthDate', code: 'family.guardian_too_young' });
@@ -252,15 +284,21 @@ export class MassRegistration {
     const { connection } = this.database;
     const [guardian] = await this.#responsible();
     const now = this.clock.now();
-    const withGuardian = newcomers.flatMap(({ id, newcomer, guardianId }) =>
-      guardianId ? [{ id, guardianId, family: newcomer.family }] : [],
+    const withGuardian = newcomers.flatMap(({ id, newcomer, onRecord, guardianId }) =>
+      guardianId ? [{ id, guardianId, family: newcomer.family, isOnRecord: !!onRecord }] : [],
     );
+    // Only someone on record can have a guardian already.
+    for (const { id, guardianId, family } of withGuardian.filter(({ isOnRecord }) => isOnRecord)) {
+      await this.family.giveGuardian(id, guardianId, family.guardian?.relationshipId);
+    }
     await forChunks(
-      withGuardian.map(({ id, guardianId, family }) => ({
-        ...{ id: randomUUID(), personId: id, relativeId: guardianId, isPrimaryGuardian: true },
-        relationshipId: family.guardian?.relationshipId ?? guardian!,
-        addedAt: now,
-      })),
+      withGuardian
+        .filter(({ isOnRecord }) => !isOnRecord)
+        .map(({ id, guardianId, family }) => ({
+          ...{ id: randomUUID(), personId: id, relativeId: guardianId, isPrimaryGuardian: true },
+          relationshipId: family.guardian?.relationshipId ?? guardian!,
+          addedAt: now,
+        })),
       (some) => connection.insert(familyTie).values(some),
     );
     await forChunks(

@@ -2,8 +2,10 @@ import type { Role } from '@wbssms/shared/identity';
 import { expect } from 'vitest';
 import { auditEntries, whileChangesWait } from '../support/audit.ts';
 import type { TestClient } from '../support/client.ts';
-import { familyOf, registerWithGuardian, relationship, tie } from '../support/family.ts';
-import { bornOn, HANA, notDuplicates, register, SARA, YONAS } from '../support/people.ts';
+import { readmission, record, signInAsHrHead, termination } from '../support/decisions.ts';
+import { familyOf, guardedBy, registerWithGuardian, relationship, tie } from '../support/family.ts';
+import { fileForm, FIRST_SEMESTER } from '../support/membership.ts';
+import { answered, bornOn, HANA, notDuplicates, register, SARA, YONAS } from '../support/people.ts';
 import { queryAsOwner } from '../support/postgres.ts';
 import type { TestSystem } from '../support/system.ts';
 import { test } from '../support/test.ts';
@@ -208,6 +210,42 @@ test('only an adult is responsible for someone, as a parent too', async ({ syste
     givenOn: '2026-12-20',
   });
   expect([status, body.code]).toEqual([400, 'family.guardian_too_young']);
+});
+
+test('someone who died is no new primary guardian, and gave no consent since', async ({
+  system,
+}) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const { child, tie: saraTie } = await registerWithGuardian(officer, HANA);
+  const abel = await register(officer, { ...bornOn(YONAS, '1980-10-20'), givenName: 'Abel' });
+  await fileForm(officer, abel, FIRST_SEMESTER);
+  expect((await tie(officer, child, 'Parent', abel)).status).toBe(204);
+  const head = await signInAsHrHead(system);
+  system.clock.advance({ days: 2 });
+  await record(head, abel, await termination(head, '2026-12-22', 'death'));
+  const late = await signInWith(system, { role: 'records_officer' });
+  const { relatives } = await familyOf(late, child);
+  const abelTie = relatives.find(({ id }: { id: string }) => id !== saraTie).id;
+  const codeOf = ({ status, body }: { status: number; body?: { code?: string } }) => [
+    ...[status, body?.code],
+  ];
+
+  const path = `/api/people/${child}/family/${abelTie}`;
+  expect(codeOf(await late.put(`${path}/primary-guardian`))).toEqual([400, 'family.guardian_dead']);
+  const other = { ...HANA, givenName: 'Liya', ...guardedBy(abel) };
+  const { status, body } = await late.post('/api/people', await answered(late, other));
+  expect([status, body.code]).toEqual([400, 'family.guardian_dead']);
+
+  system.clock.advance({ days: 2 });
+  const later = await signInWith(system, { role: 'records_officer' });
+  const consentOn = (givenOn: string) =>
+    later.post(`/api/people/${child}/consents`, { tieId: abelTie, method: 'written', givenOn });
+  expect(codeOf(await consentOn('2026-12-23'))).toEqual([400, 'family.consent_after_death']);
+  expect((await consentOn('2026-12-22')).status).toBe(204);
+
+  // It was a mistake, and he is a Member again.
+  await record(await signInAsHrHead(system), abel, readmission('2026-12-24'));
+  expect((await later.put(`${path}/primary-guardian`)).status).toBe(204);
 });
 
 test('consent is recorded with who gave it, when and how', async ({ system }) => {

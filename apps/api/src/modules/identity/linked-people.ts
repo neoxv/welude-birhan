@@ -75,6 +75,15 @@ export class LinkedPeople {
     return links.some(({ endedAt }) => endedAt === null) ? null : 'user_unknown';
   }
 
+  /** Everyone whom this user is, or was ever said to be. */
+  async everyPersonOf(accountId: string): Promise<Set<string>> {
+    const links = await this.database.connection
+      .select({ personId: linkedPerson.personId })
+      .from(linkedPerson)
+      .where(eq(linkedPerson.accountId, accountId));
+    return new Set(links.map(({ personId }) => personId));
+  }
+
   /** Logs that the record a user was linked to was joined with another one. */
   async logMove(accountId: string, from: string, to: string): Promise<void> {
     await this.#log('unlinked', accountId, from);

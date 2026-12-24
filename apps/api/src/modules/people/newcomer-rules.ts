@@ -76,6 +76,28 @@ export function requireGivenBy(today: IsoDate, givenOn: IsoDate): void {
   );
 }
 
+/** Nobody is given a guardian who has died. */
+export function requireAlive(diedOn: IsoDate | undefined): void {
+  if (!diedOn) return;
+  throw new ApiError(
+    HttpStatus.BAD_REQUEST,
+    'family.guardian_dead',
+    'The guardian is recorded as dead',
+    [{ path: 'family.guardian', message: 'must be somebody else' }],
+  );
+}
+
+/** Refuses consent of someone who had died by that day. */
+export function requireGivenInLife(diedOn: IsoDate | undefined, givenOn: IsoDate): void {
+  if (!diedOn || givenOn <= diedOn) return;
+  throw new ApiError(
+    HttpStatus.BAD_REQUEST,
+    'family.consent_after_death',
+    'The guardian is recorded as dead since an earlier day',
+    [{ path: 'family.consent.givenOn', message: 'must not be after the death' }],
+  );
+}
+
 /** A parent is at least so many years older. */
 const PARENT_YEARS = 15;
 

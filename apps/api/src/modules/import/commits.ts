@@ -65,7 +65,7 @@ export class Commits {
       const chosen = all.filter(({ number }) => wanted.has(number));
       const ready = chosen.filter(({ state }) => state === 'ready');
       const identities = new Identities(all, await this.#questionsIn(batchId));
-      const plan = await this.#plan(await this.#withRecords(ready), identities, known);
+      const plan = await this.#plan(await this.#withRecords(ready), identities, known, user);
       const saved = plan.settled.length > 0 ? await this.#save(batchId, plan, user) : null;
       await this.#sendBack(plan);
 
@@ -127,12 +127,13 @@ export class Commits {
     rows: readonly RowToCommit[],
     identities: Identities,
     known: Awaited<ReturnType<Duplicates['known']>>,
+    user: User,
   ): Promise<CommitPlan> {
     const onRecord = rows.flatMap(({ id }) =>
       [party('person', id), party('guardian', id)].flatMap((who) => identities.onRecord(who) ?? []),
     );
     const locked = await this.registration.lock([...new Set(onRecord)].sort());
-    const rules = await this.rules.prepare();
+    const rules = await this.rules.prepare(user.id);
     const papers = new Papers(await this.memberships.papers());
     return new CommitPlanner(identities, locked, known, papers, rules, pauses()).plan(rows);
   }
@@ -160,6 +161,18 @@ export class Commits {
         ) entered (row_id, person_id, guardian_id, outcome)
         WHERE ${row}.id = entered.row_id`),
     );
+    const leftOut = settled.filter(({ isFamilyLeftOut }) => isFamilyLeftOut);
+    await forChunks(leftOut, (some) =>
+      connection
+        .update(row)
+        .set({ notices: sql`array_append(${row.notices}, 'family_not_taken')` })
+        .where(
+          inArray(
+            row.id,
+            some.map((each) => each.row.id),
+          ),
+        ),
+    );
     const details = await this.registration.record({ newcomers, relatives, others });
     const standing = await this.members.record(members);
     await this.#log(batchId, plan, details, standing);
@@ -183,7 +196,7 @@ export class Commits {
    */
   async #log(
     batchId: string,
-    { newcomers, relatives, members, settled }: CommitPlan,
+    { newcomers, relatives, members }: CommitPlan,
     details: ReadonlyMap<string, Changes>,
     standing: ReadonlyMap<string, Changes>,
   ): Promise<void> {
@@ -198,26 +211,20 @@ export class Commits {
     });
     const isNew = new Set(newcomers.map(({ id }) => id));
     const isRecordedHere = new Set(relatives.map(({ row: { id } }) => id));
-    const numberOf = new Map(settled.map(({ personId, row: { number } }) => [personId, number]));
     await this.audit.recordChanges([
       ...newcomers.map(({ id, row: { number } }) =>
         about('import.person_added', id, number, { ...details.get(id), ...standing.get(id) }),
       ),
       ...members
         .filter(({ personId }) => !isNew.has(personId))
-        .map(({ personId }) =>
-          about(
-            'import.membership_added',
-            personId,
-            numberOf.get(personId)!,
-            standing.get(personId),
-          ),
+        .map(({ personId, row: { number } }) =>
+          about('import.membership_added', personId, number, standing.get(personId)),
         ),
       ...relatives.map(({ id, row: { number } }) =>
         about('import.guardian_added', id, number, details.get(id)),
       ),
       // Whoever was there already, or has a row of their own, is somebody's guardian from now on.
-      ...newcomers.flatMap(({ guardianId, row: { id, number } }) =>
+      ...newcomers.flatMap(({ guardianId, guardianRow: { id, number } }) =>
         guardianId && !isRecordedHere.has(id)
           ? [about('import.guardian_named', guardianId, number)]
           : [],

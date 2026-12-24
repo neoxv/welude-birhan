@@ -102,6 +102,9 @@ describe('the same person as someone in the register', () => {
     ],
     ['Terminated', { status: 'Terminated', statusSince: '2018', terminationReason: 'Death' }],
     ['readmitted', { status: 'Probation', statusSince: '01/02/2019', statusDecision: 'MC/1' }],
+    ['Active by a decision', { statusSince: '2015', statusDecision: 'MC/99' }],
+    ['Active for a reason', { statusReason: 'The suspension was lifted' }],
+    ['Active again since later', { statusSince: '01/01/2015' }],
   ];
   test.for(byDecision)(
     'who would be %s goes back, because that is for the HR Head',
@@ -236,6 +239,35 @@ test('the same person in two rows is added once, as the Member they are', async 
   expect(profile).toMatchObject({ memberNumber: 'Y100001' });
 });
 
+test('the log tells of whom somebody was said to be the same, and of whom not any more', async ({
+  system,
+}) => {
+  const officer = await signIn(system);
+  const yonas = await register(officer, YONAS);
+  const sara = await guardianIdOf(officer, await register(officer, HANA));
+  const daniel = { ...DANIEL_ROW, guardianPhone: '0933999999' };
+  const { id } = await check(officer, peopleFile(YONAS_ROW, daniel));
+  for (const answer of ['same', 'same', 'other', 'same', 'leave out'] as const) {
+    await decide(officer, id, 2, answer);
+  }
+  await decide(officer, id, 3, 'same');
+
+  const said = (await auditEntries(system)).filter(({ action }) =>
+    action.startsWith('import.same_'),
+  );
+  const about = (action: string) => ({
+    ...{ action, person_id: yonas, record_id: yonas },
+    details: { import: id, row: 2 },
+  });
+  expect(said).toMatchObject([
+    about('import.same_person'),
+    about('import.same_person_taken_back'),
+    about('import.same_person'),
+    about('import.same_person_taken_back'),
+    { action: 'import.same_guardian', person_id: sara, details: { import: id, row: 3 } },
+  ]);
+});
+
 test('answers that contradict each other send the rows back', async ({ system }) => {
   const officer = await signIn(system);
   const { id } = await check(officer, peopleFile(YONAS_ROW, YONAS_ROW, YONAS_ROW));
@@ -285,6 +317,26 @@ describe('since the check', () => {
     expect((await rowOf(officer, id, 2)).duplicates).toMatchObject([
       { reasons: ['old_paper_id'], person: { id: yonas } },
     ]);
+  });
+
+  test('also if the row is a Learner on record', async ({ system }) => {
+    const officer = await signIn(system);
+    const meron = await register(officer, MERON);
+    const { id } = await check(officer, peopleFile({ ...REGULAR_ROW, oldPaperId: 'P-12/3' }));
+    await decide(officer, id, 2, 'same');
+    const kidus = await register(officer, { ...bornOn(YONAS, '1990-10-20'), givenName: 'Kidus' });
+    await fileForm(officer, kidus, { ...FIRST_SEMESTER, oldPaperId: 'p 12 3' });
+
+    expect((await commit(officer, id)).waiting).toEqual([{ number: 2, state: 'duplicate' }]);
+
+    expect((await standingOf(officer, meron)).memberNumber).toBeNull();
+    expect((await rowOf(officer, id, 2)).duplicates).toMatchObject([
+      { person: { id: meron }, answer: 'same' },
+      { reasons: ['old_paper_id'], person: { id: kidus }, answer: null },
+    ]);
+    await decide(officer, id, 2, ({ person }) => (person!.id === meron ? 'same' : 'other'));
+    expect((await commit(officer, id)).commit).toMatchObject({ onRecord: 1 });
+    expect((await standingOf(officer, meron)).memberNumber).not.toBeNull();
   });
 
   test('the number that was typed as an old paper ID became a Member Number', async ({

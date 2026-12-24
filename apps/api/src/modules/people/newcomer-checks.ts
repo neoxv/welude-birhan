@@ -16,10 +16,15 @@ import {
 } from './newcomer-rules.ts';
 import { columnsOf } from './person-details.ts';
 
+/** What registration would refuse, by the place in the request. */
+interface Objection {
+  path: string;
+  code: string;
+}
+
 /** What registering someone today would come to. */
 export interface CheckedNewcomer {
-  /** Everything that registration would refuse, by the place in the request. */
-  objections: { path: string; code: string }[];
+  objections: Objection[];
   /** As it would be stored. */
   birthDate: RecordedDate;
   sectionId: string | null;
@@ -49,13 +54,10 @@ export class NewcomerChecks {
       const { personal, family } = newcomer;
       const objections: CheckedNewcomer['objections'] = [];
       const attempt = <T>(rule: () => T): T | undefined => {
-        try {
-          return rule();
-        } catch (error) {
-          if (!(error instanceof ApiError)) throw error;
-          objections.push(objectionFrom(error));
-          return undefined;
-        }
+        let result: T | undefined;
+        const objection = objectionTo(() => (result = rule()));
+        if (objection) objections.push(objection);
+        return result;
       };
       const birthDate = attempt(() => possibleBirth(personal.birthDate, today));
       // Someone born in the future is a slip in the year. Until it is known, nothing else is said.
@@ -89,7 +91,18 @@ export class NewcomerChecks {
   }
 }
 
-const objectionFrom = (error: ApiError) => ({
+/** Why the rule refuses, if it does. */
+export function objectionTo(rule: () => unknown): Objection | undefined {
+  try {
+    rule();
+    return undefined;
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    return objectionFrom(error);
+  }
+}
+
+const objectionFrom = (error: ApiError): Objection => ({
   path: (error.getResponse() as ApiErrorBody).fields?.[0]?.path ?? '',
   code: error.code,
 });
