@@ -90,7 +90,7 @@ export class LinkedPeople {
       )
       .limit(1);
     await this.audit.recordChange({
-      action: `identity.${headship ? 'hr_head' : 'person'}_${what}`,
+      action: actions[headship ? 'head' : 'other'][what],
       recordType: 'identity.account',
       recordId: accountId,
       personId,
@@ -98,3 +98,8 @@ export class LinkedPeople {
     });
   }
 }
+
+const actions = {
+  head: { linked: 'identity.hr_head_linked', unlinked: 'identity.hr_head_unlinked' },
+  other: { linked: 'identity.person_linked', unlinked: 'identity.person_unlinked' },
+} as const;
