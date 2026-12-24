@@ -9,8 +9,6 @@ import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
 import { People } from '../people/index.ts';
-import { Thresholds } from '../settings/index.ts';
-import { lockedIfClosedBefore } from './locking.ts';
 import { program, record, session } from './tables.ts';
 
 /** Which closed Sessions to count, and whom at them. */
@@ -81,7 +79,6 @@ export class AttendanceFigures {
     @Inject(Database) private readonly database: Database,
     @Inject(Clock) private readonly clock: Clock,
     @Inject(People) private readonly people: People,
-    @Inject(Thresholds) private readonly thresholds: Thresholds,
   ) {}
 
   /** The Programs at which the user may see people: all of them, or those that their Sections attend. */
@@ -218,40 +215,38 @@ export class AttendanceFigures {
   }
 
   /**
-   * The whole school in each of these periods, for whoever may see totals but no names. The caller
-   * checks that. Only Locked Sessions count: the log says whose record was corrected, so a number
-   * that changes with it would say what they had been.
+   * The whole school at the Sessions of these days that were closed before a moment, for
+   * `SchoolMonths`, which decides when it may be told to whom. One query answers all of it, so
+   * nothing that happens meanwhile is in one number and not in another.
    */
-  async ofSchool(months: readonly { from: IsoDate; to: IsoDate }[]): Promise<MonthFigures[]> {
-    const { lockingDays } = await this.thresholds.current();
-    const isLocked = lt(session.closedAt, lockedIfClosedBefore(this.clock.today(), lockingDays));
-    const figures: MonthFigures[] = [];
-    for (const month of months) {
-      const where = and(held(month), isLocked);
-      const [sessions] = await this.database.connection
-        .select({ count: count() })
-        .from(session)
-        .where(where);
-      const people = this.database.connection
-        .select(countsOf(record))
-        .from(session)
-        .innerJoin(record, eq(record.sessionId, session.id))
-        .where(where)
-        .groupBy(record.personId)
-        .as('people');
-      const sum = (what: SQL) => sql<number>`coalesce(sum(${what}), 0)`.mapWith(Number);
-      const wasExpected = sql`${people.present} + ${people.late} + ${people.excused} + ${people.absent}`;
-      const [all] = await this.database.connection
-        .select({
-          came: sum(sql`${people.present} + ${people.late}`),
-          didNotCome: sum(sql`${people.excused} + ${people.absent}`),
-          visits: sum(sql`${people.visits}`),
-          peopleExpected: times(sql`${wasExpected} > 0`),
-        })
-        .from(people);
-      figures.push({ sessions: sessions!.count, ...all! });
-    }
-    return figures;
+  async ofSchool(
+    days: { from: IsoDate; to: IsoDate },
+    { closedBefore }: { closedBefore: Date },
+  ): Promise<MonthFigures> {
+    const counted = and(held(days), lt(session.closedAt, closedBefore));
+    const sessions = this.database.connection
+      .select({ count: count() })
+      .from(session)
+      .where(counted);
+    const people = this.database.connection
+      .select(countsOf(record))
+      .from(session)
+      .innerJoin(record, eq(record.sessionId, session.id))
+      .where(counted)
+      .groupBy(record.personId)
+      .as('people');
+    const sum = (what: SQL) => sql<number>`coalesce(sum(${what}), 0)`.mapWith(Number);
+    const wasExpected = sql`${people.present} + ${people.late} + ${people.excused} + ${people.absent}`;
+    const [all] = await this.database.connection
+      .select({
+        sessions: sql<number>`(${sessions})`.mapWith(Number),
+        came: sum(sql`${people.present} + ${people.late}`),
+        didNotCome: sum(sql`${people.excused} + ${people.absent}`),
+        visits: sum(sql`${people.visits}`),
+        peopleExpected: times(sql`${wasExpected} > 0`),
+      })
+      .from(people);
+    return all!;
   }
 
   /**
@@ -296,12 +291,15 @@ export class AttendanceFigures {
 
 const NOTHING: Attendance = { present: 0, late: 0, excused: 0, absent: 0, visits: 0 };
 
+/** On one of these days at the school, whether it was closed or not. */
+export const begunIn = ({ from, to }: { from: IsoDate; to: IsoDate }): SQL | undefined =>
+  and(gte(session.startsAt, startOfDay(from)), lt(session.startsAt, dayAfter(to)));
+
 /** Closed, on one of these days, and of the Program. */
 const held = ({ from, to, programId }: AttendanceAsked): SQL | undefined =>
   and(
     isNotNull(session.closedAt),
-    gte(session.startsAt, startOfDay(from)),
-    lt(session.startsAt, dayAfter(to)),
+    begunIn({ from, to }),
     programId ? eq(session.programId, programId) : undefined,
   );
 

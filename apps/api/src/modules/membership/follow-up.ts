@@ -115,7 +115,7 @@ export class FollowUp {
         ),
       )
       .orderBy(statusPeriod.probationEndsOn, membership.memberNumber);
-    const people = await this.people.byIds(
+    const people = await this.people.stillThere(
       ending.map(({ personId }) => personId),
       day,
     );
@@ -137,7 +137,7 @@ export class FollowUp {
       await this.peopleByAge.outsideSection(access.sections('follow_up.sections'), day),
       page,
     );
-    const people = await this.people.byIds(
+    const people = await this.people.stillThere(
       found.items.map(({ id }) => id),
       day,
     );

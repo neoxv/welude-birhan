@@ -25,6 +25,7 @@
   },
   "scripts": {
     "test:api": "npm test -w apps/api --",
+    "test:speed": "npm run test:speed -w apps/api --",
     "lint": "eslint . --max-warnings 0 && prettier --check .",
     "format": "prettier --write .",
     "check:boundaries": "depcruise --config .dependency-cruiser.js apps/api/src apps/web packages && node scripts/check-table-ownership.ts",

@@ -172,9 +172,23 @@ export class People {
 
   /** The person with this id, today. Refuses the request if there is none. */
   async require(id: string): Promise<PersonOnDay> {
-    const found = (await this.byIds([id])).get(id);
-    if (!found) throw (await this.presentIds([id])).has(id) ? merged() : notFound();
-    return found;
+    return (await this.stillThere([id])).get(id)!;
+  }
+
+  /**
+   * Like `byIds`, for people whom this request has just found. All of them are in the answer: if a
+   * record was joined with another one since, it refuses the request.
+   */
+  async stillThere(ids: readonly string[], day?: IsoDate): Promise<Map<string, PersonOnDay>> {
+    const people = await this.byIds(ids, day);
+    const gone = ids.find((id) => !people.has(id));
+    if (gone) throw await this.whyGone(gone);
+    return people;
+  }
+
+  /** Why there is no record with this id among those that count. */
+  async whyGone(id: string): Promise<ApiError> {
+    return (await this.presentIds([id])).has(id) ? merged() : notFound();
   }
 
   /**
@@ -340,10 +354,11 @@ export class People {
       .select(knownColumns)
       .from(person)
       .where(eq(person.id, id));
+    if (!row) throw await this.whyGone(id);
     return {
       ...summary,
-      ...detailsOf(row!),
-      missing: missingDetails(row!, this.clock.today()),
+      ...detailsOf(row),
+      missing: missingDetails(row, this.clock.today()),
     };
   }
 

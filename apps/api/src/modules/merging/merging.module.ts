@@ -5,11 +5,12 @@ import IdentityModule from '../identity/index.ts';
 import MembershipModule from '../membership/index.ts';
 import PeopleModule from '../people/index.ts';
 import { MergesController } from './merges.controller.ts';
+import { HrHeadAnswers } from './hr-head-answers.ts';
 import { Merges } from './merges.ts';
 
 @Module({
   imports: [AttendanceModule, CardsModule, IdentityModule, MembershipModule, PeopleModule],
   controllers: [MergesController],
-  providers: [Merges],
+  providers: [HrHeadAnswers, Merges],
 })
 export class MergingModule {}

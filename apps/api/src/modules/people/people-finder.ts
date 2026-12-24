@@ -36,7 +36,7 @@ import {
   type PersonOnDay,
 } from './people.ts';
 import { covers } from './section-periods.ts';
-import { everyNumber, everyPaperId, standing } from './standings.ts';
+import { standing, Standings } from './standings.ts';
 import { familyTie, person, sectionPeriod } from './tables.ts';
 
 /** Which people a question is about, besides the search. */
@@ -65,6 +65,7 @@ export class PeopleFinder {
     @Inject(Clock) private readonly clock: Clock,
     @Inject(People) private readonly people: People,
     @Inject(NameSearch) private readonly names: NameSearch,
+    @Inject(Standings) private readonly standings: Standings,
   ) {}
 
   /** One page: the best matches of a text first, and then by name. In the register, that is today. */
@@ -157,8 +158,9 @@ export class PeopleFinder {
     const matches =
       or(
         name?.matches,
-        hasMemberNumber(text),
-        hasOldPaperId(text),
+        ...[memberNumberLike(text), oldPaperIdLike(text)].map(
+          (condition) => condition && this.standings.hasNumber(person.id, condition),
+        ),
         phone === undefined ? undefined : and(mayKnow, hasPhone(phone)),
       ) ?? sql`false`;
     return { matches, distance: name?.distance };
@@ -216,23 +218,20 @@ function conditionsOf(filters: PeopleFilters, day: IsoDate): (SQL | undefined)[]
  * The whole number or its beginning, with the letter of the Section or without. Also a number that
  * they had before two records of them were joined.
  */
-function hasMemberNumber(text: string): SQL | undefined {
+function memberNumberLike(text: string): SQL | undefined {
   const typed = text.replace(/[\s-]/g, '').toUpperCase();
   if (!/^[A-Z]?\d{2,}$/.test(typed)) return undefined;
-  const number = sql`replace(number, '-', '')`;
-  return sql`EXISTS (SELECT 1 FROM unnest(${everyNumber}) number WHERE ${
-    /^\d/.test(typed)
-      ? sql`starts_with(substr(${number}, 2), ${typed})`
-      : sql`starts_with(${number}, ${typed})`
-  })`;
+  const number = sql`replace(numbers.member_number, '-', '')`;
+  return /^\d/.test(typed)
+    ? sql`starts_with(substr(${number}, 2), ${typed})`
+    : sql`starts_with(${number}, ${typed})`;
 }
 
 /** The ID or a part of it, compared as by `paperIdKey`. */
-function hasOldPaperId(text: string): SQL | undefined {
+function oldPaperIdLike(text: string): SQL | undefined {
   const typed = paperIdKey(text);
   if (typed.length < 2) return undefined;
-  return sql`EXISTS (SELECT 1 FROM unnest(${everyPaperId}) paper_id
-    WHERE strpos(lower(regexp_replace(paper_id, '[[:space:]./_-]', '', 'g')), ${typed}) > 0)`;
+  return sql`strpos(lower(regexp_replace(numbers.old_paper_id, '[[:space:]./_-]', '', 'g')), ${typed}) > 0`;
 }
 
 /** What phones are compared with: the beginning of an international number, or some of the digits. */

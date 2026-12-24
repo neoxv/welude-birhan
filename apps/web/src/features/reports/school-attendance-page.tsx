@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { SchoolAttendanceQuery, sumOfMonths } from '@wbssms/shared/attendance-reports';
-import { toEthiopian, yearRange } from '@wbssms/shared/calendar';
+import { type IsoDate, toEthiopian, yearRange } from '@wbssms/shared/calendar';
 import { SummaryFormat } from '@wbssms/shared/reports';
 import { type FormEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -30,6 +30,9 @@ export function SchoolAttendancePage() {
   const [wrong, setWrong] = useState<string>();
   const field = useRef<HTMLInputElement>(null);
   const shown = isPlaceholderData ? undefined : data;
+
+  const days = ({ from, to }: { from: IsoDate; to: IsoDate }) =>
+    t('attendanceReports:period.days', { from: showDate(from), to: showDate(to) });
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -64,7 +67,19 @@ export function SchoolAttendancePage() {
       </form>
       {error && <Failure error={error} onRetry={() => void refetch()} />}
       {!shown && !error && <p role="status">{t('app:loading')}</p>}
-      {shown?.months.length === 0 && <p>{t('attendanceReports:school.none')}</p>}
+      {shown?.months.length === 0 && shown.waiting.length === 0 && (
+        <p>{t('attendanceReports:school.none')}</p>
+      )}
+      {shown && shown.waiting.length > 0 && (
+        <>
+          <p>{t('attendanceReports:school.waitsFor')}</p>
+          <ul>
+            {shown.waiting.map((month) => (
+              <li key={month.from}>{days(month)}</li>
+            ))}
+          </ul>
+        </>
+      )}
       {shown && shown.months.length > 0 && (
         <>
           <Table
@@ -73,10 +88,7 @@ export function SchoolAttendancePage() {
             rows={[
               ...shown.months.map((month) => ({
                 ...month,
-                label: t('attendanceReports:period.days', {
-                  from: showDate(month.from),
-                  to: showDate(month.to),
-                }),
+                label: days(month),
               })),
               { ...sumOfMonths(shown.months), label: t('reports:summary.total') },
             ]}

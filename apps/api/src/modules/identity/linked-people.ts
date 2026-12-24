@@ -26,7 +26,7 @@ export class LinkedPeople {
       .select({ accountId: linkedPerson.accountId, personId: linkedPerson.personId })
       .from(linkedPerson)
       .where(and(inArray(linkedPerson.accountId, [...accountIds]), isNull(linkedPerson.endedAt)));
-    const people = await this.people.byIds(links.map(({ personId }) => personId));
+    const people = await this.people.stillThere(links.map(({ personId }) => personId));
     return new Map(links.map(({ accountId, personId }) => [accountId, people.get(personId)!]));
   }
 

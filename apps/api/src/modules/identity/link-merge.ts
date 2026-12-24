@@ -12,6 +12,17 @@ export class LinkMerge {
     @Inject(LinkedPeople) private readonly linkedPeople: LinkedPeople,
   ) {}
 
+  /** The accounts that belong to each of these people, or were ever said to. */
+  async accountsOf(personIds: readonly string[]): Promise<Map<string, Set<string>>> {
+    const links = await this.database.connection
+      .select({ accountId: linkedPerson.accountId, personId: linkedPerson.personId })
+      .from(linkedPerson)
+      .where(inArray(linkedPerson.personId, [...personIds]));
+    const accounts = new Map(personIds.map((id) => [id, new Set<string>()]));
+    for (const { accountId, personId } of links) accounts.get(personId)!.add(accountId);
+    return accounts;
+  }
+
   /** Whether the user is, or was ever said to be, one of these people. */
   async isOneOf(accountId: string, personIds: readonly string[]): Promise<boolean> {
     const links = await this.database.connection

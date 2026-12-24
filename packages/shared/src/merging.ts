@@ -84,6 +84,8 @@ export const Merge = z
     primaryGuardianOf: z.uuid().nullable().default(null),
     /** How the officer knows that they are one person. */
     reason: Reason,
+    /** That the birth date is right although it does not fit the Category, as in `DetailsChange`. */
+    ageConfirmed: z.boolean().default(false),
   })
   .refine(({ keptId, mergedId }) => areTwo(keptId, mergedId), 'must be two people');
 export type Merge = z.infer<typeof Merge>;
@@ -94,25 +96,42 @@ export const Pair = z
   .refine(({ one, other }) => areTwo(one, other), 'must be two people');
 export type Pair = z.infer<typeof Pair>;
 
-/** What an HR Head says about two Memberships of one person that do not agree. */
-export const StandingChoice = z
+/** What an HR Head who is neither of the two says: that their records can be joined. */
+export const HrHeadAnswer = z
   .object({
-    /** The Person whose Category and Status are right on every day on which both had one. */
-    rightId: z.uuid(),
-    otherId: z.uuid(),
+    one: z.uuid(),
+    other: z.uuid(),
+    /**
+     * The Person whose Category and Status are right on every day on which both had one. Needed if
+     * the two do not agree.
+     */
+    rightId: z.uuid().nullable().default(null),
     state: z.string().max(100),
     reason: Reason,
     decisionReference: Reference.nullable().default(null),
   })
-  .refine(({ rightId, otherId }) => areTwo(rightId, otherId), 'must be two people');
-export type StandingChoice = z.infer<typeof StandingChoice>;
+  .refine(({ one, other }) => areTwo(one, other), 'must be two people');
+export type HrHeadAnswer = z.infer<typeof HrHeadAnswer>;
+
+/** What an HR Head has to decide before two records can be joined. */
+export const HrHeadQuestion = z.object({
+  /** The two Memberships do not agree, so one of them has to be the right one. */
+  isContested: z.boolean(),
+  /**
+   * What else follows from joining them. `own_decision`: an account of the one, or nobody knows
+   * which, recorded a decision about the other. `regular_since`: they would have been a Regular
+   * Member on other days than one record says.
+   */
+  because: z.array(z.enum(['own_decision', 'regular_since'])),
+});
+export type HrHeadQuestion = z.infer<typeof HrHeadQuestion>;
 
 /** Two people on record who may be the same. */
 export const DuplicatePair = z.object({
   people: z.tuple([PersonSummary, PersonSummary]),
   reasons: z.array(DuplicateReason),
-  /** An HR Head has to say which Category and Status are right before they can be joined. */
-  needsStanding: z.boolean(),
+  /** An HR Head has to decide before they can be joined. */
+  needsHrHead: z.boolean(),
 });
 export type DuplicatePair = z.infer<typeof DuplicatePair>;
 export const DuplicatePairs = z.object({ items: z.array(DuplicatePair) });
@@ -157,15 +176,15 @@ export const MergeComparison = z.object({
   blockedBy: z.enum(['own_record', 'related']).nullable(),
   /** Whether this user may join them, as long as nothing else is in the way. */
   mayJoin: z.boolean(),
-  /** Whether this user may say whose Category and Status are right. */
-  mayChooseStanding: z.boolean(),
+  /** What this user has to decide as an HR Head. Null for everyone else, who only get `needsHrHead`. */
+  question: HrHeadQuestion.nullable(),
   /** What follows by itself, whichever record is kept. */
   outcome: z.object({
     /** That of the Membership which began first. */
     memberNumber: z.string().nullable(),
-    /** The Status and Category from the beginning. Empty while an HR Head has to say which is right. */
+    /** The Status and Category from the beginning. Empty while an HR Head has to decide. */
     standing: z.array(MergePeriod),
-    needsStanding: z.boolean(),
+    needsHrHead: z.boolean(),
     /** The Person whose Category and Status an HR Head has found right. */
     standingOf: z.uuid().nullable(),
     /** The Sections, if they follow by themselves. Otherwise an officer says whose are right. */

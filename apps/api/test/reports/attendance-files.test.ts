@@ -38,6 +38,7 @@ beforeAll(async () => {
   await hold(system, officer, lesson, '2026-10-25');
   await hold(system, officer, lesson, '2026-11-15', { present: [hana] });
   system.clock.set('2026-12-20T09:00:00Z');
+  await system.runDailyJobs();
   officer = await signInWith(system, { role: 'hr_officer' });
 });
 afterAll(() => system.stop());
@@ -195,12 +196,26 @@ describe('the audit log', () => {
       },
       { report: 'attendance_sessions', format: 'csv', ...period, rows: 3 },
       {
-        ...{ report: 'attendance_people', format: 'csv', ...period, rows: 0 },
-        missedInARow: { sensitive: true },
+        ...{ report: 'attendance_people', format: 'csv', ...period },
+        ...{ missedInARow: { sensitive: true }, rows: { sensitive: true } },
       },
       // The first three months of the year are over.
       { report: 'school_attendance', format: 'xlsx', day: '2026-12-20', year: 2019, rows: 3 },
     ]);
+  });
+
+  test('does not let an Auditor work out who was On Leave', async () => {
+    // Of the two, only Hana came on 8 Tikimt. Nobody is Absent, so Yonas must have been Excused.
+    const sunday = { from: '2026-10-18', to: '2026-10-18', format: 'csv' };
+    await saved(officer, 'attendance/people', sunday);
+    await saved(officer, 'attendance/people', { ...sunday, missedInARow: 1 });
+    const auditor = await signInWith(system, { role: 'auditor' });
+    const { items } = (await auditor.get('/api/audit-log/entries?action=reports.exported')).body;
+    const rows = [];
+    for (const { id } of items.slice(0, 2)) {
+      rows.push((await auditor.get(`/api/audit-log/entries/${id}`)).body.details.rows);
+    }
+    expect(rows).toEqual([{ sensitive: true }, 2]);
   });
 
   test('has no entry for a refused file but the refusal', async () => {

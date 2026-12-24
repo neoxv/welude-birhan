@@ -8,7 +8,7 @@ import { signInWith } from '../support/users.ts';
  * The target is one second with a million entries. By default a tenth of that must be answered in a
  * tenth of the time. To measure the real thing:
  *
- *     AUDIT_LOG_SIZE=1000000 npm run test:api -- large-audit-log
+ *     AUDIT_LOG_SIZE=1000000 npm run test:speed -- large-audit-log
  */
 const SIZE = Number(process.env.AUDIT_LOG_SIZE ?? 100_000);
 const LIMIT = (1000 * SIZE) / 1_000_000;

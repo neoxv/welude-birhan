@@ -13,10 +13,15 @@ import {
   type SessionAttendanceList,
   type SessionAttendanceQuery,
 } from '@wbssms/shared/attendance-reports';
-import { daysAfter, type IsoDate, monthsAfter, toGregorian } from '@wbssms/shared/calendar';
+import type { IsoDate } from '@wbssms/shared/calendar';
 import { fullName } from '@wbssms/shared/people';
 import { Clock } from '../../platform/clock.ts';
-import { AttendanceFigures, type PersonFigures, type SessionFigures } from '../attendance/index.ts';
+import {
+  AttendanceFigures,
+  type PersonFigures,
+  SchoolMonths,
+  type SessionFigures,
+} from '../attendance/index.ts';
 import { People, type PersonOnDay } from '../people/index.ts';
 import { Sections } from '../settings/index.ts';
 import { Turns } from './turns.ts';
@@ -45,6 +50,7 @@ export class AttendanceReports {
   constructor(
     @Inject(Clock) private readonly clock: Clock,
     @Inject(AttendanceFigures) private readonly figures: AttendanceFigures,
+    @Inject(SchoolMonths) private readonly schoolMonths: SchoolMonths,
     @Inject(People) private readonly people: People,
     @Inject(Sections) private readonly sections: Sections,
   ) {}
@@ -113,7 +119,7 @@ export class AttendanceReports {
     access: Access,
   ): Promise<PeopleAttendanceList> {
     const { items, ...rest } = pageOf(await this.allPeople(asked, access), page);
-    const today = await this.people.byIds(items.map(({ personId }) => personId));
+    const today = await this.people.stillThere(items.map(({ personId }) => personId));
     return {
       ...rest,
       items: items.map((item) => ({
@@ -125,21 +131,14 @@ export class AttendanceReports {
 
   /** The months of an Ethiopian year that are over. The caller checks `reports.view_totals`. */
   async school({ year }: { year: number }): Promise<SchoolAttendance> {
-    const begins = toGregorian({ year, month: 1, day: 1 });
-    const months = Array.from({ length: 12 }, (_, index) => ({
-      from: monthsAfter(begins, index),
-      to: daysAfter(monthsAfter(begins, index + 1), -1),
-    })).filter(({ to }) => to < this.clock.today());
-    const figures = await this.#turns.take({}, () => this.figures.ofSchool(months));
+    const { months, waiting } = await this.schoolMonths.ofYear(year);
     return {
       year,
-      months: months.map((month, index) => {
-        const { peopleExpected, didNotCome, ...counted } = figures[index]!;
-        return {
-          ...{ ...month, ...counted },
-          didNotCome: peopleExpected < FEWEST_EXPECTED ? null : didNotCome,
-        };
-      }),
+      months: months.map(({ peopleExpected, didNotCome, ...month }) => ({
+        ...month,
+        didNotCome: peopleExpected < FEWEST_EXPECTED ? null : didNotCome,
+      })),
+      waiting,
     };
   }
 

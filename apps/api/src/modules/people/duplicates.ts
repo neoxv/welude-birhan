@@ -111,8 +111,10 @@ export class Duplicates {
   /** Why two people on record may be the same, and whether an officer decided that they are not. */
   async between(one: string, other: string) {
     const people = await this.#everyone([one, other]);
+    const [a, b] = [people.get(one), people.get(other)];
+    if (!a || !b) throw await this.people.whyGone(a ? other : one);
     return {
-      reasons: reasonsBetween(people.get(one)!, people.get(other)!),
+      reasons: reasonsBetween(a, b),
       isDecidedNotDuplicate: (await this.#settledOf(one)).has(other),
     };
   }
@@ -268,7 +270,7 @@ export class Duplicates {
     reached: Awaited<ReturnType<Reach>>,
   ): Promise<PossibleDuplicates['items']> {
     const items: PossibleDuplicates['items'] = [];
-    const summaries = await this.people.byIds(matches.map(({ id }) => id));
+    const summaries = await this.people.stillThere(matches.map(({ id }) => id));
     for (const { id, reasons } of matches) {
       const [row] = await this.database.connection
         .select({ gender: person.gender, phones: person.phones, guardian })
@@ -276,12 +278,13 @@ export class Duplicates {
         .leftJoin(familyTie, isPrimaryTie)
         .leftJoin(guardian, eq(guardian.id, familyTie.relativeId))
         .where(eq(person.id, id));
+      if (!row) throw await this.people.whyGone(id);
       const summary = summaries.get(id)!;
       const { givenName, fatherName, grandfatherName } = summary;
       items.push(
         reached.get(id) === 'all'
-          ? { ...summary, ...row!, reasons }
-          : { id, givenName, fatherName, grandfatherName, phones: row!.phones, reasons },
+          ? { ...summary, ...row, reasons }
+          : { id, givenName, fatherName, grandfatherName, phones: row.phones, reasons },
       );
     }
     return items;
