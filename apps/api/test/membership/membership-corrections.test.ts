@@ -6,6 +6,7 @@ import {
   correctable,
   corrected,
   correctionsOf,
+  preview,
 } from '../support/corrections.ts';
 import {
   callOff,
@@ -280,6 +281,50 @@ describe('the days', () => {
     ]);
     await callOff(head, id, 'status');
     expect(await periodsOf(head, id, 'status')).toEqual([['active', '2014-10-01', null]]);
+  });
+});
+
+describe('the completed years as a Regular Member, before it is saved', () => {
+  test('are told as they are and as they would be, and nothing is saved', async () => {
+    // 21 Meskerem 1998: 21 years until 11 Tahsas 2019.
+    const id = await member('1970-01-01', ['2005-10-01', PERMANENT_FORM]);
+    const before = await membership(id);
+    const years = (joinedOn: string, regularSince: string | null = null) =>
+      preview(head, id, { kind: 'dates', joinedOn, regularSince });
+
+    // Without "Regular since", it goes with the day of joining.
+    expect(await years('2003-10-01')).toEqual({ regularYears: { old: 21, new: 23 } });
+    expect(await years('2007-10-01')).toEqual({ regularYears: { old: 21, new: 19 } });
+    expect(await years('2003-10-01', '2005-10-01')).toEqual({ regularYears: { old: 21, new: 21 } });
+    expect(await years('2003-10-01', '2015-10-01')).toEqual({ regularYears: { old: 21, new: 11 } });
+    expect(await preview(head, id, { kind: 'paper_id', oldPaperId: 'P/1' })).toEqual({
+      regularYears: { old: 21, new: 21 },
+    });
+
+    expect(await membership(id)).toEqual(before);
+    expect(await correctionsOf(head, id)).toEqual([]);
+  });
+
+  test('are lost with the Category', async () => {
+    const id = await member(
+      '1980-01-01',
+      ['2005-10-01', FIRST_SEMESTER],
+      ['2010-10-01', PERMANENT_FORM],
+    );
+    expect(await preview(head, id, { kind: 'taking_back' })).toEqual({
+      regularYears: { old: 16, new: 0 },
+    });
+  });
+
+  test('are refused like the correction itself', async () => {
+    const id = await member('1990-01-01', ['2015-10-01', PERMANENT_FORM]);
+    const tomorrow = { kind: 'dates', joinedOn: '2026-12-21' };
+    expect(await preview(head, id, tomorrow)).toEqual([400, 'membership.joined_in_future']);
+    expect(await preview(officer, id, tomorrow)).toEqual([403, 'app.no_access']);
+    const unknown = await signInWith(system, { role: 'hr_head' });
+    expect(await preview(unknown, id, tomorrow)).toEqual([403, 'app.no_access']);
+    const learner = await member('1990-01-01');
+    expect(await preview(head, learner, tomorrow)).toEqual([409, 'membership.not_a_member']);
   });
 });
 
@@ -638,9 +683,7 @@ describe('two Memberships that were joined, of which the later one is right', ()
     await answerFrom(head, other, first, { rightId: other });
     await join(officer, { kept: first, merged: other });
     const before = await periodsOf(head, first, 'category');
-    expect(before.map(([category]) => category)).toEqual([
-      ...['honorary', 'child', 'candidate'],
-    ]);
+    expect(before.map(([category]) => category)).toEqual([...['honorary', 'child', 'candidate']]);
 
     await corrected(head, first, dates('2014-10-01'));
 

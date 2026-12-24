@@ -82,6 +82,13 @@ export const PossibleCorrections = z.object({
 });
 export type PossibleCorrections = z.infer<typeof PossibleCorrections>;
 
+/** What would follow from a correction, to look at before it is recorded. */
+export const PreviewOfCorrection = z.object({
+  /** Completed years as a Regular Member until today, as they are and as they would be. */
+  regularYears: z.object({ old: z.int(), new: z.int() }),
+});
+export type PreviewOfCorrection = z.infer<typeof PreviewOfCorrection>;
+
 /** Each fact that a correction can change, by the name that it has in the texts. */
 export const CorrectedField = z.enum([
   'oldPaperId',

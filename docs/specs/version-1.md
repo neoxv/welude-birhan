@@ -241,6 +241,8 @@ The interface is in English by default, with Amharic as an option, and dates use
 **Correcting a Membership.** An HR Head can correct, with a reason, what was copied wrongly: the old paper ID, the day of joining, the day since when someone is Regular, what a Form says, including its type and the "not verified" mark, and a change of Category that never happened.
 
 - What follows from the corrected fact is worked out again by the rules for Forms and decisions: Category, Status, Probation and the years for Special Regular. Everything else on record stays.
+- Whoever was Regular from the first day stays so if only the day of joining is corrected. If the completed years as a Regular Member change, the page tells the old and the new number before it saves.
+- If two Memberships were joined and an HR Head said that the later one is right, the day on which that one began stays. What its Forms say can be corrected.
 - The Member Number stays, also if the year of joining changes.
 - A correction is refused if something that has begun, such as a leave or Special Regular, would not have been possible. What is only planned is called off instead.
 - An old paper ID that somebody else has is accepted once the HR Head confirms that the school gave it twice.

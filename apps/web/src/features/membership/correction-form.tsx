@@ -1,24 +1,34 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { IsoDate } from '@wbssms/shared/calendar';
 import type { FiledForm, FormType, Membership } from '@wbssms/shared/membership';
 import {
   CorrectionKind,
   MembershipCorrection,
   type PossibleCorrections,
+  PreviewOfCorrection,
 } from '@wbssms/shared/membership-corrections';
 import { type ReactNode, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ApiFailure, command } from '../../api.ts';
+import { ApiFailure, command, request } from '../../api.ts';
 import { useDates } from '../../dates.ts';
 import { type Draft, type IsWrong, readInputs, useWrongFields } from '../../form.ts';
 import { CheckField } from '../../ui/check-field.tsx';
 import { DateField, type DateFieldValue } from '../../ui/date-field.tsx';
 import { Failure } from '../../ui/failure.tsx';
 import { PartForm } from '../../ui/part-form.tsx';
+import { Question } from '../../ui/question.tsx';
 import { SelectField } from '../../ui/select-field.tsx';
 import { TextField } from '../../ui/text-field.tsx';
 import { peopleKey } from '../people/people.ts';
 import { FormFields, readFormFields, typeIn, useFormOptions } from './form-fields.tsx';
 import { possibleCorrectionsQuery } from './membership.ts';
+
+type RegularYears = PreviewOfCorrection['regularYears'];
+interface ToRecord {
+  correction: MembershipCorrection;
+  /** What the user was told would become of the years as a Regular Member, and agreed to. */
+  agreed: RegularYears | undefined;
+}
 
 interface Props {
   personId: string;
@@ -33,9 +43,19 @@ export function CorrectionForm({ personId, membership, onDone }: Props) {
   const [corrected, setCorrected] = useState(0);
   const { data, error, refetch } = useQuery(possibleCorrectionsQuery(personId));
   const correct = useMutation({
-    mutationFn: (correction: MembershipCorrection) =>
-      command('POST', `/people/${personId}/membership/corrections`, correction),
-    onSuccess: async () => {
+    /** Records nothing and gives the years if they would change and nobody has agreed to that. */
+    mutationFn: async ({ correction, agreed }: ToRecord): Promise<RegularYears | undefined> => {
+      const path = `/people/${personId}/membership/corrections`;
+      if (correction.kind !== 'paper_id') {
+        const preview = await request(PreviewOfCorrection, 'POST', `${path}/preview`, correction);
+        const years = preview.regularYears;
+        const isAgreed = agreed?.old === years.old && agreed.new === years.new;
+        if (years.old !== years.new && !isAgreed) return years;
+      }
+      await command('POST', path, correction);
+    },
+    onSuccess: async (asks) => {
+      if (asks) return;
       onDone(t('membership:corrections.done'));
       await queryClient.invalidateQueries({ queryKey: peopleKey });
       // A new form, and so an empty and closed one.
@@ -61,8 +81,11 @@ interface FieldsProps {
   membership: Membership;
   correct: {
     mutate: (
-      correction: MembershipCorrection,
-      options: { onError: (error: Error) => void },
+      toRecord: ToRecord,
+      options: {
+        onSuccess: (asks: RegularYears | undefined) => void;
+        onError: (error: Error) => void;
+      },
     ) => void;
     isPending: boolean;
     error: Error | null;
@@ -82,9 +105,40 @@ function Fields({ possible, membership, correct, onDone }: FieldsProps) {
       ? { date: possible.regularSince, precision: 'day' }
       : undefined,
   });
+  const wasFromTheStart = possible.regularSince === membership.joinedOn;
+  const [isFromTheStart, setIsFromTheStart] = useState(wasFromTheStart);
+  const [asked, setAsked] = useState<RegularYears>();
   const forms = membership.forms ?? [];
   const isInUse =
     correct.error instanceof ApiFailure && correct.error.code === 'membership.paper_id_in_use';
+
+  const day = (field: 'joinedOn' | 'regularSince', onRecord: IsoDate, hint: string) => (
+    <DateField
+      label={t(`membership:fields.${field}`)}
+      defaultValue={{ date: onRecord, precision: 'day' }}
+      onChange={(value) => setDays((now) => ({ ...now, [field]: value }))}
+      hint={hint}
+      error={isWrong(field) ? t('membership:corrections.dayMissing') : undefined}
+    />
+  );
+  const submit = (filled: HTMLFormElement, agreed?: RegularYears) => {
+    onDone(undefined);
+    // Left out, it goes with the day of joining. The day on record would make them something else
+    // before it.
+    const said = isFromTheStart ? { ...days, regularSince: undefined } : days;
+    const correction = check(MembershipCorrection, draftOf(kind, readInputs(filled, {}), said));
+    if (!correction) return;
+    correct.mutate(
+      { correction, agreed },
+      {
+        onSuccess: setAsked,
+        onError: (error) => {
+          setAsked(undefined);
+          if (error instanceof ApiFailure) setWrong(error.fields.map(({ path }) => path));
+        },
+      },
+    );
+  };
 
   const fields: Record<CorrectionKind, () => ReactNode> = {
     paper_id: () => (
@@ -115,27 +169,18 @@ function Fields({ possible, membership, correct, onDone }: FieldsProps) {
             })}
           </p>
         )}
-        {(['joinedOn', 'regularSince'] as const).map(
-          (field) =>
-            (field === 'joinedOn' || possible.regularSince) && (
-              <DateField
-                key={field}
-                label={t(`membership:fields.${field}`)}
-                defaultValue={
-                  field === 'joinedOn'
-                    ? { date: membership.joinedOn, precision: 'day' }
-                    : { date: possible.regularSince!, precision: 'day' }
-                }
-                onChange={(value) => setDays((now) => ({ ...now, [field]: value }))}
-                hint={t(
-                  field === 'joinedOn'
-                    ? 'membership:corrections.dayHint'
-                    : 'membership:corrections.regularSinceHint',
-                )}
-                error={isWrong(field) ? t('membership:corrections.dayMissing') : undefined}
-              />
-            ),
+        {day('joinedOn', membership.joinedOn, t('membership:corrections.dayHint'))}
+        {wasFromTheStart && (
+          <CheckField
+            label={t('membership:corrections.fromTheStart')}
+            hint={t('membership:corrections.fromTheStartHint')}
+            checked={isFromTheStart}
+            onChange={(event) => setIsFromTheStart(event.target.checked)}
+          />
         )}
+        {possible.regularSince &&
+          !isFromTheStart &&
+          day('regularSince', possible.regularSince, t('membership:corrections.regularSinceHint'))}
       </>
     ),
     form: () => <CorrectedFormFields possible={possible} forms={forms} isWrong={isWrong} />,
@@ -157,19 +202,7 @@ function Fields({ possible, membership, correct, onDone }: FieldsProps) {
       busy={correct.isPending}
       error={correct.error}
       form={form}
-      onSubmit={(current) => {
-        onDone(undefined);
-        const correction = check(
-          MembershipCorrection,
-          draftOf(kind, readInputs(current, {}), days),
-        );
-        if (!correction) return;
-        correct.mutate(correction, {
-          onError: (error) => {
-            if (error instanceof ApiFailure) setWrong(error.fields.map(({ path }) => path));
-          },
-        });
-      }}
+      onSubmit={(filled) => submit(filled)}
     >
       <p>{t('membership:corrections.explanation')}</p>
       <SelectField
@@ -181,7 +214,10 @@ function Fields({ possible, membership, correct, onDone }: FieldsProps) {
           label: t(`membership:corrections.kinds.${value}`),
         }))}
         value={kind ?? ''}
-        onChange={(event) => setKind(CorrectionKind.safeParse(event.target.value).data)}
+        onChange={(event) => {
+          setKind(CorrectionKind.safeParse(event.target.value).data);
+          setAsked(undefined);
+        }}
         error={!kind && isWrong('kind') ? t('membership:corrections.whichMissing') : undefined}
       />
       {kind && (
@@ -194,6 +230,17 @@ function Fields({ possible, membership, correct, onDone }: FieldsProps) {
             hint={t('membership:corrections.reasonHint')}
             error={isWrong('reason') ? t('membership:decisions.reasonWrong') : undefined}
           />
+          {asked && (
+            <Question
+              title={t('membership:corrections.yearsChange')}
+              confirm={t('membership:corrections.confirmYears')}
+              asked={asked}
+              busy={correct.isPending}
+              onConfirm={() => form.current && submit(form.current, asked)}
+            >
+              {t('membership:corrections.years', { old: asked.old, new: asked.new })}
+            </Question>
+          )}
         </>
       )}
     </PartForm>

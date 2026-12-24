@@ -8,6 +8,7 @@ import type {
   CorrectedField,
   MembershipCorrection,
   PossibleCorrections,
+  PreviewOfCorrection,
   RecordedCorrection,
 } from '@wbssms/shared/membership-corrections';
 import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
@@ -19,6 +20,7 @@ import { AuditTrail, SENSITIVE } from '../audit/index.ts';
 import { LinkedPeople } from '../identity/index.ts';
 import { People, type PersonOnDay } from '../people/index.ts';
 import { evidenceIn, formIn } from './evidence.ts';
+import { regularDaysBefore, yearsOf } from './decision-rules.ts';
 import { objectionTo } from './form-rules.ts';
 import {
   afterCorrection,
@@ -26,6 +28,7 @@ import {
   isForm,
   isPermanent,
   ofLastMembership,
+  type OnRecord,
   type Step,
   stepsIn,
   withComingOfAge,
@@ -35,6 +38,8 @@ import { Periods } from './periods.ts';
 import { calledOff, correction as correctionTable, decision, form, membership } from './tables.ts';
 
 type Dates = Extract<MembershipCorrection, { kind: 'dates' }>;
+/** Whatever changes how the Membership came to be what it is. */
+type AboutSteps = Exclude<MembershipCorrection, { kind: 'paper_id' }>;
 type FormStep = Step & { what: { form: FormToFile } };
 
 /** Puts right what was copied wrongly from the papers of a Membership. */
@@ -80,6 +85,25 @@ export class Corrections {
     };
   }
 
+  /** What the correction would change about the years as a Regular Member. */
+  async preview(
+    personId: string,
+    correction: MembershipCorrection,
+    access: Access,
+    user: User,
+  ): Promise<PreviewOfCorrection> {
+    const { person, present } = await this.#requireMember(personId, access, user);
+    const today = this.clock.today();
+    const yearsIn = ({ categories, statuses }: OnRecord) =>
+      yearsOf(regularDaysBefore(today, categories, statuses), today);
+    if (correction.kind === 'paper_id') {
+      const years = yearsIn((await this.#onRecord(present.id)).onRecord);
+      return { regularYears: { old: years, new: years } };
+    }
+    const { onRecord, changed } = await this.#whatFollows(person, present.id, correction);
+    return { regularYears: { old: yearsIn(onRecord), new: yearsIn(changed.after) } };
+  }
+
   /** Records a correction with everything that follows from it, or nothing. */
   async record(
     personId: string,
@@ -89,14 +113,7 @@ export class Corrections {
   ): Promise<void> {
     await this.database.transaction(async () => {
       await this.people.lock(personId);
-      const person = await this.people.requireFor(access, 'memberships.correct', personId);
-      if (await this.linkedPeople.objectionToDeciding(user.id, personId)) {
-        throw new NoAccess(['memberships.correct'], personId);
-      }
-      const present = await this.memberships.current(personId);
-      if (!present) {
-        throw refuse(HttpStatus.CONFLICT, 'membership.not_a_member', 'This is not a Member');
-      }
+      const { person, present } = await this.#requireMember(personId, access, user);
       const id = randomUUID();
       const before = await this.#facts(personId);
       const said =
@@ -134,6 +151,19 @@ export class Corrections {
     return found.map((one) => ({ ...one, recordedAt: one.recordedAt.toISOString() }));
   }
 
+  /** A Member whom this user may correct. */
+  async #requireMember(personId: string, access: Access, user: User) {
+    const person = await this.people.requireFor(access, 'memberships.correct', personId);
+    if (await this.linkedPeople.objectionToDeciding(user.id, personId)) {
+      throw new NoAccess(['memberships.correct'], personId);
+    }
+    const present = await this.memberships.current(personId);
+    if (!present) {
+      throw refuse(HttpStatus.CONFLICT, 'membership.not_a_member', 'This is not a Member');
+    }
+    return { person, present };
+  }
+
   async #givePaperId(
     present: { id: string; personId: string },
     { oldPaperId, isShared }: Extract<MembershipCorrection, { kind: 'paper_id' }>,
@@ -162,17 +192,24 @@ export class Corrections {
     return [];
   }
 
+  /** The steps as they should have been and what comes out of them, or why that cannot be. */
+  async #whatFollows(person: PersonOnDay, membershipId: string, correction: AboutSteps) {
+    const { steps: old, plans, onRecord, toCheck } = await this.#onRecord(membershipId);
+    const corrected = this.#corrected(old, correction, person.birthDate);
+    const steps = { old, corrected, plans };
+    const changed = afterCorrection(onRecord, steps, person.birthDate, this.clock.today());
+    return { old, corrected, onRecord, toCheck, changed };
+  }
+
   /** Corrects a step and stores what follows. Gives what is different about a Form. */
   async #goThroughAgain(
     person: PersonOnDay,
     membershipId: string,
-    correction: Exclude<MembershipCorrection, { kind: 'paper_id' }>,
+    correction: AboutSteps,
     by: { id: string; userId: string },
   ): Promise<CorrectedFact[]> {
-    const today = this.clock.today();
-    const { steps: old, plans, onRecord, toCheck } = await this.#onRecord(membershipId);
-    const corrected = this.#corrected(old, correction, person.birthDate);
-    const changed = afterCorrection(onRecord, { old, corrected, plans }, person.birthDate, today);
+    const found = await this.#whatFollows(person, membershipId, correction);
+    const { old, corrected, toCheck, changed } = found;
     const isStillThere = new Set(corrected.map(({ id }) => id));
     const removed = old.filter(({ id }) => !isStillThere.has(id)).map(({ id }) => id);
     const { connection } = this.database;
@@ -217,11 +254,7 @@ export class Corrections {
   }
 
   /** The steps as they should have been. The first one is still that of joining. */
-  #corrected(
-    steps: Step[],
-    correction: Exclude<MembershipCorrection, { kind: 'paper_id' }>,
-    birthDate: RecordedDate | null,
-  ): Step[] {
+  #corrected(steps: Step[], correction: AboutSteps, birthDate: RecordedDate | null): Step[] {
     const [first] = steps;
     if (!first || !isForm(first)) throw laterForm();
     const today = this.clock.today();

@@ -27,6 +27,15 @@ export async function answerToCorrection(
   return body?.code ? [status, body.code] : [status];
 }
 
+/** What would follow from a correction, which is not recorded. */
+export const preview = async (browser: TestClient, personId: string, correction: object) => {
+  const { status, body } = await browser.post(
+    `/api/people/${personId}/membership/corrections/preview`,
+    { reason: 'Compared with the paper', ...correction },
+  );
+  return status === 200 ? body : [status, body.code];
+};
+
 /** What can be corrected. */
 export const correctable = async (browser: TestClient, personId: string) =>
   (await browser.get(`/api/people/${personId}/membership/corrections`)).body;
