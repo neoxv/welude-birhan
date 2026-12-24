@@ -2,5 +2,5 @@
 export { AuditModule as default } from './audit.module.ts';
 export { AuditTrail } from './audit-trail.ts';
 export { ChangeHistory } from './change-history.ts';
-export { changesBetween, SENSITIVE } from './changes.ts';
+export { changesBetween, type Json, SENSITIVE } from './changes.ts';
 export { RecordNames } from './record-names.ts';

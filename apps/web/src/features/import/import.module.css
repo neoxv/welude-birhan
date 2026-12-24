@@ -66,6 +66,11 @@
   padding-inline-start: var(--space-4);
 }
 
+/* A decision that nobody was asked about, on a row that is otherwise ready. */
+.taken {
+  font-weight: 600;
+}
+
 /* The words say which it is. The colour only helps to find them. */
 .error {
   color: var(--red-700);

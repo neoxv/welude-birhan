@@ -1,6 +1,6 @@
-import type { DuplicateReason } from '@wbssms/shared/duplicates';
 import type {
   ImportColumn,
+  ImportDuplicateReason,
   ImportNotice,
   ImportProblem,
   ImportRowState,
@@ -59,6 +59,6 @@ export const possibleDuplicate = schema.table('possible_duplicate', {
   personId: uuid('person_id'),
   otherRowId: uuid('other_row_id'),
   otherAs: text('other_as').$type<'person' | 'guardian'>(),
-  reasons: text('reasons').array().$type<DuplicateReason[]>().notNull(),
+  reasons: text('reasons').array().$type<ImportDuplicateReason[]>().notNull(),
   isSame: boolean('is_same').notNull(),
 });

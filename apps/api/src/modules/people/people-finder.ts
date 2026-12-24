@@ -1,6 +1,7 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { Access, Permission } from '@wbssms/shared/access';
 import { type IsoDate, yearsBefore } from '@wbssms/shared/calendar';
+import { paperIdKey } from '@wbssms/shared/membership';
 import type { People as PeoplePage } from '@wbssms/shared/people';
 import {
   personalFilters,
@@ -8,15 +9,47 @@ import {
   type PeopleSearch,
   type PeopleSearchPage,
 } from '@wbssms/shared/people-search';
-import { and, eq, gt, inArray, isNotNull, isNull, lte, or, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  eq,
+  exists,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
+import { alias, QueryBuilder } from 'drizzle-orm/pg-core';
 import { NoAccess } from '../../platform/access.ts';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { isIncomplete } from './completeness.ts';
 import { NameSearch } from './name-search.ts';
-import { byName, People, type PersonOnDay } from './people.ts';
+import {
+  byName,
+  People,
+  type PeopleCounted,
+  type PersonalInList,
+  type PersonOnDay,
+} from './people.ts';
+import { covers } from './section-periods.ts';
 import { oldPaperId, standing } from './standings.ts';
 import { familyTie, person, sectionPeriod } from './tables.ts';
+
+/** Which people a question is about, besides the search. */
+interface About {
+  /** Limits them to the Sections in which the user has this permission, such as `reports.view`. */
+  needs: Permission;
+  /** Today, if left out. */
+  day?: IsoDate | undefined;
+  /** Leaves out whoever was neither a Learner nor a Member on the day, such as a guardian. */
+  registeredOnly?: boolean;
+}
+
+const KNOW = 'personal_details.view';
 
 /**
  * Finds people by a text and by filters, as far as the user may see them. The register, reports and
@@ -34,32 +67,58 @@ export class PeopleFinder {
     @Inject(NameSearch) private readonly names: NameSearch,
   ) {}
 
-  /** One page of the register: today, the best matches of a text first, and then by name. */
-  async page({ page, ...search }: PeopleSearchPage, access: Access): Promise<PeoplePage> {
-    const day = this.clock.today();
-    const { where, order } = await this.#query(search, access, 'basic_details.view', day);
+  /** One page: the best matches of a text first, and then by name. In the register, that is today. */
+  async page(
+    { page, ...search }: PeopleSearchPage,
+    access: Access,
+    about: Partial<About> = {},
+  ): Promise<PeoplePage> {
+    const day = about.day ?? this.clock.today();
+    const { where, order } = await this.#query(search, access, {
+      needs: 'basic_details.view',
+      ...about,
+    });
     return this.people.page({ where, order, page, day });
   }
 
+  /** Everyone whom the page would find, ordered by name, as they were on the day. */
+  async all(search: PeopleSearch, access: Access, about: About): Promise<PersonOnDay[]> {
+    const { where } = await this.#query(search, access, about);
+    return this.people.all({ where, order: byName, day: about.day ?? this.clock.today() });
+  }
+
+  /** The same people, counted and not named. */
+  async count(search: PeopleSearch, access: Access, about: About): Promise<PeopleCounted[]> {
+    const { where, mayKnow } = await this.#query(search, access, about);
+    return this.people.count({ where, mayKnow, day: about.day ?? this.clock.today() });
+  }
+
   /**
-   * Everyone whom the page would find, ordered by name, as they were on a day. They are limited to
-   * the Sections in which the user has the permission, such as `reports.view`, as well.
+   * Every Learner and Member of the school on a day, for whoever may see totals but no names. The
+   * caller checks that. It takes no search, because a total of one or none would then answer a
+   * question about a person, such as whether the Member with this number is suspended.
    */
-  async all(
-    search: PeopleSearch,
+  async countSchool(day: IsoDate): Promise<PeopleCounted[]> {
+    return this.people.count({ where: isRegistered(day), mayKnow: undefined, day });
+  }
+
+  /**
+   * Gender, birth date and phones of these people as they are on record now, by id. Leaves out those
+   * whose personal details the user may not see. Whoever shows them calls `PersonalViews`.
+   */
+  async personalDetails(
+    ids: readonly string[],
     access: Access,
-    { needs, day = this.clock.today() }: { needs: Permission; day?: IsoDate },
-  ): Promise<PersonOnDay[]> {
-    const { where } = await this.#query(search, access, needs, day);
-    return this.people.all({ where, order: byName, day });
+  ): Promise<Map<string, PersonalInList>> {
+    const details = await this.people.personalInList(ids);
+    return new Map(details.filter((one) => access.may(KNOW, one)).map((one) => [one.id, one]));
   }
 
   async #query(
     { text, ...filters }: PeopleSearch,
     access: Access,
-    needs: Permission,
-    day: IsoDate,
-  ): Promise<{ where: SQL | undefined; order: SQL[] }> {
+    { needs, day = this.clock.today(), registeredOnly = false }: About,
+  ): Promise<{ where: SQL | undefined; order: SQL[]; mayKnow: SQL | undefined }> {
     const { minAge, maxAge } = filters;
     if (minAge !== undefined && maxAge !== undefined && minAge > maxAge) {
       throw new ApiError(
@@ -70,19 +129,23 @@ export class PeopleFinder {
       );
     }
     const isPersonal = personalFilters.some((filter) => filters[filter] !== undefined);
-    if (isPersonal && !access.mayAnywhere('personal_details.view')) {
-      throw new NoAccess(['personal_details.view']);
+    if (isPersonal && !access.mayAnywhere(KNOW)) {
+      throw new NoAccess([KNOW]);
     }
-    const mayKnow = isInOneOf(access.sections('personal_details.view'));
+    const today = this.clock.today();
+    const known = access.sections(KNOW);
+    const mayKnow = day === today ? isInOneOf(known) : isInOneOfToday(known, today);
     const found = text === undefined ? undefined : await this.#matching(text, mayKnow);
     return {
       where: and(
         isInOneOf(access.sections('basic_details.view')),
         isInOneOf(access.sections(needs)),
         isPersonal ? mayKnow : undefined,
+        registeredOnly ? isRegistered(day) : undefined,
         ...conditionsOf(filters, day),
         found?.matches,
       ),
+      mayKnow,
       order: found?.distance ? [found.distance, ...byName] : byName,
     };
   }
@@ -106,14 +169,36 @@ export class PeopleFinder {
 const isInOneOf = (sections: 'all' | readonly string[]): SQL | undefined =>
   sections === 'all' ? undefined : inArray(sectionPeriod.sectionId, [...sections]);
 
+/**
+ * Whether they belong to one of these Sections now. Personal details are those on record today, so
+ * whoever has moved on is not known to their former Section, also in a report about the past.
+ */
+const isInOneOfToday = (sections: 'all' | readonly string[], today: IsoDate) => {
+  if (sections === 'all') return undefined;
+  const now = alias(sectionPeriod, 'section_now');
+  return exists(
+    new QueryBuilder()
+      .select({ id: now.id })
+      .from(now)
+      .where(
+        and(eq(now.personId, person.id), covers(today, now), inArray(now.sectionId, [...sections])),
+      ),
+  );
+};
+
+const isMember = isNotNull(standing.memberNumber);
+const isLearner = (day: IsoDate) =>
+  and(isNull(standing.memberNumber), lte(person.learnerFrom, day));
+
+/** Whether they were a Learner or a Member on the day, and not only on record for somebody else. */
+const isRegistered = (day: IsoDate) => or(isMember, isLearner(day));
+
 function conditionsOf(filters: PeopleFilters, day: IsoDate): (SQL | undefined)[] {
   const { sectionId, kind, category, status, minAge, maxAge, profile } = filters;
   const { gender, educationLevelId, occupationId, employmentId } = filters;
-  const isMember = isNotNull(standing.memberNumber);
-  const isLearner = and(isNull(standing.memberNumber), lte(person.learnerFrom, day));
   return [
     sectionId && eq(sectionPeriod.sectionId, sectionId),
-    kind && (kind === 'member' ? isMember : isLearner),
+    kind && (kind === 'member' ? isMember : isLearner(day)),
     category && eq(standing.category, category),
     status && eq(standing.status, status),
     // By the estimate, if a birth date is approximate, like the age that a profile shows.
@@ -137,9 +222,9 @@ function hasMemberNumber(text: string): SQL | undefined {
     : sql`starts_with(${number}, ${typed})`;
 }
 
-/** The ID or a part of it. Everyone writes the strokes and spaces in one in another way. */
+/** The ID or a part of it, compared as by `paperIdKey`. */
 function hasOldPaperId(text: string): SQL | undefined {
-  const typed = text.replace(/[\s./_-]/g, '').toLowerCase();
+  const typed = paperIdKey(text);
   if (typed.length < 2) return undefined;
   return sql`strpos(lower(regexp_replace(${oldPaperId}, '[[:space:]./_-]', '', 'g')), ${typed}) > 0`;
 }

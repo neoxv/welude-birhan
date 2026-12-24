@@ -13,6 +13,9 @@ const optional = <T extends ZodType>(schema: T) => schema.nullable().default(nul
 /** What a paper is known by, such as a minute number. Copied as it is, so in any script. */
 export const Reference = TypedText.min(1).max(100);
 
+/** An old paper ID as it is compared: everyone writes the strokes and spaces in one in another way. */
+export const paperIdKey = (typed: string): string => typed.replace(/[\s./_-]/g, '').toLowerCase();
+
 /** That the officer has seen proof, or that the person has declared something. Only yes will do. */
 const Confirmed = z.literal(true);
 

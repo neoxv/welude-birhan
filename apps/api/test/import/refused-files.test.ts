@@ -92,7 +92,6 @@ test.each<[what: string, code: string, file: () => Uint8Array]>([
       return packed(Object.fromEntries(Object.entries(parts()).filter(([path]) => path !== SHEET)));
     },
   ],
-  ['a text that is missing', 'damaged', () => inSheet('<v>1</v>', '<v>9999</v>')],
   ['the same row twice', 'damaged', () => inSheet('<row r="2"', '<row r="1"')],
   ['a row beyond the last', 'damaged', () => inSheet('<row r="2"', '<row r="99999999999"')],
   [

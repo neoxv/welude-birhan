@@ -198,7 +198,7 @@ await this.registration.registerLearner(newPerson, access); // { id }, joins you
 
 ### Searching and filtering
 
-`PeopleFinder` answers every question of the kind "which people". The register uses `page`, and a report uses `all` with the same `PeopleSearch` from `@wbssms/shared/people-search`, so both find the same people. `POST /api/people/search` is a POST because a name or a phone must not be in an address.
+`PeopleFinder` answers every question of the kind "which people". The register uses `page`, and a report uses `all`, or `count` for numbers alone, with the same `PeopleSearch` from `@wbssms/shared/people-search`, so all find the same people. `registeredOnly` leaves out those who are on record only for somebody else, whom the register does list. `POST /api/people/search` is a POST because a name or a phone must not be in an address.
 
 - **Access is part of the query.** A filter by a personal detail finds only people whose personal details the user may see, and is refused to anyone who may see nobody's. A phone finds only them too, and says nothing about others. So neither the people nor their number tell what the user may not see. `needs` limits `all` further, such as to the Sections in which the user may see reports.
 - **To add a filter**, add it to `PeopleFilters`, to `conditionsOf` in `people-finder.ts` and to `useFilters` in `search-form.tsx`. If it is about a personal detail, name it in `personalFilters` as well, and in `personal()` in `test/people/searching.test.ts`, which tries it as each role.
@@ -274,7 +274,7 @@ In API tests, `support/people.ts` has `YONAS`, 19 years old, `HANA`, who is 10 a
 - **A reason** is needed when something recorded is changed or cleared (`needsReason`), not to fill in what is missing.
 - **The history** has the old and the new values, in tables of the people module (`detail_change`, `spiritual_change`), because the audit log may not hold them. It is saved in the transaction of the change. Names are basic details, and everything else in it is personal, the reason too: it may say more than the change. Someone who may see only basic details gets no reasons, and no sign of a save that changed nothing else.
 - **Spiritual details** have a version, a history, routes and an audit action of their own, so that nothing about the person tells others that they changed. They are encrypted, past ones and reasons as well. Whatever shows any of them calls `recordView` first.
-- **Whoever shows personal details**, past ones too, calls `PersonalViews.record`, which logs the view of a child or of a child's guardian.
+- **Whoever shows personal details**, past ones too, calls `PersonalViews.record`, which logs the view of a child or of a child's guardian. For a list, give it everyone at once.
 - **A birth date or phones**: begin the transaction with `Family.lockWithRelatives`, and after the change call `Family.requireFitting`. It calls `requireEssentials` for everyone concerned, and refuses to turn a parent or guardian on record into a child. The Section stays as it was.
 - **A new detail** goes into `EditableDetails`; `editing.test.ts` fails until it can be changed. Its input goes into `features/editing/inputs.tsx`, and its field into a part in `person-part.tsx`.
 
@@ -371,8 +371,39 @@ In API tests, `support/cards.ts` has `print`, `printed` and `codesOf`, and `supp
 
 - **PDF**: `makePdf` in `platform/pdf.ts` gives an A4 file with the font for both languages. Place text by hand, with `mm(...)` for the position; `doc.table()` is slow. After each page, `await rest()`, so that others are served meanwhile. The font is not the one of the web application, whose files have no English letters beside the Amharic ones.
 - **Texts**: `textsIn(user.preferences.language)` in `platform/texts.ts` reads the translation files, also for `formatDate` and `nameOf`.
-- **The answer**: put `@ReturnsFile('application/pdf')` on the route and return `fileToSave(...)`, both from `platform/contract.ts`. Another kind of file is a value of `FileType`. Its name must not name a person. **Nothing filters a file**: check the access in the handler, for every person in it, and log what was given out.
+- **The answer**: put `@ReturnsFile('application/pdf')` on the route and return `fileToSave(...)`, both from `platform/contract.ts`. Several types can be given, and another kind of file is a value of `FileType`. Its name must not name a person. **Nothing filters a file**: check the access in the handler, for every person in it, and log what was given out. For a report, `ReportFiles` does both.
 - **In the web application**, `saveFile('POST', '/cards/print', body)` from `api.ts` saves the file among the user's downloads.
+
+## Reports
+
+`ReportFiles` from the reports module turns every report into Excel, PDF or CSV. Say what is in it, and it does the rest: the layout, the check of the access, the log and the name of the file.
+
+```ts
+return this.reportFiles.make(
+  { report: 'attendance_list', format, day, search, filters },
+  user,
+  access,
+  async ({ t, showDate }) => ({
+    title,
+    about: [[t('reports:day.label', {}), showDate(day)]],
+    tables,
+  }),
+);
+```
+
+- **Tables**: a `PeopleTable` takes the person as on the day of the report, and writes the name and Member Number itself. `ReportFiles` requires `reports.view` in the Section of that day for each person, and `personal_details.view` in the Section of today for each row with `isDetailed`. A `CountTable` is not checked, so **never name a person in it**, nor in `about`. Someone with `reports.view_totals` alone gets only files that name nobody.
+- **Read inside the function**, not before: at most two files are made at once, and the others wait without holding thousands of people in memory.
+- **The log** has `reports.exported` with the report, its format, day, rows and filters. A typed text is logged only as `searchedText`, because it may be a name or a phone, and a Category or Status as `SENSITIVE`: the entry tells that the filter was used, and its value is stored nowhere. Personal details are logged as a view of each child too. A new report needs a text at `reports:names.<report>`, and a new filter one at `reports:fields`.
+- **Text that a spreadsheet would run as a formula** gets a `'` in front in CSV. In Excel each cell is written as text or as a number, so nothing is needed. Write phones with `shownPhone`.
+
+**Members and Learners** are counted in three columns that share nobody: Members, terminated Members and Learners. Each of the four tables adds up to the same total, which is also the number of people in the list and in the file.
+
+- **The day** decides Section, Category, Status and age, also for people who have left or moved since. Everything else is as on record now. Before the first record the numbers are zero.
+- **A day to come is refused** to everyone (`MemberReports.dayOf`), so no report can give away a [planned change](#decisions). Do the same in a new report, or use `withoutPlans`.
+- **After a move**, the head of the Section before still finds the person on the days before it, without personal details. Their gender is counted as "In another Section now".
+- **An Auditor** gets the totals of the whole school (`/api/reports/school/totals`) with no filter except the day. With filters, a total of one or none would answer a question about a person, such as whether the holder of a Member Number is suspended. Keep it so in other reports for Auditors.
+
+`npm run test:api -- large-report` measures files with 5,000 people, also several at once, and the memory that they hold.
 
 ## Attendance
 
@@ -451,28 +482,34 @@ In API tests, `support/attendance.ts` has `createProgram`, `createSession`, `ope
 
 The import module owns the files in which volunteers typed paper forms: the template, the check, and the holding area (`import.batch`, `import.row`, `import.possible_duplicate`). **Checking never touches the register.** Committing a file is ticket #23.
 
-| File              | What it does                                                                                                                                                           |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `workbook.ts`     | Reads an `.xlsx` file that may be hostile. Decides by content, not by name; refuses macros, embedded files, DOCTYPE and more than 64 MB unpacked; never runs a formula |
-| `file-reader.ts`  | Runs it in a worker thread, two at once, each with a limit of time and memory, so that a bad file costs only itself                                                    |
-| `people-sheet.ts` | Finds the sheet, its headings and its rows, and leaves out the example of the template                                                                                 |
-| `read-row.ts`     | Turns the cells of a row into what registration would be sent, and names each cell that cannot be read                                                                 |
-| `row-checks.ts`   | Applies the rules of the register, and compares everyone with the register and with each other                                                                         |
-| `template.ts`     | Makes the template from `ImportColumn`, the translation files, and the lists and Sections of today                                                                     |
+| File              | What it does                                                                                                                                                                                                                                                                                      |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `workbook.ts`     | Reads an `.xlsx` file that may be hostile. Decides by content, not by name; refuses macros, embedded files, DOCTYPE, columns beyond the last of Excel, and more than 64 MB, 500,000 cells or 20,000 merges; never runs a formula. A cell that is damaged is a problem of its row, not of the file |
+| `file-reader.ts`  | Runs it in a worker thread, two at once, each with a limit of 10 seconds and of memory, so that a bad file costs only itself                                                                                                                                                                      |
+| `people-sheet.ts` | Finds the sheet, its headings and its rows, and leaves out the example of the template                                                                                                                                                                                                            |
+| `read-row.ts`     | Turns the cells of a row into what registration would be sent, and names each cell that cannot be read                                                                                                                                                                                            |
+| `row-checks.ts`   | Applies the rules of the register, and compares everyone with the register and with each other                                                                                                                                                                                                    |
+| `template.ts`     | Makes the template from `ImportColumn`, the translation files, and the lists and Sections of today                                                                                                                                                                                                |
 
 - **There are no rules of its own.** `NewcomerChecks` of the people module and `newcomer-rules.ts` are what registration uses; `checkExistingMember` of the membership module puts the rules for Forms, `StatusDecision` and `placeFor` together for someone who is a Member already; `Duplicates.known()` decides who may be the same. A new rule belongs there, and the import then has it as well.
 - **A column** is a value of `ImportColumn` with a name, an explanation and a need in both `import.json` files. The heading in the file is the English name.
 - **A problem** is a column and a code, never the value. Its text is at `<area>:errors.<reason>`, also for the refusals of the people and membership modules.
 - **What is known only roughly**: joining and a Status get a day in that year which the rules allow. Regular since gets the last day, so that nobody becomes Special Regular too early.
-- **States**: `error` before `duplicate` before `ready`, so each row counts once. A guardian with the very names and a phone of an adult in the register or the file is taken for them without a question (`isSame`), so that brothers and sisters share one.
+- **States**: `error` before `duplicate` before `ready`, so each row counts once.
+- **The guardian** in a row is taken for someone else without a question (`isSame`), so that brothers and sisters share one, only if exactly one person is alike, with the very names and a phone in common, on record or in a row without errors, and could be the parent by age (`couldBeParent` of the people module). Otherwise it is a question, also about two people whom an officer told apart. Two people who name each other as the guardian are an error in both rows.
+- **Old paper IDs** are compared by `paperIdKey`, only here. The same one on two people is a question for the officer (`old_paper_id`), and so is a Member Number typed as one (`member_number`). Registration does not ask about them.
+- **Dates**: `ImportRow.dates` has each date as it was understood, worked out from the cells when the rows are read. `asGregorian` is there if it makes sense only as a Gregorian date.
 - **Who may see it**: Records and HR Officers of the whole school, with `import.upload`. An upload, each view of rows and each download is logged with the id of the batch. The name of the file may name a person, so it is never logged.
 - **Speed**: `npm run test:api -- large-file` checks 5,000 rows while others register people.
 
 For whoever commits a file (#23):
 
-- `row.record` has `{ person, member }`: what `POST /api/people` takes, and the standing of an existing Member or null. It is null for a row with errors. `member` has the days to record.
+- `row.record` has `{ person, member }`, as before the fixes to #22: what `POST /api/people` takes, and the standing of an existing Member or null. It is null for a row with errors. `member` has the days to record.
 - The tables grant only `SELECT` and `INSERT`. Add the columns for the Person, the decisions about duplicates and who committed, with `UPDATE` on those columns.
 - The check is of its own day, and people are registered after it. Ask again within `Duplicates.recording`, with every rule.
+- `possible_duplicate.reasons` can also hold `old_paper_id` and `member_number`. Registration does not ask about these, so a commit has to: compare with `Memberships.papers()` again.
+- `possible_duplicate` can name a later row, also for `isSame`. A guardian with a question has no answer in `record`; the row waits until the officer says who it is.
+- Two adults cannot be each other's guardian: the register allows one tie between two people. Within one file this is an error; a commit can still meet it with someone on record.
 - Record the people of the chosen rows before their guardians, because a guardian may have a row of their own. If that row is not committed, the guardian is recorded as someone new.
 - A row lists at most 20 people whom it resembles, and has the notice `more_duplicates` if there are more.
 - When a Special Regular Member became one is not in the file, only since when they are Regular.
