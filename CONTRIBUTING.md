@@ -292,7 +292,7 @@ await this.memberships.file(personId, form, access, { joinedOn }); // for an imp
 
 - A number never changes, and the database refuses to change one. Not the change of Section, of its letter or of the format alters one.
 - An administrator chooses a hyphen before the count or none, and 4 to 6 digits. The letter and the year always stay, and the count goes on whatever the format, so two numbers never differ in their form alone. The database compares them without the hyphen (`member_number_unique`). To look one up, do the same: capital letters, no hyphen.
-- `MemberNumbers.issue` locks the count of a letter and year until the transaction ends, so registrations with the same letter wait for each other. Call it late and do nothing slow after it. Whoever issues many in one transaction locks the people first and goes by letter and year, or two such transactions can block each other.
+- `MemberNumbers.issue` locks the count of a letter and year until the transaction ends, so registrations with the same letter wait for each other. Call it late and do nothing slow after it. Whoever needs many in one transaction calls `issueAll` once, which goes by letter and year. Calling `issue` in a loop lets two such transactions block each other.
 - When a count is used up, `issue` refuses with `membership.numbers_used_up` until more digits are allowed.
 
 In API tests, `support/membership.ts` has a complete Form of each type, `registerMember(officer, HANA, CHILD_FORM)` and `fileForm`.
@@ -332,7 +332,7 @@ await this.cardCodes.giveTo(personIds); // joins your transaction; leaves alone 
 
 - `forPrinting` locks the codes until your transaction ends, so that no card is printed with a code that is being cancelled.
 - `find` says why a card is refused: undefined is a code that was never issued, and `cancelledAt` is set on a cancelled one, whose owner is still known. Ask the people module for the rest, such as whether the person has left. It does not check who is asking.
-- **Everyone gets a code when they are registered**, because the module takes part in it through `Newcomers` of the people module: whatever makes someone a Learner calls `newcomers.registered(personId)` last in its transaction. A Form or a printed card gives a code to whoever has none that works. `giveTo` takes thousands of people at once.
+- **Everyone gets a code when they are registered**, because the module takes part in it through `Newcomers` of the people module: whatever makes someone a Learner calls `newcomers.registered([personId])` last in its transaction. With `{ isLogged: false }` the caller logs the codes in entries of its own. A Form or a printed card gives a code to whoever has none that works. `giveTo` takes thousands of people at once.
 - A person has at most one code that works (`code_one_active`), and keeps it when they become a Member. A cancelled one is kept without its encrypted token, so it can be neither printed nor revived. To issue a new code, cancel the old one and print.
 - **What the QR code holds** is 26 random characters, stored as a SHA-256 hash and encrypted. Never log it, put it in an answer or show it on a screen: only the printed card has it. Scanned text is as secret, so take it in the body of a request and never in its path.
 - To move a code to another person, as a merge does, change its `person_id`. It stays readable, because it is encrypted for the place `cards.code:<id of the code>`. If both people have one that works, cancel one first.
@@ -422,41 +422,49 @@ In API tests, `support/attendance.ts` has `createProgram`, `createSession`, `ope
 
 ## Import
 
-The import module owns the files in which volunteers typed paper forms: the template, the check, and the holding area (`import.batch`, `import.row`, `import.possible_duplicate`). **Checking never touches the register.** Committing a file is ticket #23.
+The import module owns the files in which volunteers typed paper forms: the template, the check, and the holding area (`import.batch`, `import.row`, `import.possible_duplicate`). **Checking never touches the register.** Only a commit by a Records Officer does.
 
-| File              | What it does                                                                                                                                                                                                                                                                                      |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `workbook.ts`     | Reads an `.xlsx` file that may be hostile. Decides by content, not by name; refuses macros, embedded files, DOCTYPE, columns beyond the last of Excel, and more than 64 MB, 500,000 cells or 20,000 merges; never runs a formula. A cell that is damaged is a problem of its row, not of the file |
-| `file-reader.ts`  | Runs it in a worker thread, two at once, each with a limit of 10 seconds and of memory, so that a bad file costs only itself                                                                                                                                                                      |
-| `people-sheet.ts` | Finds the sheet, its headings and its rows, and leaves out the example of the template                                                                                                                                                                                                            |
-| `read-row.ts`     | Turns the cells of a row into what registration would be sent, and names each cell that cannot be read                                                                                                                                                                                            |
-| `row-checks.ts`   | Applies the rules of the register, and compares everyone with the register and with each other                                                                                                                                                                                                    |
-| `template.ts`     | Makes the template from `ImportColumn`, the translation files, and the lists and Sections of today                                                                                                                                                                                                |
+| File               | What it does                                                                                                                                                                                                                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `workbook.ts`      | Reads an `.xlsx` file that may be hostile. Decides by content, not by name; refuses macros, embedded files, DOCTYPE, columns beyond the last of Excel, and more than 64 MB, 500,000 cells or 20,000 merges; never runs a formula. A cell that is damaged is a problem of its row, not of the file |
+| `file-reader.ts`   | Runs it in a worker thread, two at once, each with a limit of 10 seconds and of memory, so that a bad file costs only itself                                                                                                                                                                      |
+| `people-sheet.ts`  | Finds the sheet, its headings and its rows, and leaves out the example of the template                                                                                                                                                                                                            |
+| `read-row.ts`      | Turns the cells of a row into what registration would be sent, and names each cell that cannot be read                                                                                                                                                                                            |
+| `row-checks.ts`    | Applies the rules of the register, and compares everyone with the register and with each other                                                                                                                                                                                                    |
+| `template.ts`      | Makes the template from `ImportColumn`, the translation files, and the lists and Sections of today                                                                                                                                                                                                |
+| `row-decisions.ts` | What an officer decides about a row: who is whom, or that it is left out. Also the comparison, and the file and row from which a person came                                                                                                                                                      |
+| `identities.ts`    | Who is the same person, across the rows of a file and the register, after all answers                                                                                                                                                                                                             |
+| `commit-plan.ts`   | Decides for each chosen row whether it enters, belongs to someone on record, or goes back. Saves nothing                                                                                                                                                                                          |
+| `commit-rules.ts`  | Gives the planner the rules of the register, as they are today                                                                                                                                                                                                                                    |
+| `commits.ts`       | Saves a plan in one transaction, logs it, and sends back the rows that no longer fit                                                                                                                                                                                                              |
 
 - **There are no rules of its own.** `NewcomerChecks` of the people module and `newcomer-rules.ts` are what registration uses; `checkExistingMember` of the membership module puts the rules for Forms, `StatusDecision` and `placeFor` together for someone who is a Member already; `Duplicates.known()` decides who may be the same. A new rule belongs there, and the import then has it as well.
 - **A column** is a value of `ImportColumn` with a name, an explanation and a need in both `import.json` files. The heading in the file is the English name.
 - **A problem** is a column and a code, never the value. Its text is at `<area>:errors.<reason>`, also for the refusals of the people and membership modules.
 - **What is known only roughly**: joining and a Status get a day in that year which the rules allow. Regular since gets the last day, so that nobody becomes Special Regular too early.
-- **States**: `error` before `duplicate` before `ready`, so each row counts once.
+- **States**: `error` before `duplicate` before `ready`, so each row counts once. An officer makes a row `left_out`, and a commit makes it `committed`, which is final.
 - **The guardian** in a row is taken for someone else without a question (`isSame`), so that brothers and sisters share one, only if exactly one person is alike, with the very names and a phone in common, on record or in a row without errors, and could be the parent by age (`couldBeParent` of the people module). Otherwise it is a question, also about two people whom an officer told apart. Two people who name each other as the guardian are an error in both rows.
 - **Old paper IDs** are compared by `paperIdKey`, only here. The same one on two people is a question for the officer (`old_paper_id`), and so is a Member Number typed as one (`member_number`). Registration does not ask about them.
 - **Dates**: `ImportRow.dates` has each date as it was understood, worked out from the cells when the rows are read. `asGregorian` is there if it makes sense only as a Gregorian date.
 - **Who may see it**: Records and HR Officers of the whole school, with `import.upload`. An upload, each view of rows and each download is logged with the id of the batch. The name of the file may name a person, so it is never logged.
 - **Speed**: `npm run test:api -- large-file` checks 5,000 rows while others register people.
 
-For whoever commits a file (#23):
+### Committing
 
-- `row.record` has `{ person, member }`, as before the fixes to #22: what `POST /api/people` takes, and the standing of an existing Member or null. It is null for a row with errors. `member` has the days to record.
-- The tables grant only `SELECT` and `INSERT`. Add the columns for the Person, the decisions about duplicates and who committed, with `UPDATE` on those columns.
-- The check is of its own day, and people are registered after it. Ask again within `Duplicates.recording`, with every rule.
-- `possible_duplicate.reasons` can also hold `old_paper_id` and `member_number`. Registration does not ask about these, so a commit has to: compare with `Memberships.papers()` again.
-- `possible_duplicate` can name a later row, also for `isSame`. A guardian with a question has no answer in `record`; the row waits until the officer says who it is.
-- Two adults cannot be each other's guardian: the register allows one tie between two people. Within one file this is an error; a commit can still meet it with someone on record.
-- Record the people of the chosen rows before their guardians, because a guardian may have a row of their own. If that row is not committed, the guardian is recorded as someone new.
-- A row lists at most 20 people whom it resembles, and has the notice `more_duplicates` if there are more.
-- When a Special Regular Member became one is not in the file, only since when they are Regular.
+`POST /import/batches/:id/commits` takes the numbers of rows, and needs `import.commit`, which only a Records Officer has.
 
-In API tests, `support/spreadsheets.ts` has `peopleFile({ ...HANA_ROW, phone: null })`, `workbook` for other sheets, `check`, `rowsOf` and `problemsOf`.
+- **One transaction for all chosen rows**, within `Duplicates.recording`. If it fails or the server stops, nothing of it is in the register, and the same request can be sent again. Rows that were committed before are only counted (`before`), so nobody is added twice.
+- **Every rule is asked again**, because the register may have changed since the check. A row that no longer fits goes back as `error` or `duplicate`, and is named in `waiting`. The others enter.
+- **How long others wait**: see the output of `npm run test:api -- commit-large-file --silent=false`, which commits 5,000 rows while others work. Whoever registers someone waits until the end. Scans and views go on. Member Numbers are issued last, because a Form with the same letter and year waits from then on.
+- **"The same person" changes nothing on record.** Three things can still follow from it: someone who is on record only for another person is registered under their id, and only what is missing is added; a Learner becomes a Member if the paper says so and no decision of the HR Head is needed, or else the row goes back with `import.needs_decision`; and several rows of one person add them once.
+- **An import cannot be undone.** Mistakes are corrected as for anyone else: in the profile, by a decision, or by merging two people (#21).
+- **Where someone came from** is in `import.row`: `person_id` and `guardian_id`, with the commit. `GET /import/origins/:personId` shows it to officers and Auditors. Merging two people (#21) has to move both columns to the person who stays.
+- **The order of locks**: a commit and an answer about a row enter `Duplicates.recording` before they lock rows of a file. Whatever else locks those rows has to do the same.
+- **The audit trail** has one entry for the commit, and one for each person who is new, became a Member or was named as a guardian, with the batch and the row. The name of the file may name a person, so it is not in the log and no name for `import.batch` is registered with `RecordNames`. An Auditor who opens the entry of a person sees it from `GET /import/origins/:personId`.
+
+To record thousands of people elsewhere, use what the commit uses: `MassRegistration` of the people module, then `MembersOnPaper` of the membership module last. Both have the rules of registration, but ask them for everyone at once. They return what belongs in the entry of each person, and the caller logs it.
+
+In API tests, `support/spreadsheets.ts` has `peopleFile({ ...HANA_ROW, phone: null })`, `workbook` for other sheets, `check`, `rowsOf` and `problemsOf`, and to go on from there `decide`, `commit`, `tryToCommit` and `importPeople`.
 
 ## Audit trail
 
