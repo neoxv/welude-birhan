@@ -74,6 +74,7 @@
     "joinedOn": "አባል የሆነበት ቀን",
     "oldPaperId": "የድሮ ወረቀት ቁጥር",
     "category": "የአባልነት ዓይነት",
+    "categorySince": "የአባልነት ዓይነቱ የጀመረበት ቀን",
     "status": "ሁኔታ",
     "probationEndsOn": "የሙከራ ጊዜ ማብቂያ",
     "completionVerified": "መጠናቀቁ ተረጋግጧል",
@@ -90,10 +91,12 @@
     "status": "$t(membership:statuses.{{value}})"
   },
   "audit": {
-    "form_filed": "ቅጽ ተመዝግቧል"
+    "form_filed": "ቅጽ ተመዝግቧል",
+    "category_changed": "የአባልነት ዓይነት ተቀይሯል"
   },
   "records": {
-    "form": "ቅጽ"
+    "form": "ቅጽ",
+    "membership": "አባልነት"
   },
   "errors": {
     "not_registered": "ይህ ሰው የተመዘገበው ለሌላ ሰው ብቻ ነው፤ ጾታውና የትውልድ ቀኑ አልተመዘገቡም። ቅጽ ከመሙላቱ በፊት መመዝገብ አለበት።",

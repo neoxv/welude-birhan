@@ -18,11 +18,14 @@ export type NewStatuses = readonly [NewStatus, ...NewStatus[]];
 export class Periods {
   constructor(@Inject(Database) private readonly database: Database) {}
 
-  /** Gives the Membership a Category from this day on, in place of whatever was on record. */
+  /**
+   * Gives the Membership a Category from this day on, in place of whatever was on record. Without a
+   * Form it follows from the age.
+   */
   async setCategory(
     membershipId: string,
     { category, startsOn }: Pick<typeof categoryPeriod.$inferSelect, 'category' | 'startsOn'>,
-    formId: string,
+    formId?: string,
   ): Promise<void> {
     await this.#makeWay(categoryPeriod, membershipId, startsOn);
     await this.database.connection

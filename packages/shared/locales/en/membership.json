@@ -74,6 +74,7 @@
     "joinedOn": "Joined on",
     "oldPaperId": "Old paper ID",
     "category": "Category",
+    "categorySince": "First day of the Category",
     "status": "Status",
     "probationEndsOn": "End of Probation",
     "completionVerified": "Completion verified",
@@ -90,10 +91,12 @@
     "status": "$t(membership:statuses.{{value}})"
   },
   "audit": {
-    "form_filed": "Form filed"
+    "form_filed": "Form filed",
+    "category_changed": "Category changed"
   },
   "records": {
-    "form": "Form"
+    "form": "Form",
+    "membership": "Membership"
   },
   "errors": {
     "not_registered": "This person is on record only for someone else, without a gender and birth date. They have to be registered before they can file a Form.",

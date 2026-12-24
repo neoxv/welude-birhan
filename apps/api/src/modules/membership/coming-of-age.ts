@@ -1,0 +1,104 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { daysAfter, type IsoDate, turns18, yearsBefore } from '@wbssms/shared/calendar';
+import { and, eq, gte, max } from 'drizzle-orm';
+import { Clock } from '../../platform/clock.ts';
+import { DailyJobs } from '../../platform/daily-jobs.ts';
+import { Database } from '../../platform/database/database.ts';
+import { SafeLogger } from '../../platform/safe-log.ts';
+import { AuditTrail, changesBetween } from '../audit/index.ts';
+import { People, PeopleByAge } from '../people/index.ts';
+import { Memberships } from './memberships.ts';
+import { Periods } from './periods.ts';
+import { statusPeriod } from './tables.ts';
+
+/** Makes a Child who turns 18 a Candidate, and leaves the Status and everything else as it is. */
+@Injectable()
+export class ComingOfAge {
+  readonly #logger = new SafeLogger('ComingOfAge');
+
+  constructor(
+    @Inject(Database) private readonly database: Database,
+    @Inject(Clock) private readonly clock: Clock,
+    @Inject(AuditTrail) private readonly audit: AuditTrail,
+    @Inject(People) private readonly people: People,
+    @Inject(PeopleByAge) private readonly peopleByAge: PeopleByAge,
+    @Inject(Memberships) private readonly memberships: Memberships,
+    @Inject(Periods) private readonly periods: Periods,
+    @Inject(DailyJobs) jobs: DailyJobs,
+  ) {
+    jobs.register('coming of age', () => this.#changeAll());
+  }
+
+  /** The daily job. Whoever turned 18 while it did not run is changed as well, from the birthday on. */
+  async #changeAll(): Promise<void> {
+    const day = this.clock.today();
+    const children = await this.peopleByAge.membersBornBy(yearsBefore(day, 18), {
+      ...{ day, categories: ['child'], sections: 'all' },
+    });
+    let failures = 0;
+    for (const { id, birthDate } of children) {
+      // Only an officer can judge an approximate date.
+      if (birthDate?.precision !== 'day') continue;
+      try {
+        await this.#change(id);
+      } catch (error) {
+        // One person with a problem must not keep the others from becoming Candidates.
+        this.#logger.error(error);
+        failures += 1;
+      }
+    }
+    if (failures > 0) throw new Error(`Children who could not be made Candidates: ${failures}`);
+  }
+
+  /** Asks again under a lock, because an officer or another copy of the API may have been faster. */
+  async #change(personId: string): Promise<void> {
+    await this.database.transaction(async () => {
+      await this.people.lock(personId);
+      const { birthDate } = await this.people.require(personId);
+      const present = await this.memberships.current(personId);
+      if (!birthDate || birthDate.precision !== 'day') return;
+      if (present?.category !== 'child' || present.status === 'terminated') return;
+      const birthday = turns18(birthDate).latest;
+      if (birthday > this.clock.today()) return;
+      const returnedOn = await this.#returnedAfter(birthday, present.id);
+      await this.#makeCandidate(present, latestOf(birthday, present.categorySince, returnedOn));
+    });
+  }
+
+  async #makeCandidate(
+    present: { id: string; personId: string; categorySince: IsoDate },
+    startsOn: IsoDate,
+  ): Promise<void> {
+    await this.periods.setCategory(present.id, { category: 'candidate', startsOn });
+    await this.audit.recordChange({
+      action: 'membership.category_changed',
+      recordType: 'membership.membership',
+      recordId: present.id,
+      personId: present.personId,
+      changes: changesBetween(
+        { category: 'child', categorySince: present.categorySince },
+        { category: 'candidate', categorySince: startsOn },
+        { sensitive: 'all' },
+      ),
+    });
+  }
+
+  /** The day of coming back for someone who had left the school on that day or later. */
+  async #returnedAfter(day: IsoDate, membershipId: string): Promise<IsoDate | null> {
+    const [left] = await this.database.connection
+      .select({ until: max(statusPeriod.endsOn) })
+      .from(statusPeriod)
+      .where(
+        and(
+          eq(statusPeriod.membershipId, membershipId),
+          eq(statusPeriod.status, 'terminated'),
+          gte(statusPeriod.endsOn, statusPeriod.startsOn),
+          gte(statusPeriod.endsOn, day),
+        ),
+      );
+    return left?.until ? daysAfter(left.until, 1) : null;
+  }
+}
+
+/** Dates are texts that sort by time. */
+const latestOf = (...days: (IsoDate | null)[]): IsoDate => days.filter(Boolean).sort().at(-1)!;
