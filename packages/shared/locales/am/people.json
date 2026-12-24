@@ -82,12 +82,16 @@
     "fieldOfStudy": "የትምህርት መስክ",
     "occupationId": "ሙያ",
     "employmentId": "የሥራ ሁኔታ",
-    "skillIds": "ክህሎቶች"
+    "skillIds": "ክህሎቶች",
+    "startsOn": "የመጀመሪያ ቀን",
+    "reason": "ምክንያት",
+    "decisionReference": "የውሳኔ ቁጥር"
   },
   "audit": {
     "learner_registered": "ተማሪ ተመዝግቧል",
     "child_details_viewed": "የልጅ የግል መረጃ ታይቷል",
-    "section_given": "የዕድሜ ክፍል ተሰጥቷል"
+    "section_given": "የዕድሜ ክፍል ተሰጥቷል",
+    "section_moved": "ወደ ሌላ የዕድሜ ክፍል ተዛውሯል"
   },
   "records": {
     "person": "ሰው"
@@ -95,6 +99,11 @@
   "errors": {
     "person_not_found": "ይህ ሰው በመዝገቡ ውስጥ የለም።",
     "birth_date_in_future": "የትውልድ ቀኑ ገና ያልደረሰ ነው። ያረጋግጡት።",
-    "too_young_for_section": "ይህ ሰው ለዕድሜ ክፍል ገና ነው። ያለ ክፍል ይመዝግቡት።"
+    "too_young_for_section": "ይህ ሰው ለዕድሜ ክፍል ገና ነው። ያለ ክፍል ይመዝግቡት።",
+    "same_section": "ሰውየው በዚያ ቀን አስቀድሞ በዚህ የዕድሜ ክፍል ውስጥ ነው።",
+    "before_registration": "ቀኑ ይህ ሰው ከመመዝገቡ በፊት ነው። ያረጋግጡት።",
+    "later_move": "ከዚህ በኋላ የተደረገ ዝውውር አስቀድሞ ተመዝግቧል። የዚያን ዝውውር ቀን ወይም ከዚያ በኋላ ያለ ቀን ይምረጡ።",
+    "too_far_ahead": "ቀኑ ከአንድ ዓመት በላይ ወደፊት ነው። ዓመቱን ያረጋግጡ።",
+    "not_registered": "ይህ ሰው የተመዘገበው ለሌላ ሰው ብቻ ነው፤ የዕድሜ ክፍል የለውም።"
   }
 }

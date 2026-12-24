@@ -9,13 +9,23 @@ import { PeopleController } from './people.controller.ts';
 import { People } from './people.ts';
 import { RegistrationController } from './registration.controller.ts';
 import { Registration } from './registration.ts';
+import { SectionMoves } from './section-moves.ts';
 import { SectionPeriods } from './section-periods.ts';
 import { Standings } from './standings.ts';
 
 @Module({
   imports: [SettingsModule],
   controllers: [PeopleController, RegistrationController, FamilyController, DuplicatesController],
-  providers: [People, Standings, Newcomers, Registration, SectionPeriods, Family, Duplicates],
-  exports: [People, Standings, Newcomers, Registration, Duplicates],
+  providers: [
+    People,
+    Standings,
+    Newcomers,
+    Registration,
+    SectionPeriods,
+    SectionMoves,
+    Family,
+    Duplicates,
+  ],
+  exports: [People, Standings, Newcomers, Registration, SectionMoves, Duplicates],
 })
 export class PeopleModule {}

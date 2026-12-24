@@ -9,8 +9,9 @@ import {
   createSession,
   openSession,
 } from '../support/attendance.ts';
+import { record, signInAsHrHead, termination } from '../support/decisions.ts';
 import { familyOf } from '../support/family.ts';
-import { CHILD_FORM, fileForm, FIRST_SEMESTER, setStatus } from '../support/membership.ts';
+import { CHILD_FORM, fileForm, FIRST_SEMESTER } from '../support/membership.ts';
 import { bornOn, HANA, register, YONAS } from '../support/people.ts';
 import { queryAsOwner } from '../support/postgres.ts';
 import type { TestSystem } from '../support/system.ts';
@@ -226,7 +227,8 @@ describe('a Terminated Member', () => {
     const { operator, id, yonas } = await openedSession(system);
     const officer = await signInWith(system, { role: 'records_officer' });
     await fileForm(officer, yonas, FIRST_SEMESTER);
-    await setStatus(system, yonas, 'terminated', '2026-12-20');
+    const hrHead = await signInAsHrHead(system);
+    await record(hrHead, yonas, await termination(hrHead, '2026-12-20'));
 
     const { items } = (await operator.get(`${SESSIONS}/${id}/name-search?name=yonas`)).body;
     expect(items).toMatchObject([{ id: yonas }]);
@@ -244,7 +246,8 @@ describe('a Terminated Member', () => {
     const { operator, id, yonas } = await openedSession(system);
     const officer = await signInWith(system, { role: 'records_officer' });
     await fileForm(officer, yonas, FIRST_SEMESTER);
-    await setStatus(system, yonas, 'terminated', '2026-12-21');
+    const hrHead = await signInAsHrHead(system);
+    await record(hrHead, yonas, await termination(hrHead, '2026-12-21'));
     const programId = await createProgram(system, 'Bible study', [YOUTH]);
     expect((await checkIn(operator, id, yonas)).isRepeat).toBe(false);
 
@@ -263,7 +266,8 @@ describe('a Terminated Member', () => {
     const { hana } = await openedSession(system);
     const officer = await signInWith(system, { role: 'records_officer' });
     await fileForm(officer, hana, CHILD_FORM);
-    await setStatus(system, hana, 'terminated', '2026-12-20');
+    const hrHead = await signInAsHrHead(system);
+    await record(hrHead, hana, await termination(hrHead, '2026-12-20'));
     const head = await signInWith(system, { role: 'section_head', sectionId: YOUTH });
     const id = await openSession(head, await createProgram(system, 'Bible study', [YOUTH]));
 

@@ -1,0 +1,88 @@
+import { randomUUID } from 'node:crypto';
+import { Inject, Injectable } from '@nestjs/common';
+import type { LinkedPerson } from '@wbssms/shared/identity';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { Clock } from '../../platform/clock.ts';
+import { Database } from '../../platform/database/database.ts';
+import { AuditTrail } from '../audit/index.ts';
+import { People } from '../people/index.ts';
+import { lockAccount } from './account-row.ts';
+import { linkedPerson } from './tables.ts';
+
+/** Which Person each user is. So the system knows when someone acts on their own record. */
+@Injectable()
+export class LinkedPeople {
+  constructor(
+    @Inject(Database) private readonly database: Database,
+    @Inject(Clock) private readonly clock: Clock,
+    @Inject(AuditTrail) private readonly audit: AuditTrail,
+    @Inject(People) private readonly people: People,
+  ) {}
+
+  /** The Person of each of these accounts that has one. */
+  async byAccount(accountIds: readonly string[]): Promise<Map<string, LinkedPerson>> {
+    if (accountIds.length === 0) return new Map();
+    const links = await this.database.connection
+      .select({ accountId: linkedPerson.accountId, personId: linkedPerson.personId })
+      .from(linkedPerson)
+      .where(and(inArray(linkedPerson.accountId, [...accountIds]), isNull(linkedPerson.endedAt)));
+    const people = await this.people.byIds(links.map(({ personId }) => personId));
+    return new Map(links.map(({ accountId, personId }) => [accountId, people.get(personId)!]));
+  }
+
+  /** Says which Person the user of an account is, or with null that nobody knows. */
+  async link(accountId: string, personId: string | null): Promise<void> {
+    await this.database.transaction(async () => {
+      await lockAccount(this.database, accountId);
+      if (personId) await this.people.require(personId);
+      const [present] = await this.database.connection
+        .select({ id: linkedPerson.id, personId: linkedPerson.personId })
+        .from(linkedPerson)
+        .where(and(eq(linkedPerson.accountId, accountId), isNull(linkedPerson.endedAt)));
+      if ((present?.personId ?? null) === personId) return;
+      if (present) {
+        await this.database.connection
+          .update(linkedPerson)
+          .set({ endedAt: this.clock.now() })
+          .where(eq(linkedPerson.id, present.id));
+        await this.#log('identity.person_unlinked', accountId, present.personId);
+      }
+      if (!personId) return;
+      await this.database.connection
+        .insert(linkedPerson)
+        .values({ id: randomUUID(), accountId, personId, linkedAt: this.clock.now() });
+      await this.#log('identity.person_linked', accountId, personId);
+    });
+  }
+
+  /**
+   * Why this user must not decide about this Person, or null if they may. A user has to be known
+   * before they decide about anyone: an account without a Person could be that of the very person it
+   * is about. A link that has ended still counts, or taking it away would open the way.
+   */
+  async objectionToDeciding(
+    accountId: string,
+    personId: string,
+  ): Promise<'own_record' | 'user_unknown' | null> {
+    const links = await this.database.connection
+      .select({ personId: linkedPerson.personId, endedAt: linkedPerson.endedAt })
+      .from(linkedPerson)
+      .where(eq(linkedPerson.accountId, accountId));
+    if (links.some((link) => link.personId === personId)) return 'own_record';
+    return links.some(({ endedAt }) => endedAt === null) ? null : 'user_unknown';
+  }
+
+  async #log(
+    action: 'identity.person_linked' | 'identity.person_unlinked',
+    accountId: string,
+    personId: string,
+  ): Promise<void> {
+    await this.audit.recordChange({
+      action,
+      recordType: 'identity.account',
+      recordId: accountId,
+      personId,
+      changes: {},
+    });
+  }
+}

@@ -1,16 +1,21 @@
 import { Module } from '@nestjs/common';
 import CardsModule from '../cards/index.ts';
+import IdentityModule from '../identity/index.ts';
 import PeopleModule from '../people/index.ts';
 import SettingsModule from '../settings/index.ts';
+import { DecisionsController } from './decisions.controller.ts';
+import { Decisions } from './decisions.ts';
 import { MemberNumbers } from './member-numbers.ts';
 import { MembershipController } from './membership.controller.ts';
 import { Memberships } from './memberships.ts';
 import { Periods } from './periods.ts';
+import { TimelineController } from './timeline.controller.ts';
+import { Timelines } from './timelines.ts';
 
 @Module({
-  imports: [CardsModule, PeopleModule, SettingsModule],
-  controllers: [MembershipController],
-  providers: [Memberships, MemberNumbers, Periods],
+  imports: [CardsModule, IdentityModule, PeopleModule, SettingsModule],
+  controllers: [MembershipController, DecisionsController, TimelineController],
+  providers: [Memberships, MemberNumbers, Periods, Decisions, Timelines],
   exports: [Memberships],
 })
 export class MembershipModule {}

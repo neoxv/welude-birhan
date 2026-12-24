@@ -10,6 +10,7 @@ import { Notice } from '../../ui/notice.tsx';
 import { Page } from '../../ui/page.tsx';
 import { Table } from '../../ui/table.tsx';
 import { GrantForm } from './grant-form.tsx';
+import { UserPerson } from './user-person.tsx';
 import { UserProtection } from './user-protection.tsx';
 import { useSession } from './session.ts';
 import { useGrantTexts, useUserChange, userQuery } from './users.ts';
@@ -87,6 +88,11 @@ function User({ user }: { user: UserAccount }) {
         >
           {t(user.active ? 'identity:users.deactivate' : 'identity:users.activate')}
         </Button>
+      </section>
+
+      <section className={styles.section} aria-label={t('identity:userPerson.title')}>
+        <h2>{t('identity:userPerson.title')}</h2>
+        <UserPerson user={user} onBegin={begin} onDone={setDone} />
       </section>
 
       <section className={styles.section}>

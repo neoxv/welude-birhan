@@ -1,5 +1,5 @@
 import type { TestClient } from './client.ts';
-import { queryAsOwner } from './postgres.ts';
+import { move, record, signInAsHrHead } from './decisions.ts';
 import type { TestSystem } from './system.ts';
 
 /** Only what registering a Learner needs. Born 1 Meskerem 2000, so 19 years old on 2026-12-20. */
@@ -85,21 +85,12 @@ export const bornOn = (person: typeof YONAS, date: string, precision = 'day') =>
   personal: { ...person.personal, birthDate: { date, precision } },
 });
 
-/**
- * Moves a person to another Section from a day on. The register has no route for this until HR Heads
- * can record decisions (#15), which should then replace this.
- */
+/** Moves a person to another Section from a day on, as a new HR Head. */
 export async function moveToSection(
   system: TestSystem,
   personId: string,
   sectionId: string,
   from: string,
 ): Promise<void> {
-  await queryAsOwner(
-    system.database,
-    `UPDATE people.section_period SET ends_on = date '${from}' - 1
-       WHERE person_id = '${personId}' AND ends_on IS NULL;
-     INSERT INTO people.section_period (id, person_id, section_id, starts_on)
-       VALUES (gen_random_uuid(), '${personId}', '${sectionId}', '${from}')`,
-  );
+  await record(await signInAsHrHead(system), personId, move(sectionId, from));
 }

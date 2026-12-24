@@ -1,0 +1,159 @@
+import { z, type ZodType } from 'zod';
+import { inFieldGroup } from './access.ts';
+import { IsoDate } from './calendar.ts';
+import { FormType, Reference } from './membership.ts';
+import { Category, Status } from './standing.ts';
+import { TypedText } from './text.ts';
+
+/** What the school decided on paper about a Member or Learner: a Recorded Decision. */
+
+/** Special Regular needs more than this many years as a Regular Member. */
+export const SPECIAL_REGULAR_YEARS = 20;
+
+/** A decision can be recorded at most this many months before it takes effect. */
+export const MONTHS_AHEAD = 12;
+
+const optional = <T extends ZodType>(schema: T) => schema.nullable().default(null);
+
+/** Why, in someone's own words. In English, as is everything outside the translation files. */
+const Explanation = TypedText.min(1)
+  .max(500)
+  .refine((text) => !/\p{Script=Ethiopic}/u.test(text), 'must be in English');
+
+const base = {
+  /** The first day on which it holds. It may lie in the past, because decisions are made on paper. */
+  startsOn: IsoDate,
+  reason: optional(Explanation),
+  /** Such as the number of the minutes. */
+  decisionReference: optional(Reference),
+};
+const status = <S extends Status>(value: S) => ({
+  kind: z.literal('status'),
+  status: z.literal(value),
+  ...base,
+});
+
+/** A new Status. On the day after an end that is known, the Member is Active again by itself. */
+export const StatusDecision = z.discriminatedUnion('status', [
+  z.object(status('active')),
+  z.object({
+    ...status('on_leave'),
+    /** The last day. */
+    endsOn: optional(IsoDate),
+  }),
+  z.object({
+    ...status('suspended'),
+    endsOn: IsoDate,
+    reason: Explanation,
+    decisionReference: Reference,
+  }),
+  z.object({
+    ...status('terminated'),
+    /** An item in the list of termination reasons. It decides which references are needed. */
+    terminationReasonId: z.uuid(),
+    letterReference: optional(Reference),
+  }),
+  /** A readmission. */
+  z.object({
+    ...status('probation'),
+    endsOn: optional(IsoDate),
+    decisionReference: Reference,
+  }),
+]);
+export type StatusDecision = z.infer<typeof StatusDecision>;
+
+/** Which references a termination needs, by the code of its reason. */
+export function referencesFor(
+  code: string | null | undefined,
+): readonly ('decisionReference' | 'letterReference')[] {
+  if (code === 'death' || code === 'withdrawal') return [];
+  return code === 'transfer_out' ? ['decisionReference', 'letterReference'] : ['decisionReference'];
+}
+
+export const CategoryDecision = z.object({
+  kind: z.literal('category'),
+  category: z.literal('special_regular'),
+  ...base,
+});
+export type CategoryDecision = z.infer<typeof CategoryDecision>;
+
+/** A move to another Section. */
+export const SectionDecision = z.object({
+  kind: z.literal('section'),
+  sectionId: z.uuid(),
+  ...base,
+});
+export type SectionDecision = z.infer<typeof SectionDecision>;
+
+export const NewDecision = z.discriminatedUnion('kind', [
+  StatusDecision,
+  CategoryDecision,
+  SectionDecision,
+]);
+export type NewDecision = z.infer<typeof NewDecision>;
+
+export const DecisionKind = z.enum(['status', 'category', 'section']);
+export type DecisionKind = z.infer<typeof DecisionKind>;
+
+export const DecisionsQuery = z.object({
+  /** The day on which the decision would take effect. */
+  on: IsoDate,
+});
+export type DecisionsQuery = z.infer<typeof DecisionsQuery>;
+
+const dayOfEach = z.object({
+  status: IsoDate.nullable(),
+  category: IsoDate.nullable(),
+  section: IsoDate.nullable(),
+});
+
+/** What can be decided about a person with effect from one day. Everything else is refused. */
+export const PossibleDecisions = z.object({
+  /** Why this user can decide nothing about this person, or null. */
+  blockedBy: z.enum(['own_record', 'user_unknown']).nullable(),
+  statuses: z.array(Status),
+  categories: z.array(Category),
+  /** The ids of the Sections. */
+  sections: z.array(z.uuid()),
+  /** The first day that a decision of each kind can have. Null if there can be none. */
+  earliest: dayOfEach,
+  /** The first day of a change that is still to come and would be replaced. Null if there is none. */
+  replaces: dayOfEach,
+  /** Completed years as a Regular Member before that day, for whoever is one. */
+  regularYears: z.int().nullable(),
+});
+export type PossibleDecisions = z.infer<typeof PossibleDecisions>;
+
+export const DecisionDetails = z.object({
+  terminationReasonId: z.uuid().nullable(),
+  reason: z.string().nullable(),
+  decisionReference: z.string().nullable(),
+  letterReference: z.string().nullable(),
+});
+export type DecisionDetails = z.infer<typeof DecisionDetails>;
+
+/** A time in which a person had one Status, one Category or one Section. */
+export const TimelineItem = z.object({
+  id: z.uuid(),
+  kind: DecisionKind,
+  /** A Status, a Category, or the id of a Section. */
+  value: z.string(),
+  startsOn: IsoDate,
+  /** The last day. Null while no end is known. */
+  endsOn: IsoDate.nullable(),
+  /** Another change took its place before it began, so it never applied. */
+  isReplaced: z.boolean(),
+  /** It began by itself, after a Status whose end was known. */
+  isAutomatic: z.boolean(),
+  /** The Form that led to it, if one did. */
+  form: FormType.nullable(),
+  /** Null if no decision led to it. */
+  decision: inFieldGroup('decision_details', DecisionDetails.nullable()),
+});
+export type TimelineItem = z.infer<typeof TimelineItem>;
+
+export const Timeline = z.object({
+  /** The latest first. */
+  items: z.array(TimelineItem),
+});
+export type Timeline = z.infer<typeof Timeline>;

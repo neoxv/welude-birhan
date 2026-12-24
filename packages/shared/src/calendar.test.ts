@@ -6,6 +6,7 @@ import {
   ageOn,
   dateInAddisAbaba,
   daysAfter,
+  daysBetween,
   type EnteredDate,
   enteredAs,
   formatDate,
@@ -125,6 +126,8 @@ test('counting days goes on through the end of a month and of a year', () => {
   expect(daysAfter('2026-12-27', 7)).toBe('2027-01-03');
   expect(daysAfter('2028-02-28', 1)).toBe('2028-02-29');
   expect(daysAfter('2027-01-01', -1)).toBe('2026-12-31');
+  expect(daysBetween('2028-02-28', '2028-03-01')).toBe(2);
+  expect(daysBetween('2027-01-01', '2026-12-31')).toBe(-1);
 });
 
 test.each([

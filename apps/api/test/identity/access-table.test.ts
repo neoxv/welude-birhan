@@ -22,6 +22,8 @@ const table = {
   'personal_details.edit': '   -  x  x  -  -  -  -',
   'spiritual_details.view': '  -  -  x  x  -  -  -',
   'spiritual_details.edit': '  -  -  x  -  -  -  -',
+  // Not in the spec's table: why someone was suspended or left is for HR only.
+  'decision_details.view': '   -  -  x  x  -  -  -',
   'people.register': '         -  x  x  -  -  -  -',
   'duplicates.resolve': '      -  x  -  -  -  -  -',
   'import.upload': '           -  x  x  -  -  -  -',

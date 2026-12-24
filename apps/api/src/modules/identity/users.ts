@@ -10,6 +10,7 @@ import { Database } from '../../platform/database/database.ts';
 import { AuditTrail, changesBetween, RecordNames, SENSITIVE } from '../audit/index.ts';
 import { Sections } from '../settings/index.ts';
 import { lockAccount, userNotFound } from './account-row.ts';
+import { LinkedPeople } from './linked-people.ts';
 import { Sessions } from './sessions.ts';
 import { account, roleGrant } from './tables.ts';
 
@@ -21,6 +22,7 @@ export class Users {
     @Inject(Clock) private readonly clock: Clock,
     @Inject(Sessions) private readonly sessions: Sessions,
     @Inject(Sections) private readonly sections: Sections,
+    @Inject(LinkedPeople) private readonly linkedPeople: LinkedPeople,
     @Inject(AuditTrail) private readonly audit: AuditTrail,
     @Inject(RecordNames) names: RecordNames,
   ) {
@@ -210,6 +212,7 @@ export class Users {
       )
       .where(where)
       .orderBy(account.username, roleGrant.startsOn, roleGrant.grantedAt, roleGrant.id);
+    const people = await this.linkedPeople.byAccount(rows.map(({ account: { id } }) => id));
     const users = new Map<string, UserAccount>();
     for (const { account: found, grant } of rows) {
       const user = users.get(found.id) ?? {
@@ -219,6 +222,7 @@ export class Users {
         locked: found.lockedAt !== null,
         twoStep: found.twoStepSecret !== null,
         createdAt: found.createdAt.toISOString(),
+        person: people.get(found.id) ?? null,
         grants: [],
       };
       if (grant) user.grants.push(grant);

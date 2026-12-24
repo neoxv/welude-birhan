@@ -62,8 +62,8 @@ export const membershipOf = async (browser: TestClient, personId: string) =>
   (await browser.get(`/api/people/${personId}/membership`)).body;
 
 /**
- * Gives a Member another Category or Status from a day on. There is no route for this until HR Heads
- * can record decisions (#15), which should then replace this.
+ * Gives a Member a Category or Status that no rule allows them, or that would take years, for tests
+ * of what others make of it. Otherwise record a decision, as in `support/decisions.ts`.
  */
 const setPeriod =
   (kind: 'category' | 'status') =>

@@ -2,3 +2,4 @@
 export { AccountProtection } from './account-protection.ts';
 export { Accounts } from './accounts.ts';
 export { IdentityModule as default } from './identity.module.ts';
+export { LinkedPeople } from './linked-people.ts';

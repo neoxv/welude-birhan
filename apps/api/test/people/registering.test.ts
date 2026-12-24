@@ -302,7 +302,7 @@ test('a registration is logged without any personal value', async ({ system }) =
     birthDate: hidden,
     birthDatePrecision: hidden,
     phones: hidden,
-    sectionId: { old: null, new: YOUTH },
+    sectionId: { sensitive: true },
   });
 });
 

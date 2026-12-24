@@ -1,5 +1,6 @@
 import { expect } from 'vitest';
 import type { TestClient } from '../support/client.ts';
+import { leave, record, signInAsHrHead } from '../support/decisions.ts';
 import {
   CHILD_FORM,
   CLERGY_FORM,
@@ -8,7 +9,6 @@ import {
   membershipOf,
   PERMANENT_FORM,
   registerMember,
-  setStatus,
   standingOf,
   TRANSFER,
 } from '../support/membership.ts';
@@ -146,10 +146,13 @@ test('a Child who files a Permanent Form at 18 stays Active, as a deacon too', a
 
 test('a Permanent Form does not end a leave', async ({ system }) => {
   const officer = await signInWith(system, { role: 'records_officer' });
-  const { id } = await registerMember(officer, YONAS, FIRST_SEMESTER);
-  await setStatus(system, id, 'on_leave', '2026-12-20');
+  // 18 years old on the next day.
+  const { id } = await registerMember(officer, bornOn(HANA, '2008-12-21'), CHILD_FORM);
+  await record(await signInAsHrHead(system), id, leave('2026-12-20', '2027-06-01'));
+  system.clock.set('2026-12-21T09:00:00Z');
 
   await fileForm(officer, id, PERMANENT_FORM);
 
   expect(await on(system, officer, id, '2027-06-01')).toBe('regular on_leave');
+  expect(await on(system, officer, id, '2027-06-02')).toBe('regular active');
 });

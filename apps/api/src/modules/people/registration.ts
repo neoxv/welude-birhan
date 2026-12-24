@@ -70,7 +70,7 @@ export class Registration {
         personId: id,
         changes: {
           ...changesOf(details),
-          ...changesBetween(null, { sectionId }, { sensitive: [] }),
+          ...changesBetween(null, { sectionId }, { sensitive: 'all' }),
         },
       });
       const guardianId = await this.family.begin(id, newcomer.family, access);
@@ -95,7 +95,7 @@ export class Registration {
       recordType: 'people.person',
       recordId: id,
       personId: id,
-      changes: changesBetween(null, { sectionId }, { sensitive: [] }),
+      changes: changesBetween(null, { sectionId }, { sensitive: 'all' }),
     });
     return sectionId;
   }

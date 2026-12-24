@@ -20,6 +20,7 @@ test('a System Administrator creates an account, which starts without any role',
     locked: false,
     twoStep: false,
     createdAt: '2026-12-20T09:00:00.000Z',
+    person: null,
     grants: [],
   });
   expect((await almaz.get(`/api/users/${created.body.id}`)).body).toEqual(created.body);
