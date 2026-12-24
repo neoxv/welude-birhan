@@ -7,13 +7,14 @@ import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { QueryBuilder } from 'drizzle-orm/pg-core';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
+import { inChunks } from '../../platform/database/chunks.ts';
 import { coversDay } from '../../platform/database/covers-day.ts';
 import { Database } from '../../platform/database/database.ts';
 import { type Period, placeFor, withoutPlans } from '../../platform/database/periods.ts';
 import { AuditTrail, changesBetween, RecordNames } from '../audit/index.ts';
 import { CardCodes } from '../cards/index.ts';
 import { People, type PersonOnDay, Registration, Standings } from '../people/index.ts';
-import { Sections } from '../settings/index.ts';
+import { Lists, Sections } from '../settings/index.ts';
 import { refusedDate } from './decision-rules.ts';
 import {
   categoryFrom,
@@ -27,7 +28,14 @@ import {
 import { evidenceIn } from './evidence.ts';
 import { MemberNumbers } from './member-numbers.ts';
 import { Periods } from './periods.ts';
-import { categoryPeriod, form as formTable, isOf, membership, statusPeriod } from './tables.ts';
+import {
+  categoryPeriod,
+  decision,
+  form as formTable,
+  isOf,
+  membership,
+  statusPeriod,
+} from './tables.ts';
 
 /** A Form as it is filed. Only an import may say that a completion could not be verified. */
 export type FormToFile = Form extends infer F
@@ -48,18 +56,24 @@ export class Memberships {
     @Inject(People) private readonly people: People,
     @Inject(Registration) private readonly registration: Registration,
     @Inject(Sections) private readonly sections: Sections,
+    @Inject(Lists) private readonly lists: Lists,
     @Inject(MemberNumbers) private readonly numbers: MemberNumbers,
     @Inject(Periods) private readonly periods: Periods,
     @Inject(CardCodes) private readonly cardCodes: CardCodes,
     @Inject(Standings) standings: Standings,
     @Inject(RecordNames) names: RecordNames,
   ) {
-    standings.register(standingOn, everyNumber, async (personId, birthDate) => {
-      const present = await this.current(personId);
-      if (!present) return true;
-      const cameByAge = (await this.cameByAge([personId])).has(personId);
-      return fitsCategory({ ...present, cameByAge }, birthDate, this.clock.today());
-    });
+    standings.register(
+      standingOn,
+      everyNumber,
+      async (personId, birthDate) => {
+        const present = await this.current(personId);
+        if (!present) return true;
+        const cameByAge = (await this.cameByAge([personId])).has(personId);
+        return fitsCategory({ ...present, cameByAge }, birthDate, this.clock.today());
+      },
+      (personIds) => this.#deathsOf(personIds),
+    );
     names.register('people.person', {
       namesOf: (ids) => this.#numbersOf(ids),
       idOf: (memberNumber) => this.#personWith(memberNumber),
@@ -194,6 +208,28 @@ export class Memberships {
         ),
       );
     return new Set(found.map(({ personId }) => personId));
+  }
+
+  /** Since when they are Terminated by death. A Termination that was a mistake has ended since. */
+  async #deathsOf(personIds: readonly string[]): Promise<Map<string, IsoDate>> {
+    const { termination_reasons } = await this.lists.all();
+    const death = termination_reasons.find(({ code }) => code === 'death')!;
+    const found = await inChunks(personIds, (some) =>
+      this.database.connection
+        .select({ personId: membership.personId, since: statusPeriod.startsOn })
+        .from(membership)
+        .innerJoin(statusPeriod, joinedOnDay(statusPeriod, this.clock.today()))
+        .innerJoin(decision, eq(decision.id, statusPeriod.decisionId))
+        .where(
+          and(
+            inArray(membership.personId, some),
+            isNull(membership.mergedInto),
+            eq(statusPeriod.status, 'terminated'),
+            eq(decision.terminationReasonId, death.id),
+          ),
+        ),
+    );
+    return new Map(found.map(({ personId, since }) => [personId, since]));
   }
 
   /** The day of a Form that follows another is bound by the same rule as that of a decision. */

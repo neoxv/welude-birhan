@@ -21,11 +21,18 @@ import { AuditTrail, changesBetween } from '../audit/index.ts';
 import { Lists } from '../settings/index.ts';
 import { knownColumns } from './completeness.ts';
 import { Duplicates, type Reach } from './duplicates.ts';
-import { lackingEssentials, requireGivenBy, requireGiver } from './newcomer-rules.ts';
+import {
+  lackingEssentials,
+  requireAlive,
+  requireGivenBy,
+  requireGivenInLife,
+  requireGiver,
+} from './newcomer-rules.ts';
 import { NameSearch } from './name-search.ts';
 import { byName, OFFERED, People } from './people.ts';
 import { birthDateOf, changesOf, columnsOfRelative } from './person-details.ts';
 import { covers } from './section-periods.ts';
+import { Standings } from './standings.ts';
 import { consent, familyTie, person, sectionPeriod } from './tables.ts';
 
 type Tie = Pick<
@@ -55,6 +62,7 @@ export class Family {
     @Inject(People) private readonly people: People,
     @Inject(Duplicates) private readonly duplicates: Duplicates,
     @Inject(NameSearch) private readonly names: NameSearch,
+    @Inject(Standings) private readonly standings: Standings,
   ) {}
 
   /**
@@ -295,14 +303,43 @@ export class Family {
       if (tie.isPrimaryGuardian) return;
       const relativeId = tie.personId === personId ? tie.relativeId : tie.personId;
       await this.#requireAdult(relativeId);
-      await this.#end(tie);
-      await this.#replacePrimaryGuardian(personId);
-      await this.#save({
-        personId,
-        relativeId,
-        relationshipId: tie.relationshipId,
-        isPrimaryGuardian: true,
-      });
+      await this.#requireAlive(relativeId);
+      await this.#promote(personId, tie);
+    });
+  }
+
+  /**
+   * Gives someone on record the primary guardian that an import names, in place of the present one.
+   * If this is their parent or guardian already, the relationship stays as it is recorded. For
+   * `MassRegistration`, which has locked the person and asked the rules.
+   */
+  async giveGuardian(
+    personId: string,
+    relativeId: string,
+    relationshipId: string | null | undefined,
+  ): Promise<void> {
+    const tie = (await this.#tiesOf(personId)).find((each) => each.relativeId === relativeId);
+    if (tie?.isPrimaryGuardian) return;
+    if (tie) {
+      await this.#promote(personId, tie);
+      return;
+    }
+    await this.#replacePrimaryGuardian(personId);
+    await this.#save({
+      ...{ personId, relativeId, isPrimaryGuardian: true },
+      relationshipId: relationshipId ?? (await this.#relationships()).guardian,
+    });
+  }
+
+  /** Makes the relative of this tie the primary guardian. */
+  async #promote(personId: string, tie: Tie): Promise<void> {
+    await this.#end(tie);
+    await this.#replacePrimaryGuardian(personId);
+    await this.#save({
+      personId,
+      relativeId: tie.personId === personId ? tie.relativeId : tie.personId,
+      relationshipId: tie.relationshipId,
+      isPrimaryGuardian: true,
     });
   }
 
@@ -453,7 +490,10 @@ export class Family {
     if (isPrimaryGuardian || responsible.includes(relationshipId)) {
       await this.#requireAdult(relativeId);
     }
-    if (isPrimaryGuardian) await this.#replacePrimaryGuardian(personId);
+    if (isPrimaryGuardian) {
+      await this.#requireAlive(relativeId);
+      await this.#replacePrimaryGuardian(personId);
+    }
     await this.#save({ personId, relativeId, relationshipId, isPrimaryGuardian });
     return relativeId;
   }
@@ -568,6 +608,10 @@ export class Family {
     }
   }
 
+  async #requireAlive(id: string): Promise<void> {
+    requireAlive((await this.standings.deathsOf([id])).get(id));
+  }
+
   /** The present primary guardian, if any, stays a relative like the others. */
   async #replacePrimaryGuardian(personId: string): Promise<void> {
     const present = (await this.#tiesOf(personId)).find(
@@ -628,6 +672,7 @@ export class Family {
 
   async #saveConsent(personId: string, givenBy: string, given: NewConsent): Promise<void> {
     requireGivenBy(this.clock.today(), given.givenOn);
+    requireGivenInLife((await this.standings.deathsOf([givenBy])).get(givenBy), given.givenOn);
     const id = randomUUID();
     const details = { givenBy, method: given.method, givenOn: given.givenOn };
     await this.database.connection

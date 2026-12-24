@@ -109,6 +109,8 @@
     "phone_missing": "One phone is needed, of the person or of the primary guardian.",
     "phone_of_guardian": "This person is the primary guardian of someone who has no phone of their own, so one phone must stay here.",
     "own_relative": "Nobody can be their own family member.",
+    "guardian_dead": "The guardian is recorded as dead. Choose somebody else as the primary guardian.",
+    "consent_after_death": "The guardian is recorded as dead since an earlier day. Check the day of the consent.",
     "already_tied": "These two are already connected as family. Two people cannot be each other's guardian.",
     "tie_not_found": "This family member has already been removed.",
     "not_responsible": "Only a parent or guardian can give consent.",
