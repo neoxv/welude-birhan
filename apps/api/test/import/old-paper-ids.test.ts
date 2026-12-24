@@ -42,6 +42,8 @@ test('the same ID in two rows is a possible duplicate, however it is written', a
       id: expect.any(String),
       about: 'person',
       isSame: false,
+      answer: null,
+      canBeSame: true,
       reasons: ['old_paper_id'],
       person: null,
       row: { number: 2, as: 'person', name: 'Meron Kebede Assefa' },

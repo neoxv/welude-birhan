@@ -48,9 +48,6 @@ ALTER TABLE import.possible_duplicate
   ADD CONSTRAINT possible_duplicate_answered
     CHECK (num_nonnulls(answer, answered_at, answered_by, answered_by_username) IN (0, 4)),
   ADD CONSTRAINT possible_duplicate_no_question CHECK (NOT is_same OR answer IS NULL);
--- Nobody is the same as two people.
-CREATE UNIQUE INDEX possible_duplicate_one_same ON import.possible_duplicate (row_id, about)
-  WHERE answer = 'same';
 CREATE INDEX possible_duplicate_other_row ON import.possible_duplicate (other_row_id)
   WHERE other_row_id IS NOT NULL;
 GRANT UPDATE (answer, answered_at, answered_by, answered_by_username)

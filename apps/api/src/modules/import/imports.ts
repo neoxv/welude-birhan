@@ -123,11 +123,29 @@ export class Imports {
   /** One page of rows, with what is wrong and whom they resemble. The view is logged. */
   async rows(batchId: string, { state, page }: ImportRowsQuery): Promise<ImportRows> {
     const { uploadedAt } = await this.batch(batchId);
-    const day = dateInAddisAbaba(new Date(uploadedAt));
     const chosen = and(eq(row.batchId, batchId), state && eq(row.state, state));
-    const { connection } = this.database;
-    const [counted] = await connection.select({ total: count() }).from(row).where(chosen);
-    const found = await connection
+    const [counted] = await this.database.connection
+      .select({ total: count() })
+      .from(row)
+      .where(chosen);
+    const items = await this.#rows(chosen, uploadedAt, page);
+    await this.#logView('import.rows_viewed', batchId);
+    return { items, total: counted!.total, pageSize: PAGE_SIZE };
+  }
+
+  /** One row by its number, for a caller who logs the view. Undefined if there is none. */
+  async row(batchId: string, number: number): Promise<ImportRow | undefined> {
+    const { uploadedAt } = await this.batch(batchId);
+    const [found] = await this.#rows(
+      and(eq(row.batchId, batchId), eq(row.number, number)),
+      uploadedAt,
+    );
+    return found;
+  }
+
+  async #rows(chosen: SQL | undefined, uploadedAt: string, page = 1): Promise<ImportRow[]> {
+    const day = dateInAddisAbaba(new Date(uploadedAt));
+    const found = await this.database.connection
       .select({
         id: row.id,
         number: row.number,
@@ -138,6 +156,7 @@ export class Imports {
         missing: row.missing,
         personId: row.personId,
         outcome: row.outcome,
+        isUnderstood: sql<boolean>`${row.record} IS NOT NULL`,
       })
       .from(row)
       .where(chosen)
@@ -145,16 +164,15 @@ export class Imports {
       .limit(PAGE_SIZE)
       .offset((page - 1) * PAGE_SIZE);
     const duplicates = await this.#duplicatesOf(found.map(({ id }) => id));
-    await this.#logView('import.rows_viewed', batchId);
-    const items: ImportRow[] = found.map(({ cells, personId, outcome, ...rest }) => ({
+    return found.map(({ cells, personId, outcome, isUnderstood, ...rest }) => ({
       ...rest,
+      isSentBack: rest.state === 'error' && isUnderstood,
       missing: rest.state === 'error' ? [] : rest.missing,
       committed: personId && outcome ? { personId, outcome } : null,
       name: nameIn(cells, 'person'),
       duplicates: duplicates.get(rest.id) ?? [],
       dates: datesIn(cells, day),
     }));
-    return { items, total: counted!.total, pageSize: PAGE_SIZE };
   }
 
   async #batches(which?: SQL): Promise<ImportBatch[]> {
@@ -282,7 +300,7 @@ const noBatch = () =>
   new ApiError(HttpStatus.NOT_FOUND, 'import.batch_not_found', 'There is no such import');
 
 /** The three names as they were typed, right or wrong. */
-export function nameIn(cells: PeopleRow['cells'], of: 'person' | 'guardian'): string {
+function nameIn(cells: PeopleRow['cells'], of: 'person' | 'guardian'): string {
   const columns: ImportColumn[] =
     of === 'person'
       ? ['givenName', 'fatherName', 'grandfatherName']

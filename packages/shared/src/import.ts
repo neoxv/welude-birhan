@@ -187,6 +187,11 @@ export const ImportRow = z.object({
   /** The three names as they were typed. */
   name: z.string(),
   state: ImportRowState,
+  /**
+   * The file is right, but a commit found that the row does not fit the register. It can be decided
+   * about and tried again, while a row with errors in the file cannot.
+   */
+  isSentBack: z.boolean(),
   problems: z.array(ImportProblem),
   notices: z.array(ImportNotice),
   /** What would make the profile incomplete. Empty for a row with errors. */
@@ -298,6 +303,7 @@ export type Compared = z.infer<typeof Compared>;
 
 /** A row beside everyone in the register or in the file whom it resembles. */
 export const ImportComparison = z.object({
+  row: ImportRow,
   person: Compared,
   guardian: Compared.nullable(),
   /** By the ids of the questions. */

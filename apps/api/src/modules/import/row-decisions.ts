@@ -12,8 +12,8 @@ import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
 import { AuditTrail } from '../audit/index.ts';
-import { People } from '../people/index.ts';
-import { isOwn } from './imports.ts';
+import { Duplicates, People } from '../people/index.ts';
+import { Imports, isOwn } from './imports.ts';
 import { batch, commit, type PersonToImport, possibleDuplicate, row } from './tables.ts';
 
 /** What an officer decides about a row before it is committed, and what they need to see for it. */
@@ -24,6 +24,8 @@ export class RowDecisions {
     @Inject(Clock) private readonly clock: Clock,
     @Inject(AuditTrail) private readonly audit: AuditTrail,
     @Inject(People) private readonly people: People,
+    @Inject(Duplicates) private readonly duplicates: Duplicates,
+    @Inject(Imports) private readonly imports: Imports,
   ) {}
 
   /**
@@ -35,7 +37,8 @@ export class RowDecisions {
     { leaveOut, answers }: ImportRowDecision,
     user: User,
   ): Promise<void> {
-    await this.database.transaction(async () => {
+    // Comes before the lock on the row, as in a commit, so that nobody waits in a circle.
+    await this.duplicates.recording(async () => {
       const { connection } = this.database;
       const [found] = await connection
         .select({ id: row.id, state: row.state, record: row.record })
@@ -57,19 +60,17 @@ export class RowDecisions {
       const answerOf = new Map(answers.map(({ id, answer }) => [id, answer]));
       requireSense(questions, answerOf);
 
-      const answered = { answeredAt: this.clock.now(), answeredBy: user.id };
+      const answered = {
+        ...{ answeredAt: this.clock.now(), answeredBy: user.id },
+        answeredByUsername: user.username,
+      };
       const nobody = { answer: null, answeredAt: null, answeredBy: null, answeredByUsername: null };
       const isChanged = questions.filter(({ id, answer }) => answer !== (answerOf.get(id) ?? null));
-      // First what is taken back, for only one of them can be the same.
-      for (const { id } of isChanged) {
-        await connection.update(possibleDuplicate).set(nobody).where(eq(possibleDuplicate.id, id));
-      }
       for (const { id } of isChanged) {
         const answer = answerOf.get(id);
-        if (!answer) continue;
         await connection
           .update(possibleDuplicate)
-          .set({ ...answered, answer, answeredByUsername: user.username })
+          .set(answer ? { ...answered, answer } : nobody)
           .where(eq(possibleDuplicate.id, id));
       }
       const isOpen = questions.some(({ id }) => !answerOf.has(id));
@@ -93,13 +94,14 @@ export class RowDecisions {
     id: string;
     number: number;
   }): Promise<ImportComparison> {
+    const shown = await this.imports.row(batchId, number);
+    if (!shown) throw noRow();
     const { connection } = this.database;
     const [found] = await connection
       .select({ id: row.id, record: row.record })
       .from(row)
       .where(and(eq(row.batchId, batchId), eq(row.number, number)));
-    if (!found) throw noRow();
-    if (!found.record) {
+    if (!found?.record) {
       throw new ApiError(HttpStatus.CONFLICT, 'import.row_wrong', 'The row has errors');
     }
     const questions = await connection
@@ -129,6 +131,7 @@ export class RowDecisions {
       })),
     ]);
     return {
+      row: shown,
       person: personIn(found.record),
       guardian: guardianIn(found.record),
       others: questions.flatMap(({ id, personId, otherRowId, otherAs }) => {
