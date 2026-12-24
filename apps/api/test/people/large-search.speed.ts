@@ -10,7 +10,7 @@ import { CHILDREN, signInWith, YOUTH } from '../support/users.ts';
  * Searches of a school with 5,000 people, by several users who each send the next search as soon as
  * the last is answered. To measure what the spec asks for:
  *
- *     SEARCH_USERS=20 SEARCH_ROUNDS=10 npm run test:api -- large-search
+ *     SEARCH_USERS=20 SEARCH_ROUNDS=10 npm run test:speed -- large-search
  */
 const SIZE = 5_000;
 /** One in so many Members had two records that were joined. */

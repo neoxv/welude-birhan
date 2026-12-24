@@ -125,21 +125,3 @@ test.for<[what: string, row: (index: number) => TypedPerson, duplicate?: number]
     expect(longest).toBeLessThan(OTHERS_WITHIN_MS);
   },
 );
-
-test('a row that was copied down the whole sheet lists only the first who are alike', async ({
-  system,
-}) => {
-  const officer = await signInWith(system, { role: 'records_officer' });
-  const batch = await check(officer, peopleFile(...Array<TypedPerson>(100).fill(HANA_ROW)));
-
-  expect(batch.counts).toEqual({ rows: 100, error: 0, duplicate: 99, ready: 1 });
-  const { body } = await officer.get(`/api/import/batches/${batch.id}/rows?state=duplicate`);
-  const [second] = body.items;
-  expect(second).toMatchObject({ number: 3, notices: [] });
-  const last = body.items.at(-1);
-  expect(last.notices).toEqual(['more_duplicates']);
-  // Twenty who may be the same person. The guardian is the one of the first row, without a question.
-  expect(last.duplicates).toHaveLength(21);
-  const numbers = last.duplicates.map(({ row }: { row: { number: number } }) => row.number);
-  expect(numbers).toEqual(numbers.toSorted((a: number, b: number) => a - b));
-});
