@@ -47,6 +47,10 @@ export interface MonthFigures {
 
 const times = (condition: SQL) => sql<number>`count(*) FILTER (WHERE ${condition})`.mapWith(Number);
 
+/** A count of a Session that may have no records at all. */
+const orNone = (counted: SQL.Aliased<number> | SQL<number>) =>
+  sql<number>`coalesce(${counted}, 0)`.mapWith(Number);
+
 /** The two columns of a record that everything here depends on. */
 type Recorded = Record<'status' | 'isExpected', AnyPgColumn | SQL | SQL.Aliased>;
 
@@ -98,21 +102,36 @@ export class AttendanceFigures {
    */
   async bySession(asked: AttendanceAsked, access: Access): Promise<SessionFigures[]> {
     const { sections, seen } = await this.#scope(asked, access);
+    // Counted before the Sessions are joined to it. So the database reads the records once, and does
+    // not look them up Session by Session, which took ten times as long for three years.
+    const counted = this.database.connection
+      .select({
+        sessionId: seen.sessionId,
+        sectionId: seen.sectionId,
+        recorded: count().as('recorded'),
+        ...countsOf(seen),
+      })
+      .from(seen)
+      .groupBy(seen.sessionId, seen.sectionId)
+      .as('counted');
     const rows = await this.database.connection
       .select({
         id: session.id,
         startsAt: session.startsAt,
         program: { id: program.id, name: program.name, sectionIds: program.sectionIds },
-        sectionId: seen.sectionId,
-        recorded: count(seen.sessionId),
-        ...countsOf(seen),
+        sectionId: counted.sectionId,
+        recorded: orNone(counted.recorded),
+        present: orNone(counted.present),
+        late: orNone(counted.late),
+        excused: orNone(counted.excused),
+        absent: orNone(counted.absent),
+        visits: orNone(counted.visits),
       })
       .from(session)
       .innerJoin(program, eq(program.id, session.programId))
-      .leftJoin(seen, eq(seen.sessionId, session.id))
+      .leftJoin(counted, eq(counted.sessionId, session.id))
       .where(held(asked))
-      .groupBy(session.id, program.id, seen.sectionId)
-      .orderBy(desc(session.startsAt), asc(program.name), asc(seen.sectionId));
+      .orderBy(desc(session.startsAt), asc(program.name), asc(counted.sectionId));
     const sessions = new Map<string, SessionFigures>();
     for (const { id, startsAt, program: held, sectionId, recorded, ...figures } of rows) {
       const isTheirs = held.sectionIds !== null && areAmong(held.sectionIds, sections);
