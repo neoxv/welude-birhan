@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import IdentityModule from '../identity/index.ts';
 import MembershipModule from '../membership/index.ts';
 import PeopleModule from '../people/index.ts';
 import SettingsModule from '../settings/index.ts';
@@ -13,7 +14,7 @@ import { RowDecisions } from './row-decisions.ts';
 import { Templates } from './template.ts';
 
 @Module({
-  imports: [MembershipModule, PeopleModule, SettingsModule],
+  imports: [IdentityModule, MembershipModule, PeopleModule, SettingsModule],
   controllers: [ImportController],
   providers: [
     CommitRules,

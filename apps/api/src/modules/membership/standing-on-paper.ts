@@ -84,6 +84,13 @@ export function standingOnPaper(
   return history.told;
 }
 
+/**
+ * Whether this standing took a decision, and not only Forms, which a Records Officer may file. For a
+ * Member to whom `checkExistingMember` had no objection.
+ */
+export const neededDecision = (...paper: Parameters<typeof standingOnPaper>): boolean =>
+  standingOnPaper(...paper).decisions.length > 0;
+
 /** Whether someone who joined as a child went on by a Child Form, and not by a Temporary one. */
 const isAdvanced = (
   { category, status, formerSchool }: ExistingMember,

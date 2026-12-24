@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { RecordedDate } from '@wbssms/shared/calendar';
+import type { IsoDate, RecordedDate } from '@wbssms/shared/calendar';
 import type { ImportProblem } from '@wbssms/shared/import';
 import type { NewPerson } from '@wbssms/shared/people';
 import type { ExistingMember, MemberToRecord } from '../membership/index.ts';
@@ -13,6 +13,7 @@ import type {
   Someone,
 } from '../people/index.ts';
 import { type Identities, isInFile, type Party, party } from './identities.ts';
+import { disagreements, familyIn, type FamilyInRows, relativeIn } from './one-person.ts';
 import { type Match, MOST_ALIKE, type Papers, together } from './papers.ts';
 import type { PersonToImport } from './tables.ts';
 
@@ -24,6 +25,8 @@ export interface RowToCommit {
 
 /** The rules of the register, as they are today. Each gives the problems by the columns of the file. */
 export interface Rules {
+  /** Whether this is the record of the user who commits, or was said to be. */
+  isOwn: (personId: string) => boolean;
   newcomer: (
     person: NewPerson,
     guardian: GuardianToBe | null,
@@ -33,8 +36,11 @@ export interface Rules {
     member: ExistingMember,
     person: { sectionId: string | null; birthDate: RecordedDate | null },
   ) => { member: ExistingMember; problems: ImportProblem[] };
-  /** For a Learner on record, whose standing is not only up to the paper any more. */
-  learner: (member: ExistingMember) => ImportProblem[];
+  /**
+   * For a Learner on record, whose standing is not only up to the paper any more. `member` is one to
+   * whom there was no objection.
+   */
+  learner: (member: ExistingMember, birthDate: RecordedDate) => ImportProblem[];
 }
 
 /** Someone whom a row resembles, about whom nobody has decided. */
@@ -45,9 +51,10 @@ export interface OpenQuestion {
 }
 
 export interface CommitPlan {
-  newcomers: (NewcomerToRecord & { row: RowToCommit })[];
+  /** `guardianRow` is the row that names the guardian: that of the newcomer, or another of theirs. */
+  newcomers: (NewcomerToRecord & { row: RowToCommit; guardianRow: RowToCommit })[];
   relatives: { id: string; relative: NewRelative; row: RowToCommit }[];
-  members: MemberToRecord[];
+  members: (MemberToRecord & { row: RowToCommit })[];
   others: [string, string][];
   /** Rows that enter the register, or whose person was there. */
   settled: {
@@ -55,6 +62,8 @@ export interface CommitPlan {
     personId: string;
     guardianId: string | null;
     outcome: 'registered' | 'on_record';
+    /** The guardian or the consent of the row was not taken over: another row says something else. */
+    isFamilyLeftOut: boolean;
   }[];
   /** Rows that no longer fit. */
   wrong: { row: RowToCommit; problems: ImportProblem[] }[];
@@ -64,16 +73,28 @@ export interface CommitPlan {
 }
 
 interface Newcomer {
+  /** The one that is registered. */
   row: RowToCommit;
+  /** All of this person. */
+  rows: readonly RowToCommit[];
+  inRows: FamilyInRows;
   id: string;
   someone: Someone;
   onRecord: PersonOnRecord | undefined;
   others: string[];
 }
 
+/** What is known of somebody who is compared with others. */
+interface Comparing {
+  onRecord?: PersonOnRecord | undefined;
+  /** They seem to be the same, but nobody said so. */
+  doubtful?: string | undefined;
+  /** Whether someone in the file enters the register. */
+  isThere: (other: Party) => boolean;
+}
+
 /** The guardian of a newcomer: someone who will be there, or who has to be recorded with them. */
 interface Guardian extends GuardianToBe {
-  id: string;
   isNew: boolean;
   /** How `Identities` knows them. */
   known: string;
@@ -96,8 +117,6 @@ export class CommitPlanner {
   readonly #newcomers = new Map<string, Newcomer>();
   /** Rows of people who are registered already. */
   readonly #recognised: { row: RowToCommit; onRecord: PersonOnRecord }[] = [];
-  /** Rows of someone who is in another row of this commit. */
-  readonly #twins: RowToCommit[] = [];
   readonly #plan: CommitPlan = {
     ...{ newcomers: [], relatives: [], members: [], others: [] },
     ...{ settled: [], wrong: [], open: [], following: [] },
@@ -122,8 +141,12 @@ export class CommitPlanner {
   async plan(rows: readonly RowToCommit[]): Promise<CommitPlan> {
     // Of two rows with the same person, one is registered: the one that says how they are a Member.
     const isMember = ({ record: { member } }: RowToCommit) => Number(member !== null);
-    for (const row of rows.toSorted((a, b) => isMember(b) - isMember(a) || a.number - b.number)) {
-      this.#place(row);
+    const people = Map.groupBy(
+      rows.toSorted((a, b) => isMember(b) - isMember(a) || a.number - b.number),
+      ({ id }) => this.#identities.groupOf(party('person', id)),
+    );
+    for (const [group, ofPerson] of people) {
+      this.#place(group, ofPerson);
       await this.#pause();
     }
     const inOrder = [...this.#newcomers].sort(([, a], [, b]) => a.row.number - b.row.number);
@@ -135,22 +158,30 @@ export class CommitPlanner {
     return this.#plan;
   }
 
-  /** Finds out who the person of a row is, and whether anyone alike is undecided. */
-  #place(row: RowToCommit): void {
+  /** Finds out who the person of these rows is, and whether anyone alike is undecided. */
+  #place(group: string, rows: readonly RowToCommit[]): void {
+    const [row] = rows as [RowToCommit, ...RowToCommit[]];
     const self = party('person', row.id);
-    if (this.#identities.isContradicted(self)) {
-      this.#plan.wrong.push({ row, problems: [{ column: null, code: 'import.answers_disagree' }] });
-      return;
-    }
     const personId = this.#identities.onRecord(self);
-    const found = personId ? this.#onRecord.get(personId) : undefined;
-    if (found?.isRegistered && this.#identities.isAssured(self, found.row.id)) {
-      this.#recognised.push({ row, onRecord: found });
+    const problem = this.#identities.isContradicted(self)
+      ? 'import.answers_disagree'
+      : personId && this.#rules.isOwn(personId)
+        ? 'import.own_record'
+        : undefined;
+    if (problem) {
+      const problems = [{ column: null, code: problem }];
+      this.#plan.wrong.push(...rows.map((each) => ({ row: each, problems })));
       return;
     }
-    const group = this.#identities.groupOf(self);
-    if (this.#newcomers.has(group)) {
-      this.#twins.push(row);
+    const found = personId ? this.#onRecord.get(personId) : undefined;
+    // The standing of a Member stays as it is on record, whatever the rows say.
+    const differing = found?.person.memberNumber ? new Map() : disagreements(rows);
+    if (differing.size > 0) {
+      this.#sendBack(rows, differing);
+      return;
+    }
+    if (found?.isRegistered && this.#identities.isAssured(self, found.row.id)) {
+      this.#recognised.push(...rows.map((each) => ({ row: each, onRecord: found })));
       return;
     }
 
@@ -164,11 +195,12 @@ export class CommitPlanner {
       isThere: (other) => this.#newcomerIn(other) !== undefined,
     });
     if (open.length > 0) {
-      this.#sendBackOpen(row, 'person', open);
+      this.#sendBackOpen(row, rows, 'person', open);
       return;
     }
     const id = onRecord?.row.id ?? randomUUID();
-    this.#newcomers.set(group, { row, id, someone, onRecord, others });
+    const inRows = familyIn(rows, this.#identities);
+    this.#newcomers.set(group, { row, rows, inRows, id, someone, onRecord, others });
     const known = onRecord?.row.id ?? self;
     this.#known.add(known, someone);
     if (paper) this.#papers.add(paper, known, 'old_paper_id');
@@ -192,39 +224,40 @@ export class CommitPlanner {
 
   /**
    * Whom somebody resembles: those about whom nobody decided, and those who are somebody else.
-   * `isThere` says of someone in the file whether they enter the register.
    */
   #compare(
     self: Party,
     someone: Someone,
-    options: {
-      onRecord?: PersonOnRecord | undefined;
-      /** Their old paper ID. */
-      paper?: string | undefined;
-      /** They seem to be the same, but nobody said so. */
-      doubtful?: string | undefined;
-      isThere: (other: Party) => boolean;
-    },
+    options: Comparing & { /** Their old paper ID. */ paper?: string | undefined },
   ): { open: Match[]; others: string[] } {
-    const { onRecord, paper, doubtful, isThere } = options;
-    const holders = this.#papers.holdersOf(paper);
-    const group = this.#identities.groupOf(self);
+    const holders = this.#papers.holdersOf(options.paper);
     // Most rows resemble a few people at most. Those that were decided about are among them, so ask
     // for more until there are enough undecided ones, or no others.
     for (let most = 2 * MOST_ALIKE; ; most *= 4) {
-      const open: Match[] = [];
-      const others: string[] = [];
       const alike = this.#known.matchesOf(someone, undefined, most);
-      for (const match of together(alike, holders)) {
-        const { id } = match;
-        if (id !== doubtful && this.#identities.groupOf(id) === group) continue;
-        if (isInFile(id) && !isThere(id)) continue;
-        if (onRecord?.others.has(id)) continue;
-        if (this.#identities.areOthers(self, id)) others.push(id);
-        else open.push(match);
-      }
+      const { open, others } = this.#undecided(self, together(alike, holders), options);
       if (open.length >= MOST_ALIKE || alike.length < most) return { open, others };
     }
+  }
+
+  /** Of those whom somebody resembles, see `#compare`. */
+  #undecided(
+    self: Party,
+    alike: readonly Match[],
+    { onRecord, doubtful, isThere }: Comparing,
+  ): { open: Match[]; others: string[] } {
+    const group = this.#identities.groupOf(self);
+    const open: Match[] = [];
+    const others: string[] = [];
+    for (const match of alike) {
+      const { id } = match;
+      if (id !== doubtful && this.#identities.groupOf(id) === group) continue;
+      if (isInFile(id) && !isThere(id)) continue;
+      if (onRecord?.others.has(id)) continue;
+      if (this.#identities.areOthers(self, id)) others.push(id);
+      else open.push(match);
+    }
+    return { open, others };
   }
 
   /** Judges all who are left by the rules. Says whether nobody had to be sent back. */
@@ -236,16 +269,18 @@ export class CommitPlanner {
     let isDone = true;
     for (const [group, newcomer] of this.#newcomers) {
       await this.#pause();
-      const { row, id, onRecord } = newcomer;
-      const { person, member } = row.record;
-      const guardian = this.#guardianOf(row, guardians);
+      const { row, rows, id, onRecord, inRows } = newcomer;
+      const { guardianRow, family } = inRows;
+      const { member } = row.record;
+      const person = { ...row.record.person, family };
+      const guardian = this.#guardianOf(guardianRow, guardians);
       const { checked, problems } = this.#rules.newcomer(person, guardian, onRecord);
-      if (this.#identities.isContradicted(party('guardian', row.id))) {
+      if (this.#identities.isContradicted(party('guardian', guardianRow.id))) {
         problems.push(atGuardian('import.answers_disagree'));
       } else if (guardian) {
         const tie = [id, guardian.id].sort().join(' ');
         if (guardian.id === id) problems.push(atGuardian('family.own_relative'));
-        else if (ties.has(tie) || onRecord?.relatives.has(guardian.id)) {
+        else if (ties.has(tie) || onRecord?.relatives.get(guardian.id) === 'other') {
           problems.push(atGuardian('family.already_tied'));
         }
         ties.add(tie);
@@ -253,10 +288,12 @@ export class CommitPlanner {
       const joining = member && this.#rules.member(member, checked);
       problems.push(...(joining?.problems ?? []));
       const asked =
-        problems.length === 0 && guardian ? this.#askAbout(row, guardian, guardians) : undefined;
+        problems.length === 0 && guardian
+          ? this.#askAbout(guardianRow, guardian, guardians)
+          : undefined;
       if (problems.length > 0 || asked?.open.length) {
-        if (problems.length > 0) this.#plan.wrong.push({ row, problems });
-        else this.#sendBackOpen(row, 'guardian', asked!.open);
+        if (problems.length > 0) this.#sendBack(rows, this.#byRow(newcomer, problems));
+        else this.#sendBackOpen(guardianRow, rows, 'guardian', asked!.open);
         this.#newcomers.delete(group);
         // Someone may have been judged with this person as their guardian.
         isDone = false;
@@ -264,7 +301,7 @@ export class CommitPlanner {
       }
 
       const guardianId = guardian?.id ?? null;
-      newcomers.push({ row, id, newcomer: person, onRecord, checked, guardianId });
+      newcomers.push({ row, id, newcomer: person, onRecord, checked, guardianId, guardianRow });
       const areOthers = (one: string, those: readonly string[]) => {
         for (const other of those) {
           const otherId = this.#idOf(other, guardians);
@@ -273,12 +310,12 @@ export class CommitPlanner {
       };
       areOthers(id, newcomer.others);
       if (guardian?.isNew && asked!.isFirst) {
-        relatives.push({ id: guardian.id, relative: relativeIn(row)!, row });
+        relatives.push({ id: guardian.id, relative: relativeIn(guardianRow)!, row: guardianRow });
         areOthers(guardian.id, asked!.others);
       }
       if (joining) {
         const { birthDate, sectionId } = checked;
-        members.push({ personId: id, member: joining.member, birthDate, sectionId });
+        members.push({ personId: id, member: joining.member, birthDate, sectionId, row });
       }
     }
     return isDone;
@@ -293,13 +330,15 @@ export class CommitPlanner {
     const newcomer = this.#newcomers.get(group);
     if (newcomer) {
       const known = party('person', newcomer.row.id);
-      return { ...newcomer.someone, id: newcomer.id, isNew: false, known };
+      const diedOn = deathIn(newcomer.row) ?? newcomer.onRecord?.diedOn;
+      return { ...newcomer.someone, id: newcomer.id, isNew: false, known, diedOn };
     }
     const personId = this.#identities.onRecord(self);
     const found = personId && this.#onRecord.get(personId);
     if (found) {
-      const { person, phones } = found;
-      return { id: person.id, phones, birthDate: person.birthDate, isNew: false, known: person.id };
+      const { person, phones, diedOn } = found;
+      const { id, birthDate } = person;
+      return { id, phones, birthDate, diedOn, isNew: false, known: id };
     }
     return guardians.for(group, self, relative.phones);
   }
@@ -326,9 +365,17 @@ export class CommitPlanner {
 
   /** Those who were in the register, and rows of someone who is in another row. */
   #settleOthers(): void {
-    const { newcomers, members, settled, wrong, following } = this.#plan;
-    for (const { row, id, guardianId } of newcomers) {
-      settled.push({ row, personId: id, guardianId, outcome: 'registered' });
+    const { newcomers, members, settled, wrong } = this.#plan;
+    const guardianIds = new Map(newcomers.map(({ id, guardianId }) => [id, guardianId]));
+    for (const { row, rows, id: personId, inRows } of this.#newcomers.values()) {
+      for (const each of rows) {
+        settled.push({
+          ...{ row: each, personId },
+          guardianId: inRows.naming.has(each) ? guardianIds.get(personId)! : null,
+          outcome: each === row ? 'registered' : 'on_record',
+          isFamilyLeftOut: inRows.notTaken.has(each),
+        });
+      }
     }
     const joined = new Set<string>();
     for (const { row, onRecord } of this.#recognised) {
@@ -337,21 +384,28 @@ export class CommitPlanner {
       // Nothing about them changes, except that a Learner can become the Member they are on paper.
       if (member && !memberNumber && !joined.has(personId)) {
         const checked = this.#rules.member(member, { birthDate, sectionId });
-        const problems = [...checked.problems, ...this.#rules.learner(member)];
+        const problems =
+          checked.problems.length > 0
+            ? checked.problems
+            : this.#rules.learner(checked.member, birthDate!);
         if (problems.length > 0) {
           wrong.push({ row, problems });
           continue;
         }
+        // Their paper was compared when the file was checked, but others got papers since.
+        const holders = this.#papers.holdersOf(member.oldPaperId ?? undefined);
+        const isThere = (other: Party) => this.#newcomerIn(other) !== undefined;
+        const { open } = this.#undecided(party('person', row.id), holders, { onRecord, isThere });
+        if (open.length > 0) {
+          this.#sendBackOpen(row, [row], 'person', open);
+          continue;
+        }
         joined.add(personId);
-        members.push({ personId, member: checked.member, birthDate: birthDate!, sectionId });
+        members.push({ personId, member: checked.member, birthDate: birthDate!, sectionId, row });
       }
-      settled.push({ row, personId, guardianId: null, outcome: 'on_record' });
-    }
-    for (const row of this.#twins) {
-      const newcomer = this.#newcomers.get(this.#identities.groupOf(party('person', row.id)));
-      if (newcomer) {
-        settled.push({ row, personId: newcomer.id, guardianId: null, outcome: 'on_record' });
-      } else following.push(row);
+      settled.push({
+        ...{ row, personId, guardianId: null, outcome: 'on_record', isFamilyLeftOut: false },
+      });
     }
   }
 
@@ -367,11 +421,41 @@ export class CommitPlanner {
     return (this.#newcomerIn(other) ?? guardians.recordedWith(other))?.id;
   }
 
-  #sendBackOpen(row: RowToCommit, about: 'person' | 'guardian', open: readonly Match[]): void {
+  /** Of the rows of one person, those with problems. The others wait for them. */
+  #sendBack(
+    rows: readonly RowToCommit[],
+    problemsOf: ReadonlyMap<RowToCommit, ImportProblem[]>,
+  ): void {
+    for (const row of rows) {
+      const problems = problemsOf.get(row);
+      if (problems) this.#plan.wrong.push({ row, problems });
+      else this.#plan.following.push(row);
+    }
+  }
+
+  /** Which row of a newcomer each problem is in. The guardian may come from another one. */
+  #byRow({ row, inRows }: Newcomer, problems: ImportProblem[]): Map<RowToCommit, ImportProblem[]> {
+    return Map.groupBy(problems, ({ column }) =>
+      column?.startsWith('guardian')
+        ? inRows.guardianRow
+        : column?.startsWith('consent')
+          ? inRows.consentRow
+          : row,
+    );
+  }
+
+  /** One of the rows of a person has open questions. */
+  #sendBackOpen(
+    row: RowToCommit,
+    rows: readonly RowToCommit[],
+    about: 'person' | 'guardian',
+    open: readonly Match[],
+  ): void {
     const questions = open.slice(0, MOST_ALIKE).map(({ id, reasons }) => ({
       ...{ about, other: id, reasons },
     }));
     this.#plan.open.push({ row, questions });
+    this.#plan.following.push(...rows.filter((each) => each !== row));
   }
 }
 
@@ -385,7 +469,10 @@ class NewGuardians {
   for(group: string, named: Party, phones: string[]): Guardian {
     const known = this.#byGroup.get(group);
     if (known) return known;
-    const guardian = { id: randomUUID(), isNew: true, phones, birthDate: null, known: named };
+    const guardian = {
+      ...{ id: randomUUID(), isNew: true, phones, birthDate: null, known: named },
+      diedOn: undefined,
+    };
     this.#byGroup.set(group, guardian);
     this.#byRow.set(named, guardian);
     return guardian;
@@ -396,8 +483,9 @@ class NewGuardians {
   }
 }
 
-const relativeIn = ({ record }: RowToCommit): NewRelative | undefined => {
-  const relative = record.person.family.guardian?.relative;
-  return relative?.kind === 'new' ? relative : undefined;
-};
+/** The day on which the person of a row died, if it says so. */
+const deathIn = ({ record: { member } }: RowToCommit): IsoDate | undefined =>
+  member?.status === 'terminated' && member.terminationReason?.code === 'death'
+    ? member.statusSince?.date
+    : undefined;
 const atGuardian = (code: string): ImportProblem => ({ column: 'guardianGivenName', code });

@@ -380,3 +380,39 @@ test('nobody else sees the import', async ({ page }) => {
   await page.goto('/members/import');
   await expect(page.getByRole('heading', { name: 'Checked files' })).toBeHidden();
 });
+
+test('two rows of one person that contradict each other come back, and one is left out', async ({
+  page,
+  system,
+}) => {
+  await system.setClock('2026-12-20T09:00:00Z');
+  await signInAs(page, 'records_officer');
+  await page.goto('/members/import');
+  const meron = uniquePerson('Meron');
+  const died = { status: 'Terminated', statusSince: '2018', terminationReason: 'Death' };
+  const twice = peopleFile({ ...REGULAR_ROW, ...meron }, { ...REGULAR_ROW, ...meron, ...died });
+  await choose(page, 'twice.xlsx', twice);
+  await page.getByRole('button', { name: 'Check the file' }).click();
+  await page.getByRole('link', { name: 'Decide about row 3' }).click();
+  const question = page.getByRole('article');
+  await expect(question).toContainText('different things about the Membership are sent back');
+  await question.getByText('Same person', { exact: true }).click();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Choose all 2 ready rows' }).click();
+  await page.getByRole('button', { name: 'Enter into the register' }).click();
+  await page.getByRole('button', { name: 'Enter 2 rows' }).click();
+
+  await expect(page.getByText('Sent back, because they do not fit any more: 2.')).toBeVisible();
+  const reason = 'Status: Another row of the same person says something else here';
+  await expect(page.getByRole('row').filter({ hasText: reason })).toHaveCount(2);
+  await expectAccessible(page);
+  await page.getByRole('link', { name: 'Decide about row 2' }).click();
+  await page.getByRole('button', { name: 'Leave this row out' }).click();
+  await page.getByRole('link', { name: 'Decide about row 3' }).click();
+  await page.getByRole('article').getByText('Same person', { exact: true }).click();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Choose all 1 ready rows' }).click();
+  await page.getByRole('button', { name: 'Enter into the register' }).click();
+  await page.getByRole('button', { name: 'Enter 1 row' }).click();
+  await expect(page.getByText('1 newly registered')).toBeVisible();
+});
