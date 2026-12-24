@@ -206,7 +206,6 @@
     "row": "Row",
     "guardian": "Guardian",
     "consent": "Consent",
-    "decision": "Decisions",
     "givenName": "$t(people:fields.givenName)",
     "fatherName": "$t(people:fields.fatherName)",
     "grandfatherName": "$t(people:fields.grandfatherName)",

@@ -206,7 +206,6 @@
     "row": "ረድፍ",
     "guardian": "አሳዳጊ",
     "consent": "ፈቃድ",
-    "decision": "ውሳኔዎች",
     "givenName": "$t(people:fields.givenName)",
     "fatherName": "$t(people:fields.fatherName)",
     "grandfatherName": "$t(people:fields.grandfatherName)",
