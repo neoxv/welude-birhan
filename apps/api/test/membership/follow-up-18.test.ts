@@ -4,7 +4,7 @@ import type { TestClient } from '../support/client.ts';
 import { ExampleImportModule } from '../support/example-import.ts';
 import { confirm18, followUp, listed } from '../support/follow-up.ts';
 import { record, signInAsHrHead, termination } from '../support/decisions.ts';
-import { edit } from '../support/editing.ts';
+import { correctBirth } from '../support/editing.ts';
 import {
   CHILD_FORM,
   fileForm,
@@ -161,8 +161,7 @@ test('once the exact birth date is found out, the daily job does the rest', asyn
   goTo('2027-03-01');
   expect(await listed(officer, 'birth-dates')).toEqual([id]);
 
-  const birthDate = { date: '2009-02-10', precision: 'day' };
-  expect((await edit(officer, id, { birthDate })).status).toBe(204);
+  await correctBirth(officer, id, '2009-02-10');
   expect(await listed(officer, 'birth-dates')).toEqual([]);
   expect(await listed(officer, 'turned-18')).toEqual([id]);
   await system.runDailyJobs();
@@ -197,6 +196,25 @@ test('an officer makes a Child a Candidate once they are certainly 18', async ()
   expect(await auditEntries(system, 'membership.category_changed')).toMatchObject([
     { actor_id: session.user.id, person_id: id, changes: { category: { sensitive: true } } },
   ]);
+});
+
+test('an old page does not change the birthday that has been found out meanwhile', async () => {
+  const [adult, minor] = [await member(YEAR_ONLY, CHILD_FORM), await member(YEAR_ONLY, CHILD_FORM)];
+  goTo('2027-09-20');
+  expect((await listed(officer, 'birth-dates')).sort()).toEqual([adult, minor].sort());
+  // Both pages still offer to make them a Candidate. 18 on 10 February 2027 and 1 January 2028.
+  await correctBirth(officer, adult, '2009-02-10');
+  await correctBirth(officer, minor, '2010-01-01');
+
+  expect((await confirm18(officer, adult)).status).toBe(204);
+  const refused = await confirm18(officer, minor);
+
+  expect([refused.status, refused.body.code]).toEqual([409, 'membership.perhaps_not_18']);
+  expect((await membershipOf(officer, adult)).membership).toMatchObject({
+    ...{ category: 'candidate', categorySince: '2027-02-10' },
+  });
+  await system.runDailyJobs();
+  expect(await auditEntries(system, 'membership.category_changed')).toHaveLength(1);
 });
 
 test('it is refused for whoever is no Child', async () => {

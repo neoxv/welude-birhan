@@ -114,7 +114,7 @@ export class Decisions {
         section: section.earliest ?? null,
       },
       earliestTermination: moment
-        ? [moment.status.earliest!, moment.category.earliest!].sort().at(-1)!
+        ? [moment.status.earliest!, moment.mayLeaveFrom ?? ''].sort().at(-1)!
         : null,
       replaces: {
         status: moment?.status.replaces ?? null,
@@ -208,6 +208,9 @@ export class Decisions {
     if (decision.kind === 'status') {
       const statuses = statusesDecided(decision, moment.category.present!.category);
       await this.periods.setStatuses(membershipId, statuses, source);
+      if (decision.status === 'terminated') {
+        await this.periods.undoComingOfAge(membershipId, decision.startsOn, decisionId);
+      }
       await this.plans.settleSpecialRegular(membershipId, decisionId);
     } else {
       const { category, startsOn } = decision;

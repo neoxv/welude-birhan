@@ -13,6 +13,8 @@ import { CHILDREN, signInWith, YOUTH } from '../support/users.ts';
  *     SEARCH_USERS=20 SEARCH_ROUNDS=10 npm run test:api -- large-search
  */
 const SIZE = 5_000;
+/** One in so many Members had two records that were joined. */
+const JOINED_EVERY = 12;
 const TARGET_MS = 1_000;
 const USERS = Number(process.env.SEARCH_USERS ?? 5);
 const ROUNDS = Number(process.env.SEARCH_ROUNDS ?? 1);
@@ -66,6 +68,18 @@ beforeAll(async () => {
      SELECT gen_random_uuid(), id, 'regular', '2026-01-01' FROM membership.membership;
      INSERT INTO membership.status_period (id, membership_id, status, starts_on)
      SELECT gen_random_uuid(), id, 'active', '2026-01-01' FROM membership.membership;
+     CREATE TEMP TABLE joined AS
+     SELECT other.id, other.person_id, kept.id AS kept_id, kept.person_id AS kept_person_id
+     FROM (SELECT *, row_number() OVER (ORDER BY member_number) AS n FROM membership.membership) kept
+     JOIN (SELECT *, row_number() OVER (ORDER BY member_number) AS n FROM membership.membership) other
+       ON other.n = kept.n + 1
+     WHERE kept.n % ${JOINED_EVERY} = 0;
+     DELETE FROM membership.category_period WHERE membership_id IN (SELECT id FROM joined);
+     DELETE FROM membership.status_period WHERE membership_id IN (SELECT id FROM joined);
+     UPDATE membership.membership SET merged_into = kept_id, person_id = kept_person_id
+     FROM joined WHERE joined.id = membership.id;
+     UPDATE people.person_record SET merged_into = kept_person_id
+     FROM joined WHERE joined.person_id = person_record.id;
      ANALYZE;`,
   );
 });
@@ -145,6 +159,13 @@ test('the search finds the right people among so many', async () => {
   const officer = await signInWith(system, { role: 'records_officer' });
   const { body } = await search(officer, { text: 'C180041' });
   expect(body.total).toBe(1);
+  // The 12th and the 13th Member are one person, who is found by both numbers.
+  const [kept, joined] = [
+    (await search(officer, { text: 'C180015' })).body,
+    (await search(officer, { text: 'C180017' })).body,
+  ];
+  expect(kept).toMatchObject({ total: 1, items: [{ memberNumber: 'C180015' }] });
+  expect(joined).toEqual(kept);
   const named = (await search(officer, { text: 'tedros' })).body;
   expect(named.total).toBeGreaterThan(100);
   const { givenName, fatherName, grandfatherName } = named.items[0];

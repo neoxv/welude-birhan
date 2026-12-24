@@ -1,8 +1,14 @@
 import type { Role } from '@wbssms/shared/identity';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { FOLLOW_UP_LISTS, followUp, type FollowUpList } from '../support/follow-up.ts';
-import { CHILD_FORM, registerMember, TRANSFER } from '../support/membership.ts';
+import {
+  FOLLOW_UP_LISTS,
+  followUp,
+  type FollowUpList,
+  LISTS_BY_ROLE,
+} from '../support/follow-up.ts';
+import { CHILD_FORM, PERMANENT_FORM, registerMember, TRANSFER } from '../support/membership.ts';
 import { bornOn, HANA, register, YONAS } from '../support/people.ts';
+import { correctBirth } from '../support/editing.ts';
 import { ADULTS, INTERMEDIATES } from '../support/settings.ts';
 import { startTestSystem, type TestSystem } from '../support/system.ts';
 import { CHILDREN, signInWith, YOUTH } from '../support/users.ts';
@@ -15,6 +21,7 @@ const lists = Object.keys(FOLLOW_UP_LISTS) as FollowUpList[];
 const onList: Record<FollowUpList, (string | null)[]> = {
   'turned-18': [INTERMEDIATES, YOUTH],
   'birth-dates': [INTERMEDIATES, YOUTH],
+  ages: [YOUTH, ADULTS],
   probations: [YOUTH, ADULTS],
   sections: [YOUTH, ADULTS, null],
 };
@@ -36,6 +43,12 @@ beforeAll(async () => {
     ['1980-01-01', ADULTS],
   ] as const) {
     await registerMember(officer, { ...bornOn(YONAS, birthDate), sectionId }, TRANSFER);
+  }
+  // Two whose birth date turns out to be that of someone of 15.
+  for (const sectionId of [YOUTH, ADULTS]) {
+    const guarded = { ...YONAS, family: HANA.family, sectionId };
+    const { id } = await registerMember(officer, guarded, PERMANENT_FORM);
+    await correctBirth(officer, id, '2011-10-01');
   }
   // Two who fit nowhere: a Learner of 26 among the Adults, and a child who turns 4 without a Section.
   await register(officer, { ...bornOn(YONAS, '2000-01-01'), sectionId: ADULTS });
@@ -63,7 +76,7 @@ describe('each role reads the lists that it acts on, and no other', () => {
     const browser = await signIn(role, sectionId);
     for (const list of lists) {
       const { status, body } = await browser.get(`/api/follow-up/${list}`);
-      if (FOLLOW_UP_LISTS[list] === role) {
+      if (LISTS_BY_ROLE.some((each) => each.list === list && each.role === role)) {
         expect(sectionsOf(body), list).toEqual([...onList[list]].sort());
       } else {
         expect([status, body.code], list).toEqual([403, 'app.no_access']);
@@ -78,24 +91,26 @@ describe('each role reads the lists that it acts on, and no other', () => {
   });
 });
 
-test.each(lists)('%s: an officer of one Section finds and counts only its people', async (list) => {
-  const role = FOLLOW_UP_LISTS[list];
-  const whole = await followUp(await signIn(role), list);
-  const inYouth = whole.items.filter(
-    ({ sectionId }: { sectionId: string | null }) => sectionId === YOUTH,
-  );
-  expect(inYouth.length).toBeGreaterThan(0);
-  expect(inYouth.length).toBeLessThan(whole.total);
+test.each(LISTS_BY_ROLE)(
+  '$list: an $role of one Section finds and counts only its people',
+  async ({ list, role }) => {
+    const whole = await followUp(await signIn(role), list);
+    const inYouth = whole.items.filter(
+      ({ sectionId }: { sectionId: string | null }) => sectionId === YOUTH,
+    );
+    expect(inYouth.length).toBeGreaterThan(0);
+    expect(inYouth.length).toBeLessThan(whole.total);
 
-  const own = await followUp(await signIn(role, YOUTH), list);
+    const own = await followUp(await signIn(role, YOUTH), list);
 
-  expect(own.items).toEqual(inYouth);
-  expect(own.total).toBe(inYouth.length);
-  // Not a word about the others in a Section where nobody is on the list.
-  expect(await followUp(await signIn(role, CHILDREN), list)).toEqual({
-    ...{ items: [], total: 0, pageSize: 50 },
-  });
-});
+    expect(own.items).toEqual(inYouth);
+    expect(own.total).toBe(inYouth.length);
+    // Not a word about the others in a Section where nobody is on the list.
+    expect(await followUp(await signIn(role, CHILDREN), list)).toEqual({
+      ...{ items: [], total: 0, pageSize: 50 },
+    });
+  },
+);
 
 test('a page that does not exist is refused, and one after the last is empty', async () => {
   const officer = await signIn('records_officer');

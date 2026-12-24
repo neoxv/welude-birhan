@@ -28,6 +28,7 @@ import {
   requireSameVersion,
 } from './record-change.ts';
 import { People } from './people.ts';
+import { Standings } from './standings.ts';
 import { detailChange, person } from './tables.ts';
 
 type Row = typeof person.$inferSelect;
@@ -43,6 +44,7 @@ export class Editing {
     @Inject(Lists) private readonly lists: Lists,
     @Inject(Family) private readonly family: Family,
     @Inject(People) private readonly people: People,
+    @Inject(Standings) private readonly standings: Standings,
   ) {}
 
   /** The details as they are now, for a form that changes them. */
@@ -52,7 +54,10 @@ export class Editing {
   }
 
   /** Saves everything or nothing. The changes, their history and the audit entry belong together. */
-  async save(personId: string, { version, reason, changes }: DetailsChange): Promise<void> {
+  async save(
+    personId: string,
+    { version, reason, changes, ageConfirmed }: DetailsChange,
+  ): Promise<void> {
     await this.database.transaction(async () => {
       await this.family.lockWithRelatives(personId);
       const row = await this.#row(personId);
@@ -69,6 +74,12 @@ export class Editing {
       await this.#store(row, columns, reason, changed);
       if (changed.some(({ field }) => field === 'birthDate' || field === 'phones')) {
         await this.family.requireFitting(personId);
+      }
+      // Last, so that nobody confirms something that is then refused.
+      const { birthDate } = after;
+      const isNewBirth = changed.some(({ field }) => field === 'birthDate');
+      if (isNewBirth && birthDate && !ageConfirmed) {
+        if (!(await this.standings.fitsCategory(personId, birthDate))) throw unlikeCategory();
       }
       await this.audit.recordChange({
         action: 'people.details_changed',
@@ -221,3 +232,11 @@ function requireLearnerDetails(details: EditableDetails): void {
     cleared.map((field) => ({ path: `changes.${field}`, message: 'must be there' })),
   );
 }
+
+/** Not a mistake for certain: the paper with the birth date is right, whatever the Category is. */
+const unlikeCategory = () =>
+  new ApiError(
+    HttpStatus.CONFLICT,
+    'editing.age_unlike_category',
+    'The new age does not fit the Category of this Member. Send ageConfirmed if it is right',
+  );

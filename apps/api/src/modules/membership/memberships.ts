@@ -17,6 +17,7 @@ import { Sections } from '../settings/index.ts';
 import { refusedDate } from './decision-rules.ts';
 import {
   categoryFrom,
+  fitsCategory,
   hasLeft,
   objectionTo,
   sectionNeeded,
@@ -52,7 +53,12 @@ export class Memberships {
     @Inject(Standings) standings: Standings,
     @Inject(RecordNames) names: RecordNames,
   ) {
-    standings.register((day) => standingOn(day));
+    standings.register(standingOn, everyNumber, async (personId, birthDate) => {
+      const present = await this.current(personId);
+      if (!present) return true;
+      const cameByAge = (await this.cameByAge([personId])).has(personId);
+      return fitsCategory({ ...present, cameByAge }, birthDate, this.clock.today());
+    });
     names.register('people.person', {
       namesOf: (ids) => this.#numbersOf(ids),
       idOf: (memberNumber) => this.#personWith(memberNumber),
@@ -168,6 +174,25 @@ export class Memberships {
       .innerJoin(statusPeriod, joinedOnDay(statusPeriod, today))
       .where(isOf(personId));
     return found;
+  }
+
+  /** Those of these people who are Candidates today because they turned 18, and not by a Form. */
+  async cameByAge(personIds: string[]): Promise<Set<string>> {
+    if (personIds.length === 0) return new Set();
+    const found = await this.database.connection
+      .select({ personId: membership.personId })
+      .from(membership)
+      .innerJoin(categoryPeriod, joinedOnDay(categoryPeriod, this.clock.today()))
+      .where(
+        and(
+          inArray(membership.personId, personIds),
+          isNull(membership.mergedInto),
+          eq(categoryPeriod.category, 'candidate'),
+          isNull(categoryPeriod.formId),
+          isNull(categoryPeriod.decisionId),
+        ),
+      );
+    return new Set(found.map(({ personId }) => personId));
   }
 
   /** The day of a Form that follows another is bound by the same rule as that of a decision. */
@@ -314,22 +339,25 @@ const standingOn = (day: IsoDate) =>
       person_id: membership.personId,
       member_number: membership.memberNumber,
       old_paper_id: membership.oldPaperId,
-      other_numbers: earlier('member_number', 'other_numbers'),
-      other_paper_ids: earlier('old_paper_id', 'other_paper_ids'),
       category: categoryPeriod.category,
       status: statusPeriod.status,
     })
     .from(membership)
     .innerJoin(categoryPeriod, joinedOnDay(categoryPeriod, day))
     .innerJoin(statusPeriod, joinedOnDay(statusPeriod, day))
+    // Those have no periods. It is said for the database, whose index by person leaves them out.
+    .where(isNull(membership.mergedInto))
     .getSQL();
 
-/** Of the Memberships that were joined with this one. Worked out only by a query that reads it. */
-const earlier = (column: 'member_number' | 'old_paper_id', name: string) =>
-  sql<string[]>`ARRAY(
-    SELECT earlier.${sql.identifier(column)} FROM membership.membership earlier
-    WHERE earlier.merged_into = ${membership.id} AND earlier.${sql.identifier(column)} IS NOT NULL
-  )`.as(name);
+/** Every number and paper ID. One of a Membership that was joined with another leads to its person. */
+const everyNumber = new QueryBuilder()
+  .select({
+    person_id: membership.personId,
+    member_number: membership.memberNumber,
+    old_paper_id: membership.oldPaperId,
+  })
+  .from(membership)
+  .getSQL();
 
 const joinedOnDay = (period: typeof categoryPeriod | typeof statusPeriod, day: IsoDate) =>
   and(eq(period.membershipId, membership.id), coversDay(period, day));

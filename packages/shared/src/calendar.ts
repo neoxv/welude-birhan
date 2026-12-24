@@ -273,10 +273,20 @@ const gregorianMiddle = { month: '-15', year: '-07-01' };
 /** The first and the last day of the month or year that a day is in. */
 function around(date: IsoDate, calendar: Calendar, precision: 'month' | 'year') {
   const { year, month } = toCalendar(calendar, date);
-  const [from, to] = precision === 'year' ? [1, monthsIn(calendar)] : [month, month];
+  return periodOf(calendar, year, precision === 'month' ? month : undefined);
+}
+
+/** The first and the last day of a month, or of a whole year if no month is given. */
+export function periodOf(
+  calendar: Calendar,
+  year: number,
+  month?: number,
+): { first: IsoDate; last: IsoDate } {
+  const lastMonth = month ?? monthsIn(calendar);
+  const lastDay = daysInMonth(calendar, year, lastMonth);
   return {
-    first: fromCalendar(calendar, { year, month: from, day: 1 }),
-    last: fromCalendar(calendar, { year, month: to, day: daysInMonth(calendar, year, to) }),
+    first: fromCalendar(calendar, { year, month: month ?? 1, day: 1 }),
+    last: fromCalendar(calendar, { year, month: lastMonth, day: lastDay }),
   };
 }
 

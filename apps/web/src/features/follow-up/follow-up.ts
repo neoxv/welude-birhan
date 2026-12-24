@@ -1,5 +1,6 @@
 import { queryOptions, useQueries } from '@tanstack/react-query';
 import {
+  AgesUnlikeCategory,
   BirthDatesToReview,
   PeopleOutsideSection,
   PeopleTurned18,
@@ -12,6 +13,7 @@ import { peopleKey } from '../people/people.ts';
 const contracts = {
   'turned-18': PeopleTurned18,
   'birth-dates': BirthDatesToReview,
+  ages: AgesUnlikeCategory,
   probations: ProbationsEnding,
   sections: PeopleOutsideSection,
 };
@@ -20,6 +22,7 @@ export type ListPath = keyof typeof contracts;
 interface Lists {
   'turned-18': PeopleTurned18;
   'birth-dates': BirthDatesToReview;
+  ages: AgesUnlikeCategory;
   probations: ProbationsEnding;
   sections: PeopleOutsideSection;
 }

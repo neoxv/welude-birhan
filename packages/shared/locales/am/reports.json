@@ -60,7 +60,11 @@
   "names": {
     "member_list": "የአባላት እና የተማሪዎች ዝርዝር",
     "member_summary": "የአባላት እና የተማሪዎች ማጠቃለያ",
-    "school_totals": "የትምህርት ቤቱ ጠቅላላ ብዛት"
+    "school_totals": "የትምህርት ቤቱ ጠቅላላ ብዛት",
+    "attendance_summary": "የተገኝነት ማጠቃለያ",
+    "attendance_sessions": "ተገኝነት በክፍለ ጊዜ",
+    "attendance_people": "ተገኝነት በሰው",
+    "school_attendance": "የትምህርት ቤቱ ተገኝነት"
   },
   "formats": {
     "xlsx": "ኤክሴል (Excel)",
@@ -75,7 +79,8 @@
     "incomplete": "ያልተሟላ"
   },
   "audit": {
-    "exported": "ሪፖርት እንደ ፋይል ተቀምጧል"
+    "exported": "ሪፖርት እንደ ፋይል ተቀምጧል",
+    "export_stopped": "ፋይሉ ሳይዘጋጅ የተተወ ሪፖርት"
   },
   "fields": {
     "report": "ሪፖርት",
@@ -94,7 +99,11 @@
     "educationLevelId": "የትምህርት ደረጃ",
     "occupationId": "ሙያ",
     "employmentId": "የሥራ ሁኔታ",
-    "profile": "መገለጫ"
+    "profile": "መገለጫ",
+    "from": "የጊዜው የመጀመሪያ ቀን",
+    "programId": "መርሐ ግብር",
+    "missedInARow": "በተከታታይ የቀረ፣ ቢያንስ",
+    "year": "ዓመት"
   },
   "values": {
     "report": "$t(reports:names.{{value}})",
@@ -104,6 +113,7 @@
     "profile": "$t(reports:profiles.{{value}})"
   },
   "errors": {
-    "day_in_future": "ሪፖርት ስለ ዛሬ ወይም ስላለፈ ቀን ነው። ቀኑን ያረጋግጡ።"
+    "day_in_future": "ሪፖርት ስለ ዛሬ ወይም ስላለፈ ቀን ነው። ቀኑን ያረጋግጡ።",
+    "too_many_files": "በመዘጋጀት ላይ ያሉ ብዙ ፋይሎች አሉዎት። አንዱ እስኪዘጋጅ ይጠብቁና እንደገና ይሞክሩ።"
   }
 }
