@@ -166,7 +166,6 @@
     "not_yes_or_no": "Write Yes or No.",
     "date_wrong": "Write the date like 14/05/2011, 05/2011 or 2011.",
     "full_date_wrong": "Write the full day, like 14/05/2011.",
-    "gregorian_date": "This makes sense only in the Gregorian calendar. Write it in the Ethiopian calendar.",
     "no_such_day": "The Ethiopian calendar has no such day.",
     "no_such_month": "There is no such month. The order is day, month, year.",
     "year_out_of_range": "The year cannot be right. Write all four digits.",

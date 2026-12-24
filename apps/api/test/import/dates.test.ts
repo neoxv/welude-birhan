@@ -96,7 +96,7 @@ test.each<[what: string, row: TypedPerson, column: string, problem: string, greg
       ...REGULAR_ROW,
       ...{ status: 'On Leave', statusSince: '01/01/2019', statusUntil: '01/06/2027' },
     },
-    ...(['statusUntil', 'import.gregorian_date', day('2027-06-01')] as const),
+    ...(['statusUntil', 'membership.ends_too_late', day('2027-06-01')] as const),
   ],
 ])('%s makes sense only as Gregorian', async (_what, row, column, problem, asGregorian) => {
   const { problems, dates } = await checked(row);

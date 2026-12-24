@@ -1,5 +1,5 @@
 import { type IsoDate, monthsAfter, type RecordedDate } from '@wbssms/shared/calendar';
-import { Explanation } from '@wbssms/shared/decisions';
+import { Explanation, YEARS_UNTIL_END } from '@wbssms/shared/decisions';
 import type { ImportColumn, ImportDate } from '@wbssms/shared/import';
 import { Reference } from '@wbssms/shared/membership';
 import { type Names, NewPerson, PersonName, PhoneNumber } from '@wbssms/shared/people';
@@ -85,7 +85,7 @@ export function readRow(row: PeopleRow, offers: Offers, today: IsoDate): ReadRow
     },
     family: readFamily(cells, offers),
   });
-  return { cells, person, names, birthDate, member: readMember(cells, offers, today) };
+  return { cells, person, names, birthDate, member: readMember(cells, offers) };
 }
 
 /** Stand-ins for what is wrong, to which no rule objects. A row that has them never leaves here. */
@@ -156,7 +156,7 @@ function readFamily(cells: Cells, offers: Offers) {
   };
 }
 
-function readMember(cells: Cells, offers: Offers, today: IsoDate): ExistingMember | undefined {
+function readMember(cells: Cells, offers: Offers): ExistingMember | undefined {
   const category = cells.choice('category', offers.category);
   const status = cells.choice('status', offers.status);
   const typed = {
@@ -184,9 +184,6 @@ function readMember(cells: Cells, offers: Offers, today: IsoDate): ExistingMembe
     return undefined;
   }
   cells.require('yearJoined');
-  if (cells.gregorianDate('statusUntil', latestFor('statusUntil', today))) {
-    if (!cells.hasProblem('statusUntil')) cells.refuse('statusUntil', 'gregorian_date');
-  }
   const { joinedOn } = typed;
   if (!category || !joinedOn || cells.hasProblem('status')) return undefined;
   const present = status ?? (category === 'candidate' ? 'probation' : 'active');
@@ -207,7 +204,7 @@ const DATES = [
 
 /** A Status can end some years from now. Everything else has happened. */
 const latestFor = (column: ImportColumn, today: IsoDate): IsoDate =>
-  column === 'statusUntil' ? monthsAfter(today, 5 * 12) : today;
+  column === 'statusUntil' ? monthsAfter(today, YEARS_UNTIL_END * 12) : today;
 
 /** The dates in a row as `readRow` understood them on that day, right or wrong. */
 export function datesIn(row: PeopleRow['cells'], day: IsoDate): ImportDate[] {
