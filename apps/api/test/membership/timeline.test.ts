@@ -6,6 +6,7 @@ import type { TestClient } from '../support/client.ts';
 import {
   activation,
   answerTo,
+  callOff,
   leave,
   move,
   readmission,
@@ -62,7 +63,9 @@ const timelineOf = async (browser: TestClient, id: string) =>
 const nothing = {
   ...{ terminationReasonId: null, reason: null, decisionReference: null, letterReference: null },
 };
-const plain = { isReplaced: false, isAutomatic: false, form: null, decision: null };
+const plain = {
+  ...{ isReplaced: false, isAutomatic: false, form: null, decision: null, calledOff: null },
+};
 
 test('it shows Status, Category and Section with reasons and references, the latest first', async () => {
   const items = await timelineOf(head, hana);
@@ -218,32 +221,32 @@ describe('each role', () => {
   });
 });
 
-test('the audit log names the fields that changed, but no value', async () => {
+test('the audit log says that something was decided, and never of which kind', async () => {
   const { id } = await registerMember(officer, HANA, CHILD_FORM);
+  const before = (await auditEntries(system)).length;
   await record(
     head,
     id,
-    { ...(await termination(head, '2026-12-20')), reason: SECRET },
+    {
+      ...(await termination(head, '2026-12-20', 'transfer_out')),
+      ...{ reason: SECRET, letterReference: 'L/8' },
+    },
     readmission('2026-12-20', '2027-01-08'),
     { ...move(JUNIORS, '2026-12-20'), reason: SECRET, decisionReference: 'MC/77' },
+    leave('2027-01-10'),
   );
+  await callOff(head, id, 'status', { reason: SECRET });
 
-  const entries = (await auditEntries(system)).filter(
-    ({ person_id, action }) =>
-      person_id === id && ['membership.decision_recorded', 'people.section_moved'].includes(action),
-  );
-  const hidden = { sensitive: true };
-  const always = { startsOn: hidden, decisionReference: hidden };
-  expect(entries).toMatchObject([
-    { record_type: 'membership.decision', details: {} },
-    { record_type: 'membership.decision', details: {} },
-    { record_type: 'people.person', record_id: id, details: {} },
-  ]);
-  expect(entries.map(({ changes }) => changes)).toEqual([
-    { ...always, status: hidden, terminationReasonId: hidden, reason: hidden },
-    { ...always, status: hidden, endsOn: hidden },
-    { ...always, sectionId: hidden, reason: hidden },
-  ]);
+  const entries = (await auditEntries(system)).slice(before);
+  expect(entries).toHaveLength(5);
+  for (const { action, record_type, person_id, changes, details } of entries) {
+    expect({ action, record_type, person_id, changes, details }).toEqual({
+      ...{ action: 'membership.decision_recorded', record_type: 'membership.decision' },
+      ...{ person_id: id, changes: { decision: { sensitive: true } }, details: {} },
+    });
+  }
+  // An entry that named the plan again would tell that it was called off.
+  expect(new Set(entries.map(({ record_id }) => record_id)).size).toBe(5);
 });
 
 test('the application cannot change a decision once it is recorded', async () => {

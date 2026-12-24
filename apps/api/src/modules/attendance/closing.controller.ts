@@ -49,7 +49,7 @@ export class ClosingController {
     @CurrentAccess() access: Access,
     @Param({ schema: SessionPath }) { id }: SessionPath,
   ) {
-    return this.attendees.details(await this.closing.close(id, { user, access }));
+    return this.attendees.details(await this.closing.close(id, { user, access }), access);
   }
 
   /** Corrects what is recorded about one person at a closed Session, or adds someone who came. */

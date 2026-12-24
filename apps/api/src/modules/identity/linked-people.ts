@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { LinkedPerson } from '@wbssms/shared/identity';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull, or } from 'drizzle-orm';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
 import { AuditTrail } from '../audit/index.ts';
 import { People } from '../people/index.ts';
 import { lockAccount } from './account-row.ts';
-import { linkedPerson } from './tables.ts';
+import { linkedPerson, roleGrant } from './tables.ts';
 
 /** Which Person each user is. So the system knows when someone acts on their own record. */
 @Injectable()
@@ -45,13 +45,13 @@ export class LinkedPeople {
           .update(linkedPerson)
           .set({ endedAt: this.clock.now() })
           .where(eq(linkedPerson.id, present.id));
-        await this.#log('identity.person_unlinked', accountId, present.personId);
+        await this.#log('unlinked', accountId, present.personId);
       }
       if (!personId) return;
       await this.database.connection
         .insert(linkedPerson)
         .values({ id: randomUUID(), accountId, personId, linkedAt: this.clock.now() });
-      await this.#log('identity.person_linked', accountId, personId);
+      await this.#log('linked', accountId, personId);
     });
   }
 
@@ -72,13 +72,32 @@ export class LinkedPeople {
     return links.some(({ endedAt }) => endedAt === null) ? null : 'user_unknown';
   }
 
-  async #log(
-    action: 'identity.person_linked' | 'identity.person_unlinked',
-    accountId: string,
-    personId: string,
-  ): Promise<void> {
+  /**
+   * An HR Head can decide about anyone but the people they were linked to. So whoever changes that is
+   * easy to find in the log: it has actions of its own, also if the role is still to begin.
+   */
+  async #log(what: 'linked' | 'unlinked', accountId: string, personId: string): Promise<void> {
+    const [headship] = await this.database.connection
+      .select({ id: roleGrant.id })
+      .from(roleGrant)
+      .where(
+        and(
+          eq(roleGrant.accountId, accountId),
+          eq(roleGrant.role, 'hr_head'),
+          isNull(roleGrant.withdrawnAt),
+          or(isNull(roleGrant.endsOn), gte(roleGrant.endsOn, this.clock.today())),
+        ),
+      )
+      .limit(1);
+    const isLinked = what === 'linked';
     await this.audit.recordChange({
-      action,
+      action: headship
+        ? isLinked
+          ? 'identity.hr_head_linked'
+          : 'identity.hr_head_unlinked'
+        : isLinked
+          ? 'identity.person_linked'
+          : 'identity.person_unlinked',
       recordType: 'identity.account',
       recordId: accountId,
       personId,

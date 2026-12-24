@@ -63,6 +63,25 @@ export const move = (sectionId: string, startsOn: string) => ({
   startsOn,
 });
 
+/** Calls off a planned change by its id. */
+export const callingOff = (plannedId: string) => ({
+  ...{ kind: 'calling_off', plannedId, reason: 'The Council changed its mind' },
+});
+
+/** Calls off the last planned change of this kind, which must be accepted. */
+export async function callOff(
+  head: TestClient,
+  personId: string,
+  kind: 'status' | 'category' | 'section',
+  said: object = {},
+): Promise<void> {
+  // The day does not matter.
+  const { planned } = await possible(head, personId, '2027-01-01');
+  const plan = planned.find((item: { kind: string }) => item.kind === kind);
+  if (!plan) throw new Error(`No ${kind} is planned`);
+  await record(head, personId, { ...callingOff(plan.id), ...said });
+}
+
 /** The id of a termination reason, such as `transfer_out`. */
 export async function terminationReason(browser: TestClient, code: string): Promise<string> {
   const { lists } = (await browser.get('/api/lists')).body;
