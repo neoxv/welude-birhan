@@ -81,7 +81,9 @@ test('from the register and the import to a Session that is scanned, closed and 
   await page.getByRole('button', { name: 'Set up' }).click();
   await expect(page.getByRole('status').first()).toHaveText('1 Session is set up.');
   await page.getByLabel('Program').selectOption(program);
-  await page.getByRole('link', { name: '11 Tahsas 2019 E.C., 09:00' }).click();
+  // By its row: until the list has followed the filter, other Programs have a Session at this time.
+  const row = page.getByRole('row', { name: new RegExp(program) });
+  await row.getByRole('link', { name: '11 Tahsas 2019 E.C., 09:00' }).click();
   await page.getByRole('button', { name: 'Open the Session' }).click();
   await expect(page.getByRole('table', { name: 'Not here yet' })).toContainText(fullName(hana));
   await page.getByRole('link', { name: 'Scan cards' }).click();
