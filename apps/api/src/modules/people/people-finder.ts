@@ -180,11 +180,7 @@ const isInOneOfToday = (sections: 'all' | readonly string[], today: IsoDate) => 
       .select({ id: now.id })
       .from(now)
       .where(
-        and(
-          eq(now.personId, person.id),
-          covers(today, now),
-          inArray(now.sectionId, [...sections]),
-        ),
+        and(eq(now.personId, person.id), covers(today, now), inArray(now.sectionId, [...sections])),
       ),
   );
 };

@@ -170,9 +170,7 @@ test('a Section Head reports on the people who were in the Section on the day', 
   expect(await listed(head, { day: '2026-12-21' })).toEqual(['Hana']);
   const then = await summary(head, { day: '2026-12-21' });
   expect(counts(then.total)).toEqual([1, 0, 0]);
-  expect(then.bySection).toEqual([
-    { sectionId: CHILDREN, members: 1, terminated: 0, learners: 0 },
-  ]);
+  expect(then.bySection).toEqual([{ sectionId: CHILDREN, members: 1, terminated: 0, learners: 0 }]);
   // Hana is in Juniors now, so her personal details are not for this Section Head any more.
   expect(rowsOf(then.byGender)).toEqual({ null: [1, 0, 0] });
   for (const search of [{ gender: 'female' }, { text: '0922000001' }, { maxAge: 17 }]) {

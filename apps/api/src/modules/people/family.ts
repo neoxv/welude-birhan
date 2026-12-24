@@ -119,23 +119,28 @@ export class Family {
    * Whoever sees a guardian sees that of all children the guardian looks after; whoever sees a family
    * also sees the guardians of the person themselves.
    */
-  async recordGuardianView(personId: string, seen: 'as guardian' | 'with family'): Promise<void> {
+  async recordGuardianView(
+    seenIds: string | readonly string[],
+    seen: 'as guardian' | 'with family',
+  ): Promise<void> {
+    const ids = new Set([seenIds].flat());
     const { responsible } = await this.#relationships();
-    const ties = (await this.#tiesOf(personId)).filter(
+    const ties = (await this.#tiesOf(...ids)).filter(
       (tie) =>
         (tie.isPrimaryGuardian || responsible.includes(tie.relationshipId)) &&
-        (tie.relativeId === personId || seen === 'with family'),
+        (ids.has(tie.relativeId) || seen === 'with family'),
     );
-    const concerned = await this.people.byIds(ties.map((tie) => tie.personId));
-    for (const { id, birthDate } of concerned.values()) {
-      if (!isMinor(birthDate, this.clock.today())) continue;
-      await this.audit.recordEvent({
-        action: 'family.guardian_viewed',
-        recordType: 'people.person',
-        recordId: id,
-        personId: id,
-      });
-    }
+    const concerned = await this.people.byIds([...new Set(ties.map((tie) => tie.personId))]);
+    await this.audit.recordEvents(
+      [...concerned.values()]
+        .filter(({ birthDate }) => isMinor(birthDate, this.clock.today()))
+        .map(({ id }) => ({
+          action: 'family.guardian_viewed',
+          recordType: 'people.person',
+          recordId: id,
+          personId: id,
+        })),
+    );
   }
 
   /**
@@ -659,8 +664,8 @@ export class Family {
     );
   }
 
-  /** The present ties of a person, in both directions. */
-  #tiesOf(personId: string): Promise<Tie[]> {
+  /** The present ties of these people, in both directions. */
+  #tiesOf(...personIds: string[]): Promise<Tie[]> {
     return this.database.connection
       .select({
         id: familyTie.id,
@@ -672,7 +677,7 @@ export class Family {
       .from(familyTie)
       .where(
         and(
-          or(eq(familyTie.personId, personId), eq(familyTie.relativeId, personId)),
+          or(inArray(familyTie.personId, personIds), inArray(familyTie.relativeId, personIds)),
           isNull(familyTie.endedAt),
         ),
       );

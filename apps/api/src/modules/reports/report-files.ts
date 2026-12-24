@@ -1,0 +1,126 @@
+import { Inject, Injectable, type StreamableFile } from '@nestjs/common';
+import type { Access } from '@wbssms/shared/access';
+import {
+  dateInAddisAbaba,
+  formatDate,
+  type IsoDate,
+  timeInAddisAbaba,
+} from '@wbssms/shared/calendar';
+import type { PeopleSearch } from '@wbssms/shared/people-search';
+import type { ReportFormat } from '@wbssms/shared/reports';
+import { NoAccess, requireAccess, type User } from '../../platform/access.ts';
+import { Clock } from '../../platform/clock.ts';
+import { CSV, type FileType, fileToSave, XLSX } from '../../platform/contract.ts';
+import { textsIn } from '../../platform/texts.ts';
+import { AuditTrail, type Json } from '../audit/index.ts';
+import { People, PersonalViews, type PersonOnDay } from '../people/index.ts';
+import { makeCsv } from './csv.ts';
+import { type ReportContent, type Sheet, sheetOf, type Writer } from './report-content.ts';
+import { makeReportPdf } from './report-pdf.ts';
+import { Turns } from './turns.ts';
+import { makeWorkbook } from './workbook.ts';
+
+export interface WantedFile {
+  /** Its name in the audit log, such as `member_list`. Its text is at `reports:names.<report>`. */
+  report: string;
+  format: ReportFormat;
+  /** The last day that the report is about. */
+  day: IsoDate;
+  /** What the user searched for. A typed text is logged only as having been there. */
+  search?: PeopleSearch;
+  /** Other choices, for the log. Each needs a text at `reports:fields`. Never a typed text. */
+  filters?: Record<string, Json>;
+}
+
+/** So many files are made at once. The others wait, without holding any people in memory. */
+const AT_ONCE = 2;
+
+const fileTypes: Record<ReportFormat, FileType> = { pdf: 'application/pdf', xlsx: XLSX, csv: CSV };
+
+/**
+ * Turns a report into a file to save. Every report goes through here, because nothing filters a file
+ * afterwards: this checks that the user may see everyone who is named in it, and logs what was given
+ * out before it is.
+ */
+@Injectable()
+export class ReportFiles {
+  readonly #turns = new Turns(AT_ONCE);
+
+  constructor(
+    @Inject(Clock) private readonly clock: Clock,
+    @Inject(AuditTrail) private readonly audit: AuditTrail,
+    @Inject(People) private readonly people: People,
+    @Inject(PersonalViews) private readonly views: PersonalViews,
+  ) {}
+
+  /** `contentOf` reads what is in the report. It is called once it is this file's turn. */
+  async make(
+    wanted: WantedFile,
+    { preferences: { language, calendar } }: User,
+    access: Access,
+    contentOf: (writer: Writer) => Promise<ReportContent>,
+  ): Promise<StreamableFile> {
+    if (!access.mayAnywhere('reports.view') && !access.may('reports.view_totals')) {
+      throw new NoAccess(['reports.view', 'reports.view_totals']);
+    }
+    return this.#turns.take(async () => {
+      const t = textsIn(language);
+      const writer: Writer = { t, showDate: (value) => formatDate(value, calendar, t) };
+      const content = await contentOf(writer);
+      const { detailed } = await this.#requireAccessTo(content, access);
+
+      const now = this.clock.now();
+      const madeAt = t('calendar:moment', {
+        date: writer.showDate(dateInAddisAbaba(now)),
+        time: timeInAddisAbaba(now),
+      });
+      const about: ReportContent['about'] = [
+        ...content.about,
+        [t('reports:file.made', {}), madeAt],
+      ];
+      const sheet = sheetOf({ ...content, about }, t, now);
+      const file = await made(wanted.format, sheet, madeAt);
+
+      if (detailed.length > 0) await this.views.record(...detailed);
+      await this.audit.recordEvent({
+        action: 'reports.exported',
+        details: {
+          ...{ report: wanted.report, format: wanted.format, day: wanted.day },
+          rows: sheet.tables.reduce((sum, { rows }) => sum + rows.length, 0),
+          ...(detailed.length > 0 && { withPersonalDetails: true }),
+          ...withoutText(wanted.search ?? {}),
+          ...wanted.filters,
+        },
+      });
+      const name = `${wanted.report.replaceAll('_', '-')}-${wanted.day}.${wanted.format}`;
+      return fileToSave(file, fileTypes[wanted.format], name);
+    });
+  }
+
+  /**
+   * Names are for those who may see reports of the person's Section on the day of the report. What is
+   * personal is as on record now, so that needs access to the Section of today.
+   */
+  async #requireAccessTo({ tables }: ReportContent, access: Access) {
+    const named = tables.flatMap((table) => ('people' in table ? table.people : []));
+    for (const { person } of named) {
+      requireAccess(access, 'reports.view', { sectionId: person.sectionId, personId: person.id });
+    }
+    const ids = named.filter(({ isDetailed }) => isDetailed).map(({ person }) => person.id);
+    const detailed: PersonOnDay[] = [...(await this.people.byIds(ids)).values()];
+    for (const { id, sectionId } of detailed) {
+      requireAccess(access, 'personal_details.view', { sectionId, personId: id });
+    }
+    return { detailed };
+  }
+}
+
+function made(format: ReportFormat, sheet: Sheet, madeAt: string): Buffer | Promise<Buffer> {
+  if (format === 'pdf') return makeReportPdf(sheet, madeAt);
+  return format === 'xlsx' ? makeWorkbook(sheet) : makeCsv(sheet);
+}
+
+/** The filters for the log. A typed text may be a name or a phone, so only that there was one. */
+function withoutText({ text, ...filters }: PeopleSearch): Record<string, Json> {
+  return { ...filters, ...(text !== undefined && { searchedText: true }) };
+}

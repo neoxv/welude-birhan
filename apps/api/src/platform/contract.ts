@@ -54,19 +54,24 @@ export function ReturnsNothing(): MethodDecorator {
  * For a route whose answer is a file to save: give back `fileToSave(...)`. Nothing filters what is in
  * it, so the handler itself keeps to what the user may see.
  */
-export function ReturnsFile(type: FileType): MethodDecorator {
+export function ReturnsFile(...types: FileType[]): MethodDecorator {
   return applyDecorators(
     HttpCode(HttpStatus.OK),
     ApiResponse({
       status: HttpStatus.OK,
       description: 'The file',
-      content: { [type]: { schema: { type: 'string', format: 'binary' } } },
+      content: Object.fromEntries(
+        types.map((type) => [type, { schema: { type: 'string', format: 'binary' } }]),
+      ),
     }),
     describeParameters,
   );
 }
 
-export type FileType = 'application/pdf';
+/** An Excel workbook. */
+export const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+export const CSV = 'text/csv; charset=utf-8';
+export type FileType = 'application/pdf' | typeof XLSX | typeof CSV;
 
 /** `name` ends up in the user's downloads, so it says nothing about a person. */
 export const fileToSave = (content: Buffer, type: FileType, name: string): StreamableFile =>

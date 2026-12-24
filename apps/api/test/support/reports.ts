@@ -1,3 +1,6 @@
+import { PDFiumLibrary } from '@hyzyla/pdfium';
+import { strFromU8, unzipSync } from 'fflate';
+import readExcelFile from 'read-excel-file/node';
 import type { Counts, MemberSummary } from '@wbssms/shared/reports';
 import type { TestClient } from './client.ts';
 
@@ -50,3 +53,58 @@ export const sumsOf = ({ byCategory, byStatus, bySection, byGender }: MemberSumm
       rows.reduce((sum, row) => sum + row[column as keyof Counts], 0),
     ),
   );
+
+export type ReportPath = 'members/list' | 'members/summary' | 'school/totals';
+
+export const save = (browser: TestClient, report: ReportPath, asked: object) =>
+  browser.post(`/api/reports/${report}/file`, asked);
+
+/** Saves a report that must be allowed, and gives the file. */
+export async function saved(browser: TestClient, report: ReportPath, asked: object) {
+  const { status, body, headers } = await save(browser, report, asked);
+  if (status !== 200) throw new Error(`Not saved: ${status} ${JSON.stringify(body)}`);
+  return { file: body as Uint8Array, headers };
+}
+
+type SheetCells = (string | number | null)[][];
+
+/** The sheets of an Excel file, read by a library that had no part in making it. */
+export async function readWorkbook(file: Uint8Array) {
+  const sheets = await readExcelFile(Buffer.from(file));
+  return sheets.map(({ sheet, data }) => ({ name: sheet, rows: data as SheetCells }));
+}
+
+/** Everything that is written in an Excel file. */
+export const inflated = (file: Uint8Array): string =>
+  Object.values(unzipSync(file))
+    .map((part) => strFromU8(part))
+    .join('\n');
+
+/** The rows of a CSV file, by the rules of RFC 4180. */
+export function readCsv(file: Uint8Array): string[][] {
+  const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(file);
+  if (!text.startsWith('\uFEFF')) throw new Error('Excel needs the mark at the beginning');
+  const rows: string[][] = [];
+  for (const line of text.slice(1).split('\r\n')) {
+    if (line === '') continue;
+    rows.push(
+      [...line.matchAll(/(?:^|,)(?:"((?:[^"]|"")*)"|([^",]*))/g)].map(
+        ([, quoted, plain]) => quoted?.replaceAll('""', '"') ?? plain!,
+      ),
+    );
+  }
+  return rows;
+}
+
+/** The text of each page of a PDF file, read by the program that shows PDF files in Chrome. */
+export async function readPages(file: Uint8Array): Promise<string[]> {
+  const pdfium = await PDFiumLibrary.init();
+  try {
+    const document = await pdfium.loadDocument(file);
+    const pages = [...document.pages()].map((page) => page.getText().replace(/\s+/g, ' '));
+    document.destroy();
+    return pages;
+  } finally {
+    pdfium.destroy();
+  }
+}

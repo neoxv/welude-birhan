@@ -58,5 +58,5 @@ export class TestClient {
 function bodyOf(response: Response): Promise<unknown> {
   const type = response.headers.get('content-type') ?? '';
   if (type.includes('application/json')) return response.json();
-  return type.startsWith('application/pdf') ? response.bytes() : response.text();
+  return /^(application\/(pdf|vnd)|text\/csv)/.test(type) ? response.bytes() : response.text();
 }
