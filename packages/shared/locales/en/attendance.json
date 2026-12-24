@@ -93,9 +93,11 @@
     "disconnected": "No connection",
     "start": "Start scanning",
     "startHint": "The phone asks once whether this page may use the camera. Turn the sound up: each result has its own sound.",
-    "ready": "Hold a card in front of the camera.",
+    "ready": "Show a card.",
     "checking": "Checking…",
     "several": "Several codes are in sight. Show one card at a time.",
+    "unread": "This code cannot be read. Hold the card flat and still, out of glare, or check the person in by name.",
+    "quiet": "Is a card not read? Hold it flat, a hand's width from the camera.",
     "light": "Light",
     "byName": "Check in by name",
     "toCamera": "Back to scanning",
@@ -103,6 +105,7 @@
     "checkedIn": "{{status}}, {{time}}",
     "repeat": "Already recorded at {{time}}",
     "notCounted": "Not counted again",
+    "oldCard": "This card is no longer valid. Ask for the new one.",
     "refused": "Not checked in",
     "unconfirmed": "Not confirmed",
     "showAgain": "Take the card away and show it again.",
@@ -121,6 +124,17 @@
       "busy": "The camera is not available. Close other applications that use it, then try again.",
       "failed": "The camera could not be started.",
       "decoder": "The scanner could not be loaded. Check the connection and try again."
+    },
+    "last": {
+      "title": "Last scans",
+      "repeat": "Already recorded",
+      "refused": "Not checked in: {{reason}}",
+      "reasons": {
+        "card_unknown": "Not a Member Card",
+        "card_cancelled": "Cancelled card",
+        "member_terminated": "Terminated",
+        "not_registered": "Not registered"
+      }
     }
   },
   "closing": {

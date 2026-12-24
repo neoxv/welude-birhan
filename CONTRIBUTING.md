@@ -369,7 +369,7 @@ The attendance module owns Programs, Sessions and the records of who came. Its p
 - Attendance is taken only within the window of `attendance-window.ts`, both ends included. Opening, check-in, the name search and the names for operators are refused or withheld outside it, with `attendance.too_early` or `attendance.too_late`. Do every kind of check-in through `CheckIn`, and whatever else belongs to the door through `whileOpen`.
 - The state of a Session does not change when its window ends: one left open stays Open and takes no attendance, but can still be closed. For a page, `Session.attendance` has the two moments and where the present one is.
 - Someone with `sessions.run` but without `basic_details.view` gets names only while the Session is open and within the window. The API then counts the others in `withheld`.
-- `POST /api/attendance/sessions/:id/scans` takes what a camera read. A refused card is an answer with status 200 and `outcome: 'refused'`, so that it can say whose card it is. A Session that takes no attendance is an error, as elsewhere, and so is a card that a Section Head may not know of: it gets the same 403 whatever is wrong with it.
+- `POST /api/attendance/sessions/:id/scans` takes what a camera read. A refused card is an answer with status 200 and `outcome: 'refused'`, so that it can say whose card it is. `record` in it says that the person is recorded already, perhaps by a newer card. Someone who is neither a Learner nor a Member is not named, because the name search does not find them either. A Session that takes no attendance is an error, as elsewhere, and so is a card that a Section Head may not know of: it gets the same 403 whatever is wrong with it.
 - What was scanned and the name that was searched for are in the body of a request, never in its address, and in no log.
 - Each name search is logged as `attendance.people_searched` with the number of results. The searched text is never logged. The status and reason of a record are `sensitive` in the log.
 - For a time at the school, use `momentAt('2026-12-27', '09:30')`, and `daysAfter` and `startOfWeek` to count days.
@@ -378,17 +378,19 @@ The attendance module owns Programs, Sessions and the records of who came. Its p
 
 `features/attendance/scanner/` in the web application. The picture never leaves the browser.
 
-| File         | What it does                                                                                                                                     |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `camera.tsx` | Turns the camera on and off, explains why there is none, and says several times a second which codes are in sight                                |
-| `decoder.ts` | Reads the codes with `zxing-wasm`, whose `.wasm` file is built into our own application. Without `locateFile` it would come from a public server |
-| `scans.ts`   | Makes one scan of each time a card is shown, sends one at a time and waits at most 8 seconds. So an answer always belongs to the card shown last |
-| `result.tsx` | Says what came of it. Only an answer of the server that fits the contract is a success; everything else is "Not confirmed"                       |
-| `sounds.ts`  | A sound for each kind of result. Browsers play them only after a tap                                                                             |
+| File             | What it does                                                                                                                                                                                                    |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `camera.tsx`     | Turns the camera on and off, explains why there is none, and says several times a second which codes are in sight                                                                                               |
+| `decoder.ts`     | Reads the codes with `zxing-wasm`, whose `.wasm` file is built into our own application. Without `locateFile` it would come from a public server. Also says if something like a code cannot be read             |
+| `scans.ts`       | Makes one scan of each time a card is shown, sends one at a time and waits at most 8 seconds. So an answer always belongs to the card shown last. Its constants say when a result goes and when there is a hint |
+| `last-scans.tsx` | The last three scans, kept only while the page is open. They are shown in the place of a result, because the picture must keep its size: a code that is cut off cannot be read                                  |
+| `result.tsx`     | Says what came of it. Only an answer of the server that fits the contract is a success; everything else is "Not confirmed"                                                                                      |
+| `sounds.ts`      | A sound for each kind of result. Browsers play them only after a tap                                                                                                                                            |
 
 - `zxing-wasm` brings only its own licence. Those of zxing-cpp and whatever else is compiled into the `.wasm` file are in `third-party/`; look there after a large update.
 - The proxy allows the camera with `Permissions-Policy`. A Content-Security-Policy, if one is added, needs `script-src 'self' 'wasm-unsafe-eval'`.
 - Browser tests: `installCamera(page)` in `e2e/support/camera.ts` gives a page a camera, `hold(page, picture)` holds a card to it, `pictureOfCard(pdf)` makes the picture from a printed card, and `heard(page)` has the tones. One test uses Chromium's own camera with a film.
+- A result goes 4 seconds after its card was last in sight, or 2 if a code that cannot be read is there instead, and at once when the connection is lost. A failed scan stays then, because it says so itself. The next card that can be read replaces a result at once, so none of this holds up a queue.
 - `npm run test:api -- busy-door` measures scans with 5,000 people and 20 staff at work.
 - `docs/scanner-trial.md` says how to try it with a real phone.
 
