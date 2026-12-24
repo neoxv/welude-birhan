@@ -1,5 +1,5 @@
 import type { AttendanceStatus, CheckInMethod, CheckInReason } from '@wbssms/shared/attendance';
-import { boolean, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { bigint, boolean, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 const attendance = pgSchema('attendance');
 
@@ -39,6 +39,8 @@ export const record = attendance.table('record', {
 
 export const correction = attendance.table('correction', {
   id: uuid('id').primaryKey(),
+  /** The order in which they were made. */
+  sequence: bigint('sequence', { mode: 'number' }).generatedAlwaysAsIdentity(),
   recordId: uuid('record_id').notNull(),
   oldStatus: text('old_status').$type<AttendanceStatus>(),
   newStatus: text('new_status').$type<AttendanceStatus>(),
