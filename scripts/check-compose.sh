@@ -43,13 +43,19 @@ expect 'the web application answers' 200 "$(status "$site/login")"
 page() { curl --silent --cacert "$work/root.crt" "$@"; }
 expect 'the proxy leaves the camera to the scanner' 'camera=(self), microphone=(), geolocation=()' \
   "$(page --output /dev/null --write-out '%header{permissions-policy}' "$site/login")"
-script=$(page "$site/login" | grep --only-matching --max-count 1 '/assets/index-[^"]*\.js')
-decoder=$(page "$site$script" | grep --only-matching 'zxing_reader-[^"`]*\.wasm' | head -1)
+found() { # what, name: fails with a message if a search below has found nothing
+  if [ -n "$2" ]; then echo "ok: $1 is $2"; else echo "FAILED: $1 was not found"; exit 1; fi
+}
+script=$(page "$site/login" | grep --only-matching --max-count 1 '/assets/index-[^"]*\.js' || true)
+found 'the script of the web application' "$script"
+# It holds a NUL byte, so without --text GNU grep takes it for a binary file and prints no match.
+decoder=$(page "$site$script" | grep --text --only-matching 'zxing_reader-[^"`]*\.wasm' | head -1 || true)
+found 'the decoder of the scanner' "$decoder"
 expect 'the decoder of the scanner comes from here' '200 application/wasm' \
   "$(page --output /dev/null --write-out '%{http_code} %{content_type}' "$site/assets/$decoder")"
 expect 'the licences of others are served' '200 text/plain; charset=utf-8' \
   "$(page --output "$work/notices" --write-out '%{http_code} %{content_type}' "$site/third-party-notices.txt")"
-expect 'the licence of the decoder is among them' 1 "$(grep --count --line-regexp zxing-cpp "$work/notices")"
+expect 'the licence of the decoder is among them' 1 "$(grep --text --count --line-regexp zxing-cpp "$work/notices")"
 expect 'the API reaches its database' 200 "$(status "$site/api/health")"
 expect 'nobody is signed in' 401 "$(status "$site/api/session")"
 expect 'the database keeps the values of a row out of its log' terse \
