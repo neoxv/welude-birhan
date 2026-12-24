@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import MembershipModule from '../membership/index.ts';
 import PeopleModule from '../people/index.ts';
 import SettingsModule from '../settings/index.ts';
 import { FileReader } from './file-reader.ts';
@@ -8,7 +9,7 @@ import { RowChecks } from './row-checks.ts';
 import { Templates } from './template.ts';
 
 @Module({
-  imports: [PeopleModule, SettingsModule],
+  imports: [MembershipModule, PeopleModule, SettingsModule],
   controllers: [ImportController],
   providers: [FileReader, Imports, RowChecks, Templates],
 })

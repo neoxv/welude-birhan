@@ -505,28 +505,34 @@ In API tests, `support/attendance.ts` has `createProgram`, `createSession`, `ope
 
 The import module owns the files in which volunteers typed paper forms: the template, the check, and the holding area (`import.batch`, `import.row`, `import.possible_duplicate`). **Checking never touches the register.** Committing a file is ticket #23.
 
-| File              | What it does                                                                                                                                                           |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `workbook.ts`     | Reads an `.xlsx` file that may be hostile. Decides by content, not by name; refuses macros, embedded files, DOCTYPE and more than 64 MB unpacked; never runs a formula |
-| `file-reader.ts`  | Runs it in a worker thread, two at once, each with a limit of time and memory, so that a bad file costs only itself                                                    |
-| `people-sheet.ts` | Finds the sheet, its headings and its rows, and leaves out the example of the template                                                                                 |
-| `read-row.ts`     | Turns the cells of a row into what registration would be sent, and names each cell that cannot be read                                                                 |
-| `row-checks.ts`   | Applies the rules of the register, and compares everyone with the register and with each other                                                                         |
-| `template.ts`     | Makes the template from `ImportColumn`, the translation files, and the lists and Sections of today                                                                     |
+| File              | What it does                                                                                                                                                                                                                                                                                      |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `workbook.ts`     | Reads an `.xlsx` file that may be hostile. Decides by content, not by name; refuses macros, embedded files, DOCTYPE, columns beyond the last of Excel, and more than 64 MB, 500,000 cells or 20,000 merges; never runs a formula. A cell that is damaged is a problem of its row, not of the file |
+| `file-reader.ts`  | Runs it in a worker thread, two at once, each with a limit of 10 seconds and of memory, so that a bad file costs only itself                                                                                                                                                                      |
+| `people-sheet.ts` | Finds the sheet, its headings and its rows, and leaves out the example of the template                                                                                                                                                                                                            |
+| `read-row.ts`     | Turns the cells of a row into what registration would be sent, and names each cell that cannot be read                                                                                                                                                                                            |
+| `row-checks.ts`   | Applies the rules of the register, and compares everyone with the register and with each other                                                                                                                                                                                                    |
+| `template.ts`     | Makes the template from `ImportColumn`, the translation files, and the lists and Sections of today                                                                                                                                                                                                |
 
 - **There are no rules of its own.** `NewcomerChecks` of the people module and `newcomer-rules.ts` are what registration uses; `checkExistingMember` of the membership module puts the rules for Forms, `StatusDecision` and `placeFor` together for someone who is a Member already; `Duplicates.known()` decides who may be the same. A new rule belongs there, and the import then has it as well.
 - **A column** is a value of `ImportColumn` with a name, an explanation and a need in both `import.json` files. The heading in the file is the English name.
 - **A problem** is a column and a code, never the value. Its text is at `<area>:errors.<reason>`, also for the refusals of the people and membership modules.
 - **What is known only roughly**: joining and a Status get a day in that year which the rules allow. Regular since gets the last day, so that nobody becomes Special Regular too early.
-- **States**: `error` before `duplicate` before `ready`, so each row counts once. A guardian with the very names and a phone of an adult in the register or the file is taken for them without a question (`isSame`), so that brothers and sisters share one.
+- **States**: `error` before `duplicate` before `ready`, so each row counts once.
+- **The guardian** in a row is taken for someone else without a question (`isSame`), so that brothers and sisters share one, only if exactly one person is alike, with the very names and a phone in common, on record or in a row without errors, and could be the parent by age (`couldBeParent` of the people module). Otherwise it is a question, also about two people whom an officer told apart. Two people who name each other as the guardian are an error in both rows.
+- **Old paper IDs** are compared by `paperIdKey`, only here. The same one on two people is a question for the officer (`old_paper_id`), and so is a Member Number typed as one (`member_number`). Registration does not ask about them.
+- **Dates**: `ImportRow.dates` has each date as it was understood, worked out from the cells when the rows are read. `asGregorian` is there if it makes sense only as a Gregorian date.
 - **Who may see it**: Records and HR Officers of the whole school, with `import.upload`. An upload, each view of rows and each download is logged with the id of the batch. The name of the file may name a person, so it is never logged.
 - **Speed**: `npm run test:api -- large-file` checks 5,000 rows while others register people.
 
 For whoever commits a file (#23):
 
-- `row.record` has `{ person, member }`: what `POST /api/people` takes, and the standing of an existing Member or null. It is null for a row with errors. `member` has the days to record.
+- `row.record` has `{ person, member }`, as before the fixes to #22: what `POST /api/people` takes, and the standing of an existing Member or null. It is null for a row with errors. `member` has the days to record.
 - The tables grant only `SELECT` and `INSERT`. Add the columns for the Person, the decisions about duplicates and who committed, with `UPDATE` on those columns.
 - The check is of its own day, and people are registered after it. Ask again within `Duplicates.recording`, with every rule.
+- `possible_duplicate.reasons` can also hold `old_paper_id` and `member_number`. Registration does not ask about these, so a commit has to: compare with `Memberships.papers()` again.
+- `possible_duplicate` can name a later row, also for `isSame`. A guardian with a question has no answer in `record`; the row waits until the officer says who it is.
+- Two adults cannot be each other's guardian: the register allows one tie between two people. Within one file this is an error; a commit can still meet it with someone on record.
 - Record the people of the chosen rows before their guardians, because a guardian may have a row of their own. If that row is not committed, the guardian is recorded as someone new.
 - A row lists at most 20 people whom it resembles, and has the notice `more_duplicates` if there are more.
 - When a Special Regular Member became one is not in the file, only since when they are Regular.

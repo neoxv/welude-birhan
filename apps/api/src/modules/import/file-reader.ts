@@ -11,9 +11,9 @@ const PROGRAM = new URL(
   import.meta.url.endsWith('.ts') ? './reading.worker.ts' : './reading.worker.js',
   import.meta.url,
 );
-/** A full template of 5,000 rows takes one or two seconds. */
-const TIME_LIMIT = 30_000;
-const MEMORY_LIMIT_MB = 512;
+/** A full template of 5,000 rows takes about a second, and several on a slow or busy computer. */
+const TIME_LIMIT = 10_000;
+const MEMORY_LIMIT_MB = 384;
 const FILES_AT_ONCE = 2;
 
 /**

@@ -35,7 +35,8 @@ export class UnusableFile extends Error {
 }
 
 /** Why a cell cannot be read as it was meant. */
-export type Trouble = 'formula' | 'cell_error' | 'changed_to_date' | 'changed_number' | 'merged';
+export type Trouble =
+  'formula' | 'cell_error' | 'cell_damaged' | 'changed_to_date' | 'changed_number' | 'merged';
 
 /** The text in a cell, tidied, or what is wrong with it. */
 export type Cell = string | { trouble: Trouble };
@@ -53,14 +54,31 @@ export interface Sheet {
   rows: Row[];
   /** There were more rows than anyone needs. */
   isCutOff: boolean;
-  merges: { fromRow: number; toRow: number; fromColumn: number; toColumn: number }[];
+  merges: Range[];
 }
 
-/** All parts of the file together, unpacked. A full template of 5,000 rows takes about 15 MB. */
+export interface Range {
+  fromRow: number;
+  toRow: number;
+  fromColumn: number;
+  toColumn: number;
+}
+
+/**
+ * All parts of the file together, unpacked, and also all that is read of them, for a part can be used
+ * more than once. A full template of 5,000 rows takes about 15 MB.
+ */
 const MAX_UNPACKED = 64 * 1024 * 1024;
 /** Longer than any detail may be, so that a longer text is still found to be too long. */
 const MAX_TEXT = 1_000;
 const MAX_ROW_NUMBER = 1_048_576;
+const MAX_COLUMNS = 16_384;
+/** Those that are not empty, in the rows that are kept. A full template has 240,000. */
+const MAX_CELLS = 500_000;
+/** Merged cells and array formulas. */
+const MAX_RANGES = 20_000;
+/** The longest that a spreadsheet can have. */
+const MAX_FORMAT = 255;
 /** One long text can be used in every cell, so the whole is limited as well. */
 const MAX_TEXT_IN_ALL = 20_000_000;
 
@@ -83,6 +101,8 @@ export function readWorkbook(file: Uint8Array, maxRows: number): Sheet[] {
     strings: strings ? readSharedStrings(parts, strings.path) : [],
     isDate: styles ? readDateStyles(parts, styles.path) : [],
     textLeft: MAX_TEXT_IN_ALL,
+    cellsLeft: MAX_CELLS,
+    rangesLeft: MAX_RANGES,
   };
   const worksheets = parts.targetsOf(workbookPath, '/worksheet');
   return sheetIds.flatMap((id) => {
@@ -98,6 +118,7 @@ type OnTag = (tag: string, attributes: Attributes) => void;
 class Parts {
   readonly #file: Uint8Array;
   readonly #names = new Set<string>();
+  #left = MAX_UNPACKED;
 
   constructor(file: Uint8Array) {
     // Old Excel files, and new ones with a password, are in a container of another kind.
@@ -167,17 +188,31 @@ class Parts {
     parser.on('closeTag', (name) => onClose(withoutPrefix(name)));
     parser.on('text', (text, decode) => onText(decode(text)));
     parser.on('cdata', (text) => onText(text));
-    parser.parse(this.#read(path).replace(/^\uFEFF/, ''));
+    parser.parse(
+      this.#read(path)
+        .replace(/^\uFEFF/, '')
+        .replace(REFERENCE, possible),
+    );
   }
 
   #read(path: string): string {
     const unpacked = unzipSync(this.#file, { filter: ({ name }) => name === path })[path];
     if (!unpacked) throw new UnusableFile('damaged');
+    this.#left -= unpacked.length;
+    if (this.#left < 0) throw new UnusableFile('too_large');
     return strFromU8(unpacked);
   }
 }
 
 const CONTENT_TYPES = '[Content_Types].xml';
+
+/** A character by its number. One that does not exist would otherwise make the whole file unreadable. */
+const REFERENCE = /&#(?:x([\da-f]+)|(\d+));/gi;
+const possible = (reference: string, hex?: string, decimal?: string): string => {
+  const code = hex ? parseInt(hex, 16) : Number(decimal);
+  const isCharacter = code >= 0x20 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff);
+  return isCharacter ? reference : ' ';
+};
 
 const startsWith = (file: Uint8Array, bytes: number[]) =>
   bytes.every((byte, index) => file[index] === byte);
@@ -237,7 +272,9 @@ const tidied = (text: string): string =>
     .replace(/[\u00AD\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '')
     .replace(/[\s\p{Control}]+/gu, ' ')
     .trim()
-    .slice(0, MAX_TEXT);
+    .slice(0, MAX_TEXT)
+    // Halves of characters, also from cutting. The database takes none.
+    .replace(/\p{Surrogate}/gu, '');
 
 /** For each cell style, whether it shows a number as a date or a time. */
 function readDateStyles(parts: Parts, path: string): boolean[] {
@@ -255,7 +292,11 @@ function readDateStyles(parts: Parts, path: string): boolean[] {
       if (tag === 'xf' && isInCells) {
         const { numFmtId = '0' } = attributes();
         const format = custom.get(numFmtId);
-        styles.push(format === undefined ? isBuiltInDate(Number(numFmtId)) : showsDate(format));
+        styles.push(
+          format === undefined
+            ? isBuiltInDate(Number(numFmtId))
+            : showsDate(format.slice(0, MAX_FORMAT)),
+        );
       }
     },
     (tag) => {
@@ -278,6 +319,8 @@ interface Context {
   strings: string[];
   isDate: boolean[];
   textLeft: number;
+  cellsLeft: number;
+  rangesLeft: number;
 }
 
 function readSheet(parts: Parts, path: string, context: Context): Sheet {
@@ -287,6 +330,17 @@ function readSheet(parts: Parts, path: string, context: Context): Sheet {
   let column = -1;
   let cell = { type: '', style: 0, value: '', hasFormula: false };
   let isValue = false;
+  const filledByFormulas: Range[] = [];
+  const rangeOf = (reference: string): Range => {
+    context.rangesLeft -= 1;
+    if (context.rangesLeft < 0) throw new UnusableFile('too_large');
+    const [from = '', to = from] = reference.split(':');
+    const [first, last] = [placeOf(from), placeOf(to)];
+    return {
+      ...{ fromRow: first.row, toRow: last.row },
+      ...{ fromColumn: first.column, toColumn: last.column },
+    };
+  };
 
   parts.parse(
     path,
@@ -305,25 +359,22 @@ function readSheet(parts: Parts, path: string, context: Context): Sheet {
         case 'c': {
           const { r, t = 'n', s = '0' } = attributes();
           column = r === undefined ? column + 1 : placeOf(r).column;
+          if (column >= MAX_COLUMNS) throw new UnusableFile('damaged');
           cell = { type: t, style: Number(s), value: '', hasFormula: false };
           break;
         }
         case 'v':
           isValue = true;
           break;
-        case 'f':
+        case 'f': {
           cell.hasFormula = true;
+          // One formula can fill other cells too, which then look as if someone had typed them.
+          const { t, ref } = attributes();
+          if (ref && (t === 'array' || t === 'dataTable')) filledByFormulas.push(rangeOf(ref));
           break;
-        case 'mergeCell': {
-          const [from = '', to = from] = (attributes().ref ?? '').split(':');
-          const [first, last] = [placeOf(from), placeOf(to)];
-          sheet.merges.push({
-            fromRow: first.row,
-            toRow: last.row,
-            fromColumn: first.column,
-            toColumn: last.column,
-          });
         }
+        case 'mergeCell':
+          sheet.merges.push(rangeOf(attributes().ref ?? ''));
       }
     },
     (tag) => {
@@ -332,7 +383,11 @@ function readSheet(parts: Parts, path: string, context: Context): Sheet {
       if (tag === 'c') {
         const inlineText = inline.take();
         const read = valueOf(cell, inlineText, context);
-        if (read !== '') row.cells.set(column, read);
+        if (read !== '') {
+          row.cells.set(column, read);
+          if (!sheet.isCutOff) context.cellsLeft -= 1;
+        }
+        if (context.cellsLeft < 0) throw new UnusableFile('too_large');
         if (typeof read === 'string') context.textLeft -= read.length;
         if (context.textLeft < 0) throw new UnusableFile('too_large');
       }
@@ -346,6 +401,15 @@ function readSheet(parts: Parts, path: string, context: Context): Sheet {
       else inline.add(text);
     },
   );
+  for (const { fromRow, toRow, fromColumn, toColumn } of filledByFormulas) {
+    for (const { number, cells } of sheet.rows) {
+      if (number > toRow) break;
+      if (number < fromRow) continue;
+      for (const place of cells.keys()) {
+        if (place >= fromColumn && place <= toColumn) cells.set(place, { trouble: 'formula' });
+      }
+    }
+  }
   return sheet;
 }
 
@@ -364,11 +428,8 @@ function valueOf(
   if (type === 'inlineStr') return inlineText;
   if (value.trim() === '') return '';
   switch (type) {
-    case 's': {
-      const text = strings[whole(value)];
-      if (text === undefined) throw new UnusableFile('damaged');
-      return text;
-    }
+    case 's':
+      return strings[Number(value)] ?? { trouble: 'cell_damaged' };
     case 'str':
       return tidied(value);
     case 'b':
@@ -379,7 +440,7 @@ function valueOf(
       return { trouble: 'changed_to_date' };
     default: {
       const number = Number(value);
-      if (!Number.isFinite(number)) throw new UnusableFile('damaged');
+      if (!Number.isFinite(number)) return { trouble: 'cell_damaged' };
       if (isDate[style]) return { trouble: 'changed_to_date' };
       // Excel keeps 15 digits, and turns the rest into zeros.
       return Math.abs(number) >= 1e15 ? { trouble: 'changed_number' } : String(number);
