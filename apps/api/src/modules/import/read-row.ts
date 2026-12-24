@@ -1,6 +1,6 @@
-import type { IsoDate, RecordedDate } from '@wbssms/shared/calendar';
+import { type IsoDate, monthsAfter, type RecordedDate } from '@wbssms/shared/calendar';
 import { Explanation } from '@wbssms/shared/decisions';
-import type { ImportColumn } from '@wbssms/shared/import';
+import type { ImportColumn, ImportDate } from '@wbssms/shared/import';
 import { Reference } from '@wbssms/shared/membership';
 import { type Names, NewPerson, PersonName, PhoneNumber } from '@wbssms/shared/people';
 import { EnglishText } from '@wbssms/shared/text';
@@ -85,7 +85,7 @@ export function readRow(row: PeopleRow, offers: Offers, today: IsoDate): ReadRow
     },
     family: readFamily(cells, offers),
   });
-  return { cells, person, names, birthDate, member: readMember(cells, offers) };
+  return { cells, person, names, birthDate, member: readMember(cells, offers, today) };
 }
 
 /** Stand-ins for what is wrong, to which no rule objects. A row that has them never leaves here. */
@@ -156,7 +156,7 @@ function readFamily(cells: Cells, offers: Offers) {
   };
 }
 
-function readMember(cells: Cells, offers: Offers): ExistingMember | undefined {
+function readMember(cells: Cells, offers: Offers, today: IsoDate): ExistingMember | undefined {
   const category = cells.choice('category', offers.category);
   const status = cells.choice('status', offers.status);
   const typed = {
@@ -184,12 +184,43 @@ function readMember(cells: Cells, offers: Offers): ExistingMember | undefined {
     return undefined;
   }
   cells.require('yearJoined');
+  if (cells.gregorianDate('statusUntil', latestFor('statusUntil', today))) {
+    if (!cells.hasProblem('statusUntil')) cells.refuse('statusUntil', 'gregorian_date');
+  }
   const { joinedOn } = typed;
   if (!category || !joinedOn || cells.hasProblem('status')) return undefined;
   const present = status ?? (category === 'candidate' ? 'probation' : 'active');
   refuseOthers(cells, onlyForCategories, category, 'not_for_category');
   refuseOthers(cells, onlyForStatuses, present, 'not_for_status');
   return { ...typed, category, joinedOn, status: present };
+}
+
+const DATES = [
+  'birthDate',
+  'estimatedAge',
+  'consentDate',
+  'yearJoined',
+  'regularSince',
+  'statusSince',
+  'statusUntil',
+] as const satisfies ImportColumn[];
+
+/** A Status can end some years from now. Everything else has happened. */
+const latestFor = (column: ImportColumn, today: IsoDate): IsoDate =>
+  column === 'statusUntil' ? monthsAfter(today, 5 * 12) : today;
+
+/** The dates in a row as `readRow` understood them on that day, right or wrong. */
+export function datesIn(row: PeopleRow['cells'], day: IsoDate): ImportDate[] {
+  const cells = new Cells(row, day);
+  return DATES.flatMap((column) => {
+    const isAge = column === 'estimatedAge';
+    const date = (isAge ? cells.age(column) : cells.date(column)) ?? null;
+    const asGregorian = isAge
+      ? null
+      : (cells.gregorianDate(column, latestFor(column, day)) ?? null);
+    const isReadable = date || asGregorian || !cells.hasReason(column, 'date_wrong');
+    return cells.typed(column) !== undefined && isReadable ? [{ column, date, asGregorian }] : [];
+  });
 }
 
 function refuseOthers(

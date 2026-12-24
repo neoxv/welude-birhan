@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { RecordedDate } from './calendar.ts';
 import { DuplicateReason } from './duplicates.ts';
 import { MissingDetail, PersonSummary } from './people.ts';
 
@@ -80,6 +81,7 @@ export const ImportProblemReason = z.enum([
   'not_yes_or_no',
   'date_wrong',
   'full_date_wrong',
+  'gregorian_date',
   'no_such_day',
   'no_such_month',
   'year_out_of_range',
@@ -152,6 +154,16 @@ export const ImportDuplicate = z.object({
 });
 export type ImportDuplicate = z.infer<typeof ImportDuplicate>;
 
+/** A date in a row. All are to be typed in the Ethiopian calendar. */
+export const ImportDate = z.object({
+  column: ImportColumn,
+  /** As it was understood. Null if the Ethiopian calendar has no such date. */
+  date: RecordedDate.nullable(),
+  /** The same digits as a Gregorian date, if they make sense only so. Null otherwise. */
+  asGregorian: RecordedDate.nullable(),
+});
+export type ImportDate = z.infer<typeof ImportDate>;
+
 export const ImportRow = z.object({
   id: z.uuid(),
   /** As the spreadsheet counts. */
@@ -164,6 +176,7 @@ export const ImportRow = z.object({
   /** What would make the profile incomplete. Empty for a row with errors. */
   missing: z.array(MissingDetail),
   duplicates: z.array(ImportDuplicate),
+  dates: z.array(ImportDate),
 });
 export type ImportRow = z.infer<typeof ImportRow>;
 
