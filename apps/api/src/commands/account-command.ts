@@ -6,7 +6,7 @@ import { NewPassword, Username } from '@wbssms/shared/identity';
 import { z } from 'zod';
 import { createRootModule } from '../create-app.ts';
 import { Accounts } from '../modules/identity/index.ts';
-import { type Config, readConfig, warnOfTrialKey } from '../platform/config.ts';
+import { type Config, readConfig, warnOfTrialSettings } from '../platform/config.ts';
 import { logUncaughtErrors, SafeLogger } from '../platform/safe-log.ts';
 
 const Credentials = z.object({ username: Username, password: NewPassword });
@@ -21,7 +21,7 @@ export async function askCredentials(): Promise<
 > {
   logUncaughtErrors();
   const config = readConfig();
-  warnOfTrialKey(config);
+  warnOfTrialSettings(config);
   const given = {
     username: process.argv[2] ?? (await ask('Username: ')),
     password: await ask('New password: ', { hidden: true }),

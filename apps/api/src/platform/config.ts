@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-/** The default in compose.yaml. Everyone can read it there, so it protects nothing. */
+/** The defaults in compose.yaml. Everyone can read them there, so they protect nothing. */
+const TRIAL_DATABASE_PASSWORD = 'local-trial-only';
 const TRIAL_ENCRYPTION_KEY = Buffer.alloc(32, 'local-trial-only');
 
 const Environment = z.object({
@@ -29,10 +30,16 @@ export function readConfig(environment: NodeJS.ProcessEnv = process.env): Config
   };
 }
 
-/** For everything that whoever runs the server starts, so that nobody goes on with it unnoticed. */
-export function warnOfTrialKey({ encryptionKey }: Config): void {
-  if (!encryptionKey.equals(TRIAL_ENCRYPTION_KEY)) return;
-  console.warn(
-    'WARNING: ENCRYPTION_KEY is the public trial key, so encrypted values are not secret. Set a key of your own before anything real is entered. See .env.example.',
-  );
+/** For everything that whoever runs the server starts, so that nobody goes on with them unnoticed. */
+export function warnOfTrialSettings({ databaseUrl, encryptionKey }: Config): void {
+  const warn = (problem: string) =>
+    console.warn(`WARNING: ${problem} before anything real is entered. See .env.example.`);
+  if (encryptionKey.equals(TRIAL_ENCRYPTION_KEY)) {
+    warn(
+      'ENCRYPTION_KEY is the public trial key, so encrypted values are not secret. Set a key of your own',
+    );
+  }
+  if (new URL(databaseUrl).password === TRIAL_DATABASE_PASSWORD) {
+    warn('The database has the public trial password. Choose passwords of your own for it');
+  }
 }

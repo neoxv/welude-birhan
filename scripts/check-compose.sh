@@ -11,7 +11,9 @@ daily_jobs() { # They begin once the API answers.
   done
   echo 'not done'
 }
-trial_key_warnings() { docker compose logs api | grep --count 'public trial key' || true; }
+trial_warnings() { # key or password
+  docker compose logs api | grep --count "public trial $1" || true
+}
 
 start
 
@@ -40,7 +42,8 @@ expect 'the database keeps the values of a row out of its log' terse \
   "$(docker compose exec --no-TTY db psql --username wbssms_owner --dbname wbssms --tuples-only --no-align \
     --command 'SHOW log_error_verbosity')"
 expect 'the API does the daily jobs by itself' 'done' "$(daily_jobs)"
-expect 'no warning about the trial key with a key of our own' 0 "$(trial_key_warnings)"
+expect 'no warning about the trial key with a key of our own' 0 "$(trial_warnings key)"
+expect 'no warning about the trial password with passwords of our own' 0 "$(trial_warnings password)"
 
 credentials='{"username":"almaz","password":"made-up-passphrase"}'
 sign_in() { status --header 'content-type: application/json' --data "$credentials" "$site/api/session"; }
@@ -66,5 +69,6 @@ expect 'the old password no longer works' 401 "$(sign_in)"
 credentials='{"username":"almaz","password":"another-passphrase"}'
 expect 'the new password works' 201 "$(sign_in)"
 
-ENCRYPTION_KEY='' docker compose up --detach --wait
-expect 'the API warns about the trial key' 1 "$(trial_key_warnings)"
+ENCRYPTION_KEY='' DATABASE_APP_PASSWORD='' docker compose up --detach --wait
+expect 'the API warns about the trial key' 1 "$(trial_warnings key)"
+expect 'the API warns about the trial password' 1 "$(trial_warnings password)"

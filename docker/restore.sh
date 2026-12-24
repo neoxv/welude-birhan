@@ -35,7 +35,7 @@ fi
   refuse 'This is not a backup of the system.'
 }
 
-kept="${present}_before_$(date -u +%Y%m%d%H%M%S)"
+kept="${present}_before_$(TZ=EAT-3 date +%Y%m%d%H%M%S)"
 # Both or neither, so that there is always a database with the right name.
 sql "BEGIN; ALTER DATABASE $present RENAME TO $kept; ALTER DATABASE $incoming RENAME TO $present; COMMIT"
 echo "Restored $(basename "$file"). Now start the system: docker compose up --detach --wait"
