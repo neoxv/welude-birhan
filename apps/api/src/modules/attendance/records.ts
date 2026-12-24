@@ -46,7 +46,7 @@ export class Records {
       .from(correction)
       .innerJoin(record, eq(record.id, correction.recordId))
       .where(eq(record.sessionId, sessionId))
-      .orderBy(asc(correction.correctedAt));
+      .orderBy(asc(correction.sequence));
     const byPerson = new Map<string, Correction[]>();
     for (const { personId, made } of rows) {
       byPerson.set(personId, [
