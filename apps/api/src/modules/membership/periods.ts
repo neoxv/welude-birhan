@@ -71,11 +71,11 @@ export class Periods {
     return found.map(onRecord);
   }
 
-  /** Gives the Membership a Category from this day on. */
+  /** Gives the Membership a Category from this day on. It may also come by age, without any paper. */
   async setCategory(
     membershipId: string,
     category: { category: Category; startsOn: IsoDate },
-    source: Source,
+    source: Source | 'age',
   ): Promise<void> {
     const before = await this.categories(membershipId);
     const change: [CategoryPeriod] = [{ ...category, ...newPeriod(source, category.startsOn) }];
@@ -83,9 +83,9 @@ export class Periods {
     await this.saveCategories(
       membershipId,
       before,
-      'formId' in source
-        ? withChangeBeforePlans(before, change, today)
-        : withChange(before, change, today),
+      source !== 'age' && 'decisionId' in source
+        ? withChange(before, change, today)
+        : withChangeBeforePlans(before, change, today),
     );
   }
 
@@ -166,10 +166,14 @@ function endsWithoutForm(plan: [StatusPeriod, ...StatusPeriod[]]): typeof plan {
   return [first, { ...first, id: randomUUID(), status: 'active', startsOn, probationEndsOn: null }];
 }
 
-function newPeriod(source: Source, startsOn: IsoDate) {
+function newPeriod(source: Source | 'age', startsOn: IsoDate) {
+  const period = { id: randomUUID(), startsOn, endsOn: null, replacedBy: null };
+  if (source === 'age') {
+    return { ...period, changeId: period.id, changedOn: startsOn, formId: null, decisionId: null };
+  }
   const isForm = 'formId' in source;
   return {
-    ...{ id: randomUUID(), startsOn, endsOn: null, replacedBy: null },
+    ...period,
     changeId: isForm ? source.formId : source.decisionId,
     changedOn: isForm ? source.filedOn : startsOn,
     formId: isForm ? source.formId : null,

@@ -59,7 +59,9 @@ function Why({ item }: { item: TimelineItem }) {
   const { t } = useTranslation();
   const { kind, form, isAutomatic, decision, calledOff } = item;
   if (form) return t(`membership:forms.${form}`);
-  if (isAutomatic) return t('membership:timeline.automatic');
+  if (isAutomatic) {
+    return t(`membership:timeline.${kind === 'category' ? 'turned18' : 'automatic'}`);
+  }
   if (decision) {
     return (
       <>

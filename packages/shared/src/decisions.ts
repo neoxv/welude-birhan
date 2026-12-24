@@ -184,7 +184,7 @@ export const TimelineItem = z.object({
   endsOn: IsoDate.nullable(),
   /** Another change took its place before it began, so it never applied. */
   isReplaced: z.boolean(),
-  /** It began by itself, after a Status whose end was known. */
+  /** It began by itself: a Status after one whose end was known, or a Category by turning 18. */
   isAutomatic: z.boolean(),
   /** The Form that led to it, if one did. */
   form: FormType.nullable(),

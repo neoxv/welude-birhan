@@ -68,6 +68,16 @@ Copy `identity/session.controller.ts`. In short:
 - Drizzle wraps database errors: the PostgreSQL code is in `error.cause.code` (`23505` duplicate, `23P01` overlap). To turn one into a refusal, name the constraint in the migration and ask `violates(error, 'section_letter_unique')` from `platform/database/violation.ts`.
 - Never use the database's `now()`; pass `clock.now()`. The day at the school is `clock.today()`: until 03:00 in Addis Ababa, the UTC date is still yesterday.
 
+### Daily jobs
+
+Prefer a rule that gives the right answer for any day, such as a Status stored together with the one that follows, or a list that is worked out when it is asked for. If something has to be written on a certain day, register it with `DailyJobs` from `platform/daily-jobs.ts`; no import into your Nest module is needed.
+
+- `main.ts` starts the jobs together with the API, so in Compose too. They run at once, and then within ten minutes after each midnight in Addis Ababa. If one fails, all are run again every ten minutes until none does. The log says `Daily jobs done for 2026-12-24`. The commands and the test systems do not start them.
+- A job finds out by itself what is left to do. It may run twice on a day, in two copies of the API at once, and for the first time after days when the server was off. So lock each record, look again whether it still needs the change, and date the change from the day on which it was due. Use a transaction for each record, so that one with a problem does not hold up the others.
+- The audit log says that the system did it, because no user is behind it.
+
+In API tests, `system.runDailyJobs()` does what the real system does once a day, and `system.startCopy()` gives a second copy of the API on the same database.
+
 ## Access
 
 `packages/shared/src/access.ts` holds the spec's access table: which role has which permission, such as `personal_details.view`. The API and the web application both use it. A role can do nothing that is not listed there. If a ticket needs a permission that is missing, add it there and to `access-table.test.ts`.
@@ -294,6 +304,19 @@ await this.memberships.file(personId, form, access, { joinedOn }); // for an imp
 - An administrator chooses a hyphen before the count or none, and 4 to 6 digits. The letter and the year always stay, and the count goes on whatever the format, so two numbers never differ in their form alone. The database compares them without the hyphen (`member_number_unique`). To look one up, do the same: capital letters, no hyphen.
 - `MemberNumbers.issue` locks the count of a letter and year until the transaction ends, so registrations with the same letter wait for each other. Call it late and do nothing slow after it. Whoever issues many in one transaction locks the people first and goes by letter and year, or two such transactions can block each other.
 - When a count is used up, `issue` refuses with `membership.numbers_used_up` until more digits are allowed.
+
+**Turning 18.** `ComingOfAge` makes a Child a Candidate as a daily job, from the 18th Ethiopian birthday on, and leaves the Status alone. It leaves out whoever is Terminated; someone readmitted later is a Candidate from the day of coming back. It never changes someone whose birth date is approximate. The source of the new Category is `'age'`: no Form and no decision, which is how the timeline knows. What is planned for later stays planned. Whoever corrects a birth date or imports a Child has nothing to call: the next run finds them.
+
+**The follow-up lists** in `follow-up.ts` are worked out for today whenever they are asked for. Each has a permission of its own, `follow_up.…`, for the role that acts on it. To show one to another role, add the permission to that role in `access.ts`; the menu, the page and the home page follow.
+
+| List                | Who is on it                                                                                                                                                                                                                                           |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Turned 18           | A Child or Candidate who is certainly 18 and joined before that, until the Permanent Form. Also a Candidate past Probation without one, who can only come from an old paper. Not an adult who joined with a Temporary Form and is still on Probation   |
+| Birth dates         | A Child with an approximate birth date, from the first day on which it leaves open that they are 18. An officer corrects the birth date or, once they are certainly 18, makes them a Candidate from that day on (`POST /api/people/:id/coming-of-age`) |
+| Probation ending    | A Probation of fixed length, from 14 days before its last day for as long as it lasts, with what ends it. It tells that a decision is planned, so a role that gets this list needs `decision_details.view` as well                                     |
+| Section not fitting | Learners and Members whose Section does not have their age today, by the estimate if the birth date is approximate. Also a Learner without a Section from the 4th birthday on, whom only someone with access to the whole school sees                  |
+
+Terminated Members are on none. The lists show no birth date or age of anyone who may be a child, because each such view would have to be logged; that is in the profile. `PeopleByAge` in the people module finds people by their age for a query of this kind.
 
 In API tests, `support/membership.ts` has a complete Form of each type, `registerMember(officer, HANA, CHILD_FORM)` and `fileForm`.
 
@@ -585,7 +608,7 @@ A **birth date** also goes through `recordBirth(recorded, today)` before it is s
 
 ### Children
 
-Someone counts as a child until they are certainly 18. With an approximate birth date, that is until the last birthday it leaves open: someone born in 2001 E.C. is a child until the end of 2019 E.C., although the estimate turns 18 half a year earlier. **`isMinor(birthDate, day)`** says so. Use it for everything that protects children, never `ageOn(...) < 18`, ask it for each day anew, and do not store the answer. Someone without a birth date, who is on record only for another person, is taken for an adult.
+Someone counts as a child until they are certainly 18. With an approximate birth date, that is until the last birthday it leaves open: someone born in 2001 E.C. is a child until the end of 2019 E.C., although the estimate turns 18 half a year earlier. **`isMinor(birthDate, day)`** says so, and `turns18(birthDate)` gives the first and the last day on which they may turn 18. Use it for everything that protects children, never `ageOn(...) < 18`, ask it for each day anew, and do not store the answer. Someone without a birth date, who is on record only for another person, is taken for an adult.
 
 In a query, the same rule is `minorsBornFrom(day)`, which `isMinorOn` in `completeness.ts` turns into a condition.
 
@@ -641,6 +664,7 @@ In a browser test, find the field with `page.getByRole('group', { name: 'Birth d
 - A page that needs the whole screen, such as the scanner, has `handle: { isFullScreen: true }` on its route. It gets no bar and no menu, so it must lead back itself.
 - `form.ts` reads a form whose inputs are named after the fields of a contract, and goes to the first one that is wrong.
 - `<ButtonLink>` leads to another page and looks like a button. Say what has just been done with `<Notice>`. List things with `<Table>`. Show names with their values in `<Facts>`. Build new kinds of input on `<Field>`, which gives them their label and hint, and an error that screen readers announce. If something appears when a field is left, wrap it in `afterPress` from `ui/press.ts`: it would otherwise move the button that the user is pressing.
+- Lead to the parts of a page with `<Tabs>`, and through a long list with `<Pages>`.
 - Look in `ui/` before making a component, and put a new one there when a second feature needs it. Each has a CSS module beside it.
 - Take colours, spacing and type sizes from `styles/tokens.css`, never as literal values. Green carries the interface, gold only edges a green area, red means an error and nothing else, and amber marks a warning. Say the same with a sign and in words, because some people cannot tell these colours apart.
 - Anything to tap is at least `var(--touch)` high. The one layout breakpoint is `48rem`.
