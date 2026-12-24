@@ -416,3 +416,39 @@ test('two rows of one person that contradict each other come back, and one is le
   await page.getByRole('button', { name: 'Enter 1 row' }).click();
   await expect(page.getByText('1 newly registered')).toBeVisible();
 });
+
+test('a row that comes after another one of the same person says what was not taken over', async ({
+  page,
+  system,
+}) => {
+  await system.setClock('2026-12-20T09:00:00Z');
+  await signInAs(page, 'records_officer');
+  await page.goto('/members/import');
+  const [hana, sara] = [uniquePerson('Hana'), uniquePerson('Sara')];
+  const row = {
+    ...{ ...HANA_ROW, ...hana, guardianFatherName: sara.fatherName },
+    guardianGrandfatherName: sara.grandfatherName,
+  };
+  const consent = { consentMethod: 'On paper', consentDate: '01/03/2019' };
+  await choose(page, 'late.xlsx', peopleFile(row, { ...row, ...consent }));
+  await page.getByRole('button', { name: 'Check the file' }).click();
+  const enter = async () => {
+    await page.getByRole('button', { name: 'Choose all 1 ready rows' }).click();
+    await page.getByRole('button', { name: 'Enter into the register' }).click();
+    await page.getByRole('button', { name: 'Enter 1 row' }).click();
+  };
+  await enter();
+  await expect(page.getByText('1 newly registered')).toBeVisible();
+
+  await page.getByRole('link', { name: 'Decide about row 3' }).click();
+  const question = page.getByRole('article');
+  const guardian = question.getByRole('row').filter({ hasText: 'Primary guardian' });
+  await expect(guardian).toContainText(`Sara ${sara.fatherName}`);
+  await question.getByText('Same person', { exact: true }).click();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await enter();
+
+  await expect(page.getByText('The consent in this row was not taken over.')).toBeVisible();
+  await expect(page.getByText('The guardian in this row was not taken over')).toBeHidden();
+  await expectAccessible(page);
+});

@@ -21,6 +21,7 @@ import {
   type SQL,
   sql,
 } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { requireAccess } from '../../platform/access.ts';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
@@ -30,7 +31,7 @@ import { NameSearch } from './name-search.ts';
 import { birthDateOf, detailsOf } from './person-details.ts';
 import { covers } from './section-periods.ts';
 import { standing, Standings } from './standings.ts';
-import { person, personRecord, sectionPeriod } from './tables.ts';
+import { familyTie, person, personRecord, sectionPeriod } from './tables.ts';
 
 /** Someone as they were on the day asked about. */
 export interface PersonOnDay extends PersonSummary {
@@ -101,9 +102,26 @@ export class People {
   async toCompare(ids: readonly string[]) {
     const people = await this.byIds(ids);
     if (ids.length === 0) return [];
+    const guardian = alias(person, 'guardian');
     const details = await this.database.connection
-      .select({ id: person.id, gender: person.gender, phones: person.phones })
+      .select({
+        ...{ id: person.id, gender: person.gender, phones: person.phones },
+        guardian: {
+          givenName: guardian.givenName,
+          fatherName: guardian.fatherName,
+          grandfatherName: guardian.grandfatherName,
+        },
+      })
       .from(person)
+      .leftJoin(
+        familyTie,
+        and(
+          eq(familyTie.personId, person.id),
+          familyTie.isPrimaryGuardian,
+          isNull(familyTie.endedAt),
+        ),
+      )
+      .leftJoin(guardian, eq(guardian.id, familyTie.relativeId))
       .where(inArray(person.id, [...ids]));
     return details.map((more) => ({ ...people.get(more.id)!, ...more }));
   }

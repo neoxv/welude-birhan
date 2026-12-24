@@ -13,6 +13,7 @@ import {
   CHILD_FORM,
   fileForm,
   FIRST_SEMESTER,
+  membershipOf,
   PERMANENT_FORM,
   standingOf,
 } from '../support/membership.ts';
@@ -76,6 +77,61 @@ describe('the same person as someone in the register', () => {
       state: 'committed',
       committed: { personId: yonas, outcome: 'on_record' },
     });
+  });
+
+  // Each time, the two dates can be the same day.
+  test.for<TypedPerson>([
+    { yearJoined: '05/03/2010', statusSince: '2010' },
+    { yearJoined: '2010', statusSince: '05/03/2010' },
+    { yearJoined: '05/03/2010', regularSince: '01/06/2012', statusSince: '2012' },
+    { yearJoined: '05/03/2010', regularSince: '2012', statusSince: '06/2012' },
+  ])('needs no decision to be Active since the Form %o', async (dates, { system }) => {
+    const officer = await signIn(system);
+    const meron = await register(officer, MERON);
+    const { id } = await check(officer, peopleFile({ ...REGULAR_ROW, ...dates }));
+    await decide(officer, id, 2, 'same');
+
+    await commit(officer, id);
+
+    expect(await rowOf(officer, id, 2)).toMatchObject({ state: 'committed', problems: [] });
+    expect(await standingOf(officer, meron)).toMatchObject({ status: 'active' });
+  });
+
+  test('nor does an Honorary Member who joined in the year of that day', async ({ system }) => {
+    const officer = await signIn(system);
+    const meron = await register(officer, MERON);
+    const honorary = {
+      ...{ category: 'Honorary', yearJoined: '2010', honoraryDecision: 'MC/1' },
+      ...{ statusSince: '13/10/2010', believerDeclared: null, bylawsAccepted: null },
+      completionVerified: null,
+    };
+    const { id } = await check(officer, peopleFile({ ...REGULAR_ROW, ...honorary }));
+    await decide(officer, id, 2, 'same');
+
+    await commit(officer, id);
+
+    expect(await rowOf(officer, id, 2)).toMatchObject({ state: 'committed', problems: [] });
+    // 13 Sane 2010, the day that is known.
+    expect((await membershipOf(officer, meron)).membership).toMatchObject({
+      ...{ category: 'honorary', status: 'active', statusSince: '2018-06-20' },
+    });
+  });
+
+  test('who would still be on Probation enters so, and the HR Head goes on', async ({ system }) => {
+    const officer = await signIn(system);
+    const meron = await register(officer, MERON);
+    const clergy = { ...REGULAR_ROW, yearJoined: '2018', churchEducation: 'C/1' };
+    const { id } = await check(officer, peopleFile(clergy, { ...clergy, status: 'Probation' }));
+    await decide(officer, id, 2, 'same');
+    await commit(officer, id, [2]);
+    expect((await rowOf(officer, id, 2)).problems).toEqual([
+      { column: 'status', code: 'import.needs_decision' },
+    ]);
+
+    await decide(officer, id, 2, 'leave out');
+    await decide(officer, id, 3, 'same');
+    expect((await commit(officer, id, [3])).commit).toMatchObject({ onRecord: 1 });
+    expect(await standingOf(officer, meron)).toMatchObject({ status: 'probation' });
   });
 
   test('becomes the Member they are on paper, if Forms say so', async ({ system }) => {

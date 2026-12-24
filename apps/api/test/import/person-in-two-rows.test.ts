@@ -112,7 +112,7 @@ describe('of whom only one names', () => {
       relatives: [{ givenName: 'Kidus', isPrimaryGuardian: true }],
       consents: [{ method: 'written', givenOn: '2026-11-10' }],
     });
-    expect(second.notices).not.toContain('family_not_taken');
+    expect(second.notices).not.toContain('guardian_not_taken');
     // The guardian leads to the row that names them.
     const { items } = (await officer.get(`/api/import/origins/${family.relatives[0].personId}`))
       .body;
@@ -138,8 +138,10 @@ test('that name different guardians: the page says whose was not taken over', as
   expect((await commit(officer, id, [2, 3])).commit).toMatchObject({ rows: 2, guardians: 1 });
 
   const [first, second] = await rowsOf(officer, id);
-  expect(first.notices).not.toContain('family_not_taken');
-  expect(second.notices).toContain('family_not_taken');
+  expect(first.notices).not.toContain('guardian_not_taken');
+  expect(second.notices).toEqual(
+    expect.arrayContaining(['guardian_not_taken', 'consent_not_taken']),
+  );
   expect(await familyOf(officer, first.committed.personId)).toMatchObject({
     ...{ relatives: [{ givenName: 'Sara' }], consents: [] },
   });

@@ -81,6 +81,10 @@ type Rule = (day: IsoDate) => ApiError | undefined;
 const isRegular = ({ category }: ExistingMember) =>
   category === 'regular' || category === 'special_regular';
 
+/** Nothing speaks of a decision, so the Forms led to this Status. */
+const isActiveByForm = ({ status, statusReason, statusDecision }: ExistingMember) =>
+  status === 'active' && !statusReason && !statusDecision;
+
 /** The Form with which people of a Category became Members. Whoever is Regular now had two. */
 const beganWith = {
   child: 'child',
@@ -119,8 +123,13 @@ function checkJoining(
   const wasRegularAtOnce = isRegular(member) && !regularSince;
   // Someone who is Regular now may have joined as a child, long before the Permanent Form.
   const type = wasRegularAtOnce ? 'permanent' : beganWith[category];
+  // Whoever is Active by the Form with which they joined has been so since that day.
+  const activeSince =
+    isActiveByForm(member) && !regularSince && statusSince && isWithin(statusSince.date, joinedOn)
+      ? [statusSince.date]
+      : [];
   const { day, objection } = chosenDay(
-    wasRegularAtOnce ? [last] : [joinedOn.date, last, first],
+    wasRegularAtOnce ? [last] : [...activeSince, joinedOn.date, last, first],
     { from: first, until },
     firstForm(type, birthDate),
   );
@@ -181,11 +190,17 @@ function checkStatus(
   object: Objecting,
 ): void {
   const { category, status, statusSince, statusUntil, terminationReason } = member;
+  // It began with one of the Forms, if it can have.
+  const formDays = [member.joinedOn, member.regularSince].flatMap((day) =>
+    isActiveByForm(member) && day && statusSince && isWithin(day.date, statusSince)
+      ? [day.date]
+      : [],
+  );
   const since =
     statusSince &&
     checkLaterDay(
       'statusSince',
-      [statusSince.date, spanOf(statusSince).last, spanOf(statusSince).first],
+      [...formDays, statusSince.date, spanOf(statusSince).last, spanOf(statusSince).first],
       {
         ...{ member, today, object },
         rule: (day) => {
@@ -302,6 +317,11 @@ function chosenDay(
   const day = possible.find((candidate) => !rule(candidate)) ?? possible[0] ?? from;
   return { day, objection: rule(day) };
 }
+
+const isWithin = (day: IsoDate, recorded: RecordedDate): boolean => {
+  const { first, last } = spanOf(recorded);
+  return first <= day && day <= last;
+};
 
 const needed = (field: keyof ExistingMember) =>
   refuse('membership.detail_needed', `The Category or Status needs ${field}`);

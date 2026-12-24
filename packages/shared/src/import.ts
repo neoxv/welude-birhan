@@ -118,10 +118,15 @@ export const ImportNotice = z.enum([
   /** So many people resemble this one that only the most alike are listed. */
   'more_duplicates',
   /**
-   * Once it is committed: the person is in another row too, from which the guardian and the consent
-   * were taken. This row names another guardian, or another consent.
+   * These four are added by the commit. The person was on record already or is in another row too, so
+   * something in this row was not taken over: the guardian, the consent, or something about the
+   * Membership.
    */
-  'family_not_taken',
+  'guardian_not_taken',
+  'consent_not_taken',
+  'membership_not_taken',
+  /** The guardian in this row took the place of the primary guardian on record. */
+  'guardian_replaced',
 ]);
 export type ImportNotice = z.infer<typeof ImportNotice>;
 
@@ -301,6 +306,8 @@ const Compared = Names.extend({
   birthDate: RecordedDate.nullable(),
   phones: z.array(z.string()),
   sectionId: z.uuid().nullable(),
+  /** The primary guardian: the present one, or whom the row names. */
+  guardian: Names.nullable(),
   ...Standing.shape,
 });
 export type Compared = z.infer<typeof Compared>;
