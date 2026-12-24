@@ -1,6 +1,6 @@
 # WBSSMS version 1: register and attendance
 
-Status: agreed on 23 December 2026.
+Status: agreed on 23 December 2026. What the school added on 24 December 2026 is marked so: stories 111 and following, and the rules under "Additions of 24 December 2026".
 
 Sources: SRS v2.0 (27 Oct 2026), the sitemap and the wireframe. Where this spec and the SRS differ, this spec wins; every difference is listed under Further Notes. Terms follow `GLOSSARY.md`.
 
@@ -163,6 +163,10 @@ The interface is in English by default, with Amharic as an option, and dates use
 109. As a staff user, I want to switch between English and Amharic, so that I can work in the language I prefer.
 110. As a staff user, I want Ethiopian dates in both languages with a Gregorian option, so that dates match the church's calendar.
 
+### Added on 24 December 2026
+
+111. As an HR Head, I want to correct what was copied wrongly from the papers of a Membership, with a reason, so that a slip of the pen does not stay for ever.
+
 ## Implementation Decisions
 
 ### Architecture
@@ -227,6 +231,17 @@ The interface is in English by default, with Amharic as an option, and dates use
 - The HR Head can call off a change that has not begun, with a reason. What was planned stays on record. Until it begins, only HR Officers and HR Heads see it.
 - Special Regular requires more than 20 years of prior Regular Membership, in Ethiopian years. The time after a termination does not count. If a later decision leaves too few years for a move that has not begun, that move is called off.
 
+### Additions of 24 December 2026
+
+**Correcting a Membership.** An HR Head can correct, with a reason, what was copied wrongly: the old paper ID, the day of joining, the day since when someone is Regular, what a Form says, including its type and the "not verified" mark, and a change of Category that never happened.
+
+- What follows from the corrected fact is worked out again by the rules for Forms and decisions: Category, Status, Probation and the years for Special Regular. Everything else on record stays.
+- The Member Number stays, also if the year of joining changes.
+- A correction is refused if something that has begun, such as a leave or Special Regular, would not have been possible. What is only planned is called off instead.
+- An old paper ID that somebody else has is accepted once the HR Head confirms that the school gave it twice.
+- The old values, the reason and who corrected them stay on record. HR Officers and HR Heads see them on the timeline.
+- Nobody corrects their own Membership: the rule is the same as for decisions.
+
 ### Duplicates and merging
 
 - Matching uses the name key, birth year, and own or guardian phone. A probable match blocks saving until resolved.
@@ -245,6 +260,7 @@ Permissions combine role, scope, action and field group. The API enforces them a
 | Resolve and merge duplicates | – | Yes | – | – | – | – | – |
 | Import | – | Upload, commit | Upload | – | – | – | – |
 | Record decisions | – | – | – | Yes | – | – | – |
+| Correct a Membership | – | – | – | Yes | – | – | – |
 | Reasons and references of decisions | – | – | View | View | – | – | – |
 | Cards | – | Yes | Yes | – | – | – | – |
 | Programs | – | – | Yes | – | – | – | – |

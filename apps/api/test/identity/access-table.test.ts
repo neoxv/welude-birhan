@@ -29,6 +29,7 @@ const table = {
   'import.upload': '           -  x  x  -  -  -  -',
   'import.commit': '           -  x  -  -  -  -  -',
   'decisions.record': '        -  -  -  x  -  -  -',
+  'memberships.correct': '     -  -  -  x  -  -  -',
   'follow_up.turned_18': '     -  x  -  -  -  -  -',
   'follow_up.ages': '          -  x  x  -  -  -  -',
   'follow_up.guardians': '     -  x  x  -  -  -  -',

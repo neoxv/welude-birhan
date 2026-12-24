@@ -7,6 +7,7 @@ import { AllowInSection, CurrentAccess } from '../../platform/access.ts';
 import { Refuses, Returns } from '../../platform/contract.ts';
 import { AuditTrail } from '../audit/index.ts';
 import { People } from '../people/index.ts';
+import { Corrections } from './corrections.ts';
 import { Timelines } from './timelines.ts';
 
 const PersonPath = z.object({ id: z.uuid() });
@@ -18,12 +19,13 @@ export class TimelineController {
     @Inject(People) private readonly people: People,
     @Inject(AuditTrail) private readonly audit: AuditTrail,
     @Inject(Timelines) private readonly timelines: Timelines,
+    @Inject(Corrections) private readonly corrections: Corrections,
   ) {}
 
   /**
    * Shows how someone's Status, Category and Section went on. Why they changed is only for those who
    * may see the details of decisions, and so is a change that was replaced before it began or that
-   * is still to come. A view of such details is logged.
+   * is still to come, and what was put right. A view of such details is logged.
    */
   @AllowInSection('basic_details.view')
   @Get()
@@ -36,7 +38,8 @@ export class TimelineController {
     const person = await this.people.requireFor(access, 'basic_details.view', id);
     const seesDetails = access.may('decision_details.view', person);
     const all = await this.timelines.of(id, { withPlans: seesDetails });
-    if (seesDetails && all.some(({ decision }) => decision)) {
+    const corrections = seesDetails ? await this.corrections.of(id) : [];
+    if (corrections.length > 0 || (seesDetails && all.some(({ decision }) => decision))) {
       await this.audit.recordEvent({
         action: 'membership.decision_details_viewed',
         recordType: 'people.person',
@@ -48,6 +51,6 @@ export class TimelineController {
     const items = all
       .filter(({ isReplaced }) => seesDetails || !isReplaced)
       .map((item) => ({ ...item, sectionId }));
-    return { items };
+    return { items, corrections, sectionId };
   }
 }

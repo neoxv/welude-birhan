@@ -30,6 +30,7 @@ const OF_SOMETHING_ELSE = new Set([
   ...['people.merge.merged_by', 'merging.hr_head_answer.recorded_by'],
   'merging.hr_head_request.recorded_by',
   ...['membership.decision.recorded_by', 'membership.called_off.recorded_by'],
+  'membership.correction.recorded_by',
   ...['people.section_period.decided_by', 'people.called_off_move.recorded_by'],
   // Sections, and items of the lists in the settings.
   ...['attendance.program.section_ids', 'attendance.record.section_id'],

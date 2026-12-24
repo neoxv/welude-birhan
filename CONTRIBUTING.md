@@ -417,6 +417,18 @@ An HR Head records what was decided on paper with `POST /api/people/:id/decision
 
 In API tests, `support/decisions.ts` has `signInAsHrHead`, each kind of decision, such as `leave('2026-12-20', '2027-01-08')`, `record(head, id, ...decisions)`, which fails if one is refused, `answerTo` for a refusal, `callOff` and `periodsOf`. `setCategory` and `setStatus` in `support/membership.ts` write to the database, and are only for what no decision could bring about.
 
+### Corrections of a Membership
+
+An HR Head puts right what was copied wrongly from the papers with `POST /api/people/:id/membership/corrections`; `GET` says what can be corrected. For something that changed later, there are decisions and Forms.
+
+- `history.ts` takes a Membership apart into the **steps** that led to it: Forms, decisions and turning 18. `Corrections` changes a step, and `afterCorrection` goes through all of them once more by the rules in `form-rules.ts` and `decision-rules.ts`. A step from which the same follows as before keeps its periods, also where an import had a paper that says otherwise. So a new rule for a Form or a decision needs nothing here.
+- If a step that has begun is no longer possible, the correction is refused (`membership.later_rests`). A plan is called off, with the reason of the correction.
+- Nothing is overwritten. The rows that no longer count, a Form, a decision or a period, have `corrected_in`, and new ones take their place. **Whoever reads those tables leaves them out**; `Periods` does. Their periods cover no day.
+- `correction.changes` has the old and the new value of each fact, for the timeline. The audit log has only that something was corrected.
+- The Member Number stays. The rest of the row in `membership` follows the first step.
+
+In API tests, `support/corrections.ts` has `corrected(head, id, ...corrections)`, `answerToCorrection` for a refusal, and `correctionsOf`.
+
 ## Member Cards
 
 The cards module owns the codes on Member Cards. It uses the people module; the membership module uses it. To look up what was scanned, add `CardsModule`, the default export of `modules/cards/index.ts`, to your `imports` and inject `CardCodes`:

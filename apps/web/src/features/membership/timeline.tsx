@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { CalledOff, DecisionDetails, TimelineItem } from '@wbssms/shared/decisions';
+import type { CorrectedFact, RecordedCorrection } from '@wbssms/shared/membership-corrections';
+import { FormType } from '@wbssms/shared/membership';
 import { useTranslation } from 'react-i18next';
 import { useDates } from '../../dates.ts';
 import { listsQuery, useSettingNames } from '../../school.ts';
@@ -16,43 +18,93 @@ export function TimelineTable({ personId }: { personId: string }) {
   const { data, error, refetch } = useQuery(timelineQuery(personId));
 
   return (
-    <section className={styles.part}>
-      <h2>{t('membership:timeline.title')}</h2>
-      {error && <Failure error={error} onRetry={() => void refetch()} />}
-      {!data && !error && <p>{t('app:loading')}</p>}
-      {data?.items.length === 0 && <p>{t('membership:timeline.empty')}</p>}
-      {data && data.items.length > 0 && (
-        <Table
-          name={t('membership:timeline.title')}
-          rows={data.items}
-          rowKey={({ id }) => id}
-          columns={[
-            {
-              label: t('membership:timeline.what'),
-              cell: (item) =>
-                t('membership:said', {
-                  field: t(`membership:timeline.kinds.${item.kind}`),
-                  value: valueName(item.kind, item.value),
-                }),
-            },
-            {
-              label: t('membership:fields.startsOn'),
-              cell: ({ startsOn }) => showDate(startsOn),
-            },
-            {
-              label: t('membership:fields.endsOn'),
-              cell: ({ endsOn, isReplaced, isAutomatic, calledOff }) => {
-                if (calledOff) return t('membership:timeline.calledOff');
-                // What happened by itself was in force until a correction or a decision showed otherwise.
-                if (isReplaced && isAutomatic) return t('membership:timeline.takenBack');
-                if (isReplaced) return t('membership:timeline.replaced');
-                return endsOn ? showDate(endsOn) : t('membership:timeline.open');
+    <>
+      <section className={styles.part}>
+        <h2>{t('membership:timeline.title')}</h2>
+        {error && <Failure error={error} onRetry={() => void refetch()} />}
+        {!data && !error && <p>{t('app:loading')}</p>}
+        {data?.items.length === 0 && <p>{t('membership:timeline.empty')}</p>}
+        {data && data.items.length > 0 && (
+          <Table
+            name={t('membership:timeline.title')}
+            rows={data.items}
+            rowKey={({ id }) => id}
+            columns={[
+              {
+                label: t('membership:timeline.what'),
+                cell: (item) =>
+                  t('membership:said', {
+                    field: t(`membership:timeline.kinds.${item.kind}`),
+                    value: valueName(item.kind, item.value),
+                  }),
               },
-            },
-            { label: t('membership:timeline.why'), cell: (item) => <Why item={item} /> },
-          ]}
-        />
-      )}
+              {
+                label: t('membership:fields.startsOn'),
+                cell: ({ startsOn }) => showDate(startsOn),
+              },
+              {
+                label: t('membership:fields.endsOn'),
+                cell: ({ endsOn, isReplaced, isAutomatic, calledOff }) => {
+                  if (calledOff) return t('membership:timeline.calledOff');
+                  // What happened by itself was in force until a correction or a decision showed otherwise.
+                  if (isReplaced && isAutomatic) return t('membership:timeline.takenBack');
+                  if (isReplaced) return t('membership:timeline.replaced');
+                  return endsOn ? showDate(endsOn) : t('membership:timeline.open');
+                },
+              },
+              { label: t('membership:timeline.why'), cell: (item) => <Why item={item} /> },
+            ]}
+          />
+        )}
+      </section>
+      {data?.corrections && data.corrections.length > 0 && <Corrected items={data.corrections} />}
+    </>
+  );
+}
+
+/** What was put right, with what stood there before. */
+function Corrected({ items }: { items: RecordedCorrection[] }) {
+  const { t } = useTranslation();
+  const { showDate, showMoment } = useDates();
+  const valueName = useValueNames();
+  const show = (field: CorrectedFact['field'], value: CorrectedFact['old']): string => {
+    if (value === null) return t('membership:corrections.none');
+    if (typeof value === 'boolean') {
+      return t(value ? 'membership:verified' : 'membership:notVerified');
+    }
+    if (field === 'category' || field === 'status') return valueName(field, value);
+    if (field === 'type') return t(`membership:forms.${FormType.parse(value)}`);
+    const isDay = ['joinedOn', 'regularSince', 'probationEndsOn'].includes(field);
+    return isDay ? showDate(value) : value;
+  };
+  return (
+    <section className={styles.part}>
+      <h2>{t('membership:corrections.recorded')}</h2>
+      <Table
+        name={t('membership:corrections.recorded')}
+        rows={items}
+        rowKey={({ id }) => id}
+        columns={[
+          {
+            label: t('membership:corrections.when'),
+            cell: ({ recordedAt }) => showMoment(recordedAt),
+          },
+          {
+            label: t('membership:corrections.what'),
+            cell: ({ changes }) =>
+              changes.map(({ field, old, new: now }) => (
+                <div key={field}>
+                  {t('membership:corrections.changed', {
+                    field: t(`membership:fields.${field}`),
+                    old: show(field, old),
+                    new: show(field, now),
+                  })}
+                </div>
+              )),
+          },
+          { label: t('membership:fields.reason'), cell: ({ reason }) => reason },
+        ]}
+      />
     </section>
   );
 }

@@ -10,6 +10,7 @@ import {
   openSession,
 } from './support/attendance.ts';
 import type { TestClient, TestResponse } from './support/client.ts';
+import { answerToCorrection } from './support/corrections.ts';
 import { decide, leave, record, signInAsHrHead, suspension } from './support/decisions.ts';
 import { comparisonOf, merge } from './support/merging.ts';
 import { file, PERMANENT_FORM, registerMember } from './support/membership.ts';
@@ -169,6 +170,15 @@ const recordDecision: Attempt = async (user, { newcomer, sectionId }) => {
   const form = sectionId === CHILDREN ? { type: 'child' } : PERMANENT_FORM;
   const { id } = await registerMember(officer, newcomer(), form);
   return isAllowed(await decide(user, id, leave('2026-12-20', '2027-02-01')));
+};
+let paperIds = 0;
+const correctMembership: Attempt = async (user, { person }) => {
+  const correction = { kind: 'paper_id', oldPaperId: `X/${(paperIds += 1)}` };
+  const [status, code] = await answerToCorrection(user, person, correction);
+  const mayLook = await user.get(`/api/people/${person}/membership/corrections`);
+  const isCorrected = isAllowed({ status, body: { code } } as TestResponse);
+  expect(isAllowed(mayLook)).toBe(isCorrected);
+  return isCorrected;
 };
 const seeReasons: Attempt = async (user, { person }) => {
   const response = await user.get(`/api/people/${person}/timeline`);
@@ -342,6 +352,10 @@ const meanings: Record<string, Record<string, (user: TestClient) => Promise<void
   'Record decisions': {
     Yes: reaches([recordDecision, 'everywhere']),
     '–': reaches([recordDecision, 'nowhere']),
+  },
+  'Correct a Membership': {
+    Yes: reaches([correctMembership, 'everywhere']),
+    '–': reaches([correctMembership, 'nowhere']),
   },
   'Reasons and references of decisions': {
     View: reaches([seeReasons, 'everywhere']),

@@ -21,6 +21,7 @@ import { Table } from '../../ui/table.tsx';
 import { useAccess } from '../identity/session.ts';
 import { peopleKey } from '../people/people.ts';
 import { Recorded } from '../people/profile/recorded.tsx';
+import { CorrectionForm } from './correction-form.tsx';
 import { DecisionForm } from './decision-form.tsx';
 import { FormFields, readFormFields, typeIn, useFormOptions } from './form-fields.tsx';
 import { membershipQuery } from './membership.ts';
@@ -43,6 +44,9 @@ export function MembershipTab({ person }: { person: PersonProfile }) {
       {membership ? <Standing membership={membership} /> : <p>{t('membership:notYet')}</p>}
       {access.may('decisions.record', person) && (
         <DecisionForm key={person.id} personId={person.id} onDone={setDone} />
+      )}
+      {membership && access.may('memberships.correct', person) && (
+        <CorrectionForm key={person.id} personId={person.id} {...{ membership }} onDone={setDone} />
       )}
       {canFile.length > 0 ? (
         // Once a Form is filed, what was typed or refused before is no longer about this person.

@@ -22,7 +22,15 @@ import { byOwner, type Period, withoutPlans } from '../../platform/database/peri
 import { regularTime, withoutBrokenPlans } from './decision-rules.ts';
 import { type CategoryPeriod, Periods, type StatusPeriod } from './periods.ts';
 import { Plans } from './plans.ts';
-import { calledOff, categoryPeriod, decision, form, membership, statusPeriod } from './tables.ts';
+import {
+  calledOff,
+  categoryPeriod,
+  correction,
+  decision,
+  form,
+  membership,
+  statusPeriod,
+} from './tables.ts';
 
 interface Timeline {
   categories: CategoryPeriod[];
@@ -68,25 +76,28 @@ export class MembershipMerge {
     const ids = [...sides.values()].map(({ row }) => row.id);
     const decisions = byOwner(ids, await this.#decisionsOf(...ids), (made) => made.membershipId);
     const callingsOff = byOwner(ids, await this.#callingsOff(...ids), (off) => off.membershipId);
+    const corrections = byOwner(ids, await this.#correctionsOf(ids), (one) => one.membershipId);
     return pairs.map((pair) =>
       this.#questionAbout(
         pair.flatMap((id) => sides.get(id) ?? []),
-        decisions,
-        callingsOff,
+        { decisions, callingsOff, corrections },
       ),
     );
   }
 
   #questionAbout(
     sides: Side[],
-    decisionsOf: ReadonlyMap<string, (typeof decision.$inferSelect)[]>,
-    callingsOffOf: ReadonlyMap<string, CallingOff[]>,
+    of: {
+      decisions: ReadonlyMap<string, (typeof decision.$inferSelect)[]>;
+      callingsOff: ReadonlyMap<string, CallingOff[]>;
+      corrections: ReadonlyMap<string, { id: string; recordedBy: string }[]>;
+    },
   ) {
     const today = this.clock.today();
     const recorded: Recorded[] = [];
     for (const { row } of sides) {
       const { personId } = row;
-      const decisions = decisionsOf.get(row.id)!;
+      const decisions = of.decisions.get(row.id)!;
       const isPlan = (id: string) =>
         decisions.some((made) => made.id === id && made.startsOn > today);
       recorded.push(
@@ -96,7 +107,10 @@ export class MembershipMerge {
           recordedBy,
           isPlan: isPlan(id),
         })),
-        ...callingsOffOf
+        ...of.corrections
+          .get(row.id)!
+          .map(({ id, recordedBy }) => ({ id, personId, recordedBy, isPlan: false })),
+        ...of.callingsOff
           .get(row.id)!
           // The other ones follow from a decision, which is there itself.
           .filter(({ becauseOf }) => !becauseOf)
@@ -241,7 +255,7 @@ export class MembershipMerge {
       await this.#save(other, after.other);
       const kept = firstOf(both).row;
       const { id: otherId, oldPaperId } = both.find(({ row }) => row !== kept)!.row;
-      for (const table of [categoryPeriod, statusPeriod, form, decision]) {
+      for (const table of [categoryPeriod, statusPeriod, form, decision, correction]) {
         await connection
           .update(table)
           .set({ membershipId: kept.id })
@@ -346,6 +360,14 @@ export class MembershipMerge {
       .select()
       .from(decision)
       .where(inArray(decision.membershipId, membershipIds));
+  }
+
+  #correctionsOf(membershipIds: string[]) {
+    const { id, membershipId, recordedBy } = correction;
+    return this.database.connection
+      .select({ id, membershipId, recordedBy })
+      .from(correction)
+      .where(inArray(membershipId, membershipIds));
   }
 
   #callingsOff(...membershipIds: string[]) {

@@ -1,4 +1,4 @@
-import { FormType } from '@wbssms/shared/membership';
+import { type FiledForm, FormType } from '@wbssms/shared/membership';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Draft, IsWrong } from '../../form.ts';
@@ -45,26 +45,49 @@ interface Props {
   /** Goes before the name of each input: `form.`, or nothing. */
   prefix: string;
   isWrong: IsWrong;
+  /** One on record that is corrected. The old paper ID is then no part of it. */
+  filed?: FiledForm;
 }
 
-/** What a Form of this type asks for. The inputs are named after the fields of `Form`. */
-export function FormFields({ type, prefix, isWrong }: Props) {
-  const { t } = useTranslation();
-  const [basis, setBasis] = useState('');
-  const [isClergy, setIsClergy] = useState(false);
+type EvidenceField = 'formerSchool' | 'letterReference' | 'churchEducation' | 'decisionReference';
 
-  const confirm = (field: string, label: string) => (
+/** What a Form of this type asks for. The inputs are named after the fields of `Form`. */
+export function FormFields({ type, prefix, isWrong, filed }: Props) {
+  const { t } = useTranslation();
+  const [basis, setBasis] = useState(
+    filed?.type === 'temporary' ? (filed.formerSchool ? 'transfer' : 'first_semester') : '',
+  );
+  const [isClergy, setIsClergy] = useState(!!filed?.churchEducation);
+
+  /** Another type of Form asks for something else, which nobody has confirmed yet. */
+  const isConfirmed = (field: string) =>
+    filed?.type === type && (field !== 'completionVerified' || !!filed.completionVerified);
+  const onRecord = (field: EvidenceField | 'clergy.churchEducation' | 'oldPaperId') =>
+    field === 'oldPaperId'
+      ? ''
+      : (filed?.[field === 'clergy.churchEducation' ? 'churchEducation' : field] ?? '');
+  const confirm = (
+    field: 'completionVerified' | 'believerDeclared' | 'bylawsAccepted',
+    label: string,
+  ) => (
     <CheckField
       label={label}
       name={`${prefix}${field}`}
       value="true"
+      defaultChecked={isConfirmed(field)}
       error={isWrong(`${prefix}${field}`) ? t('membership:form.confirmMissing') : undefined}
     />
   );
-  const text = (field: string, label: string, hint?: string, error?: string) => (
+  const text = (
+    field: EvidenceField | 'clergy.churchEducation' | 'oldPaperId',
+    label: string,
+    hint?: string,
+    error?: string,
+  ) => (
     <TextField
       label={label}
       name={`${prefix}${field}`}
+      defaultValue={onRecord(field)}
       autoComplete="off"
       hint={hint}
       error={isWrong(`${prefix}${field}`) ? (error ?? t('membership:form.textMissing')) : undefined}
@@ -136,7 +159,8 @@ export function FormFields({ type, prefix, isWrong }: Props) {
           t('membership:fields.decisionReference'),
           t('membership:form.referenceHint'),
         )}
-      {text('oldPaperId', t('membership:fields.oldPaperId'), t('membership:form.oldPaperIdHint'))}
+      {!filed &&
+        text('oldPaperId', t('membership:fields.oldPaperId'), t('membership:form.oldPaperIdHint'))}
     </div>
   );
 }

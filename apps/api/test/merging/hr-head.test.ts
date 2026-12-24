@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { auditEntries } from '../support/audit.ts';
 import type { TestClient } from '../support/client.ts';
+import { corrected } from '../support/corrections.ts';
 import {
   callOff,
   leave,
@@ -106,6 +107,17 @@ describe('a decision about a second record of the one who recorded it', () => {
     expect((await comparisonOf(officer, own, double)).outcome.needsHrHead).toBe(false);
     await callOff(selam, double, kind);
     expect(await refusal(officer, pair)).toEqual(HR_HEAD_FIRST);
+  });
+
+  test('waits if it was a correction', async () => {
+    const { own, double } = await selamTwice();
+    await corrected(selam, double, { kind: 'paper_id', oldPaperId: 'A/1' });
+    expect(await refusal(officer, { kept: own, merged: double })).toEqual(HR_HEAD_FIRST);
+    expect((await comparisonOf(head, own, double)).question).toEqual({
+      ...{ isContested: false, because: ['own_decision'] },
+    });
+    await answerFrom(head, own, double);
+    await join(officer, { kept: own, merged: double });
   });
 
   test('waits if the account was linked only afterwards, or is no longer', async () => {

@@ -137,6 +137,37 @@
     "submit": "Call it off",
     "done": "The planned change is called off."
   },
+  "corrections": {
+    "title": "Correct the Membership",
+    "explanation": "For something that was copied wrongly from the papers. For something that changed later, record a decision or file a Form. The Member Number stays, also if the year of joining was wrong. What was on record stays in the history.",
+    "which": "What was wrong",
+    "whichMissing": "Choose what was wrong",
+    "kinds": {
+      "paper_id": "The old paper ID",
+      "dates": "The day of joining, or since when Regular",
+      "form": "A Form: its type, its proof or a reference",
+      "taking_back": "The last change of the Category never happened"
+    },
+    "paperIdHint": "Leave it empty if there is no old paper ID.",
+    "isShared": "I have looked again: the school gave this ID to somebody else as well",
+    "isInUse": "Somebody else has this ID",
+    "dayHint": "If the paper tells only the year, choose a day in that year.",
+    "dayMissing": "Enter the day",
+    "regularSinceHint": "The day of the Permanent Form. If it is the day of joining, the person was Regular from the start.",
+    "form": "Which Form",
+    "formOf": "{{form}}, filed on {{date}}",
+    "type": "What it really is",
+    "typeHint": "Another Form gives another Category, and the Status that follows from it.",
+    "takesBack": "{{category}} is taken back. The Category is {{becomes}} again, as if it had never changed.",
+    "reasonHint": "In English. Say how you know, such as the paper that you compared. Only HR can read it.",
+    "submit": "Correct it",
+    "done": "The Membership is corrected.",
+    "recorded": "Corrections",
+    "when": "Corrected",
+    "what": "What was wrong",
+    "changed": "{{field}}: {{old}} → {{new}}",
+    "none": "none"
+  },
   "timeline": {
     "title": "Timeline",
     "empty": "Nothing is recorded yet.",
@@ -169,6 +200,7 @@
     "filedOn": "Filed on",
     "memberNumber": "Member Number",
     "joinedOn": "Joined on",
+    "regularSince": "Regular since",
     "oldPaperId": "Old paper ID",
     "category": "Category",
     "categorySince": "First day of the Category",
@@ -182,6 +214,7 @@
     "churchEducation": "Proof of church education",
     "decisionReference": "Reference of the decision",
     "decision": "What was decided",
+    "correction": "What was corrected",
     "startsOn": "First day",
     "endsOn": "Last day",
     "terminationReasonId": "Reason in the bylaws",
@@ -193,12 +226,14 @@
     "category_changed": "Category changed",
     "decision_recorded": "Decision recorded",
     "decision_details_viewed": "Reasons for decisions viewed",
-    "standing_chosen": "Decided which of two Memberships is right"
+    "standing_chosen": "Decided which of two Memberships is right",
+    "corrected": "Membership corrected"
   },
   "records": {
     "form": "Form",
     "decision": "Decision",
     "standing_choice": "Decision about two Memberships",
+    "correction": "Correction of a Membership",
     "membership": "Membership"
   },
   "errors": {
@@ -234,6 +269,13 @@
     "not_confirmed": "A Regular Member must have confirmed this. Otherwise the person is still a Candidate.",
     "status_ended": "This Status has ended already. Enter the Status of today.",
     "candidate_not_active": "A Candidate is on Probation until the Permanent Form, unless they joined as a Child.",
-    "detail_needed": "The Category or Status needs this."
+    "detail_needed": "The Category or Status needs this.",
+    "paper_id_in_use": "Somebody else has this old paper ID. Look at the paper again. If the school did give it twice, say so below.",
+    "nothing_corrected": "This is what is on record already. Nothing was changed.",
+    "never_regular": "No Permanent Form is on record, so there is no day since when this person is Regular.",
+    "regular_before_joining": "Nobody can be Regular before they joined. Check both days.",
+    "later_rests": "Something that was recorded for a later day would not be possible any more, such as a leave, a Termination or Special Regular. Look at the timeline. Nothing was changed.",
+    "other_form_not_possible": "The Category changed again after this Form. Take that change back first, or load the page again.",
+    "nothing_to_take_back": "The Category has not changed since this person joined. Load the page again."
   }
 }

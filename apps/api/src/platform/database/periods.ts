@@ -236,7 +236,8 @@ const replaced = <T extends Period>(period: T): T => ({
   ...period,
   endsOn: daysAfter(period.startsOn, -1),
 });
-const comesBack = <T extends Period>(period: T): T => ({
+/** The period as it was when it was added, before anything ended or replaced it. */
+export const comesBack = <T extends Period>(period: T): T => ({
   ...period,
   ...{ endsOn: null, replacedBy: null },
 });

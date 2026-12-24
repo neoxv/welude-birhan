@@ -6,6 +6,8 @@ import SettingsModule from '../settings/index.ts';
 import { ComingOfAge } from './coming-of-age.ts';
 import { FollowUpController } from './follow-up.controller.ts';
 import { FollowUp } from './follow-up.ts';
+import { CorrectionsController } from './corrections.controller.ts';
+import { Corrections } from './corrections.ts';
 import { DecisionsController } from './decisions.controller.ts';
 import { Decisions } from './decisions.ts';
 import { MemberNumbers } from './member-numbers.ts';
@@ -20,7 +22,13 @@ import { Timelines } from './timelines.ts';
 
 @Module({
   imports: [CardsModule, IdentityModule, PeopleModule, SettingsModule],
-  controllers: [MembershipController, DecisionsController, TimelineController, FollowUpController],
+  controllers: [
+    MembershipController,
+    DecisionsController,
+    CorrectionsController,
+    TimelineController,
+    FollowUpController,
+  ],
   providers: [
     Memberships,
     MembersOnPaper,
@@ -28,6 +36,7 @@ import { Timelines } from './timelines.ts';
     Periods,
     Plans,
     Decisions,
+    Corrections,
     Timelines,
     ComingOfAge,
     FollowUp,

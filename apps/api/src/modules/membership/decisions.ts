@@ -240,7 +240,7 @@ export class Decisions {
 
 type Said = Omit<
   typeof decisionTable.$inferSelect,
-  'id' | 'membershipId' | 'recordedAt' | 'recordedBy'
+  'id' | 'membershipId' | 'recordedAt' | 'recordedBy' | 'correctedIn'
 >;
 
 /** The decision in the columns of its row. */

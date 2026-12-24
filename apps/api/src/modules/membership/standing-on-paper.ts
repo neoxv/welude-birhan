@@ -27,7 +27,10 @@ type Permanent = Extract<FormToFile, { type: 'permanent' }>;
 /** All that is to be recorded about a Membership that began on paper. */
 export interface StandingOnPaper {
   forms: { id: string; form: FormToFile; filedOn: IsoDate }[];
-  decisions: Omit<typeof decision.$inferSelect, 'membershipId' | 'recordedAt' | 'recordedBy'>[];
+  decisions: Omit<
+    typeof decision.$inferSelect,
+    'membershipId' | 'recordedAt' | 'recordedBy' | 'correctedIn'
+  >[];
   categories: CategoryPeriod[];
   statuses: StatusPeriod[];
 }

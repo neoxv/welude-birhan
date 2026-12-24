@@ -114,7 +114,9 @@ docker compose up --detach --wait
 
 Some things cannot be taken back. Tell the officers who do them:
 
-- **A decision** of the HR Head cannot be deleted. If it was wrong, record another one that puts it right.
+- **A decision** of the HR Head cannot be deleted. If it was wrong, record another one that puts it right. If Special Regular was recorded by mistake, the HR Head takes it back under "Correct the Membership".
+- **A Member Number** never changes, even if the year of joining was wrong and is corrected.
+- **What was copied wrongly from the papers of a Membership** can be corrected by an HR Head, with a reason, on the tab "Membership" of the profile: the old paper ID, the day of joining, since when somebody is Regular, what a Form says ("not verified" too), and a wrong Category. Nobody corrects their own. If something was recorded for a later day that would then not have been possible, such as a leave, the system says so and changes nothing.
 - **Two records that were joined** stay joined. The system asks before.
 - **An import** cannot be undone. See [Import people from Excel](#import-people-from-excel).
 - **A paper ID** from the old system is checked during an import. When you register someone by hand, search for the paper ID first, because the form does not notice that it is in use.
@@ -152,7 +154,7 @@ A row that is in the register can also say what it did **not** take over. Read t
 
 | What the row says                             | What to do                                                                                                        |
 | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| The Membership was not taken over             | Compare the row with the profile. If the row is right, the HR Head corrects it                                    |
+| The Membership was not taken over             | Compare the row with the profile. If the row is right, the HR Head corrects it under "Correct the Membership"     |
 | The guardian was not taken over               | If this one is right, add them in the profile under "Family"                                                      |
 | The consent was not taken over                | If it is right, record it in the profile under "Family"                                                           |
 | The primary guardian on record was replaced   | The earlier one is still under "Family". If that person gave consent, check whether the new one has to give it too |

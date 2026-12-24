@@ -150,7 +150,7 @@ export class Memberships {
         decisionReference: formTable.decisionReference,
       })
       .from(formTable)
-      .where(eq(formTable.membershipId, current.id))
+      .where(and(eq(formTable.membershipId, current.id), isNull(formTable.correctedIn)))
       .orderBy(desc(formTable.filedOn), desc(formTable.recordedAt));
     return { ...current, statusUntil: present!.endsOn, forms };
   }
