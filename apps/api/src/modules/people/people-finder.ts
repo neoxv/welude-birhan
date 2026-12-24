@@ -1,6 +1,7 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { Access, Permission } from '@wbssms/shared/access';
 import { type IsoDate, yearsBefore } from '@wbssms/shared/calendar';
+import { paperIdKey } from '@wbssms/shared/membership';
 import type { People as PeoplePage } from '@wbssms/shared/people';
 import {
   personalFilters,
@@ -221,9 +222,9 @@ function hasMemberNumber(text: string): SQL | undefined {
     : sql`starts_with(${number}, ${typed})`;
 }
 
-/** The ID or a part of it. Everyone writes the strokes and spaces in one in another way. */
+/** The ID or a part of it, compared as by `paperIdKey`. */
 function hasOldPaperId(text: string): SQL | undefined {
-  const typed = text.replace(/[\s./_-]/g, '').toLowerCase();
+  const typed = paperIdKey(text);
   if (typed.length < 2) return undefined;
   return sql`strpos(lower(regexp_replace(${oldPaperId}, '[[:space:]./_-]', '', 'g')), ${typed}) > 0`;
 }

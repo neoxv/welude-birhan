@@ -2,7 +2,8 @@
 export { PeopleModule as default } from './people.module.ts';
 export { People, type PeopleCounted, type PersonalInList, type PersonOnDay } from './people.ts';
 export { PeopleByAge } from './people-by-age.ts';
-export { NewcomerChecks } from './newcomer-checks.ts';
+export { type CheckedNewcomer, NewcomerChecks } from './newcomer-checks.ts';
+export { couldBeParent } from './newcomer-rules.ts';
 export { PeopleFinder } from './people-finder.ts';
 export { PersonalViews } from './personal-views.ts';
 export { Newcomers } from './newcomers.ts';
