@@ -208,18 +208,23 @@ export class CommitPlanner {
   ): { open: Match[]; others: string[] } {
     const { onRecord, paper, doubtful, isThere } = options;
     const holders = this.#papers.holdersOf(paper);
-    const open: Match[] = [];
-    const others: string[] = [];
     const group = this.#identities.groupOf(self);
-    for (const match of together(this.#known.matchesOf(someone), holders)) {
-      const { id } = match;
-      if (id !== doubtful && this.#identities.groupOf(id) === group) continue;
-      if (isInFile(id) && !isThere(id)) continue;
-      if (onRecord?.others.has(id)) continue;
-      if (this.#identities.areOthers(self, id)) others.push(id);
-      else open.push(match);
+    // Most rows resemble a few people at most. Those that were decided about are among them, so ask
+    // for more until there are enough undecided ones, or no others.
+    for (let most = 2 * MOST_ALIKE; ; most *= 4) {
+      const open: Match[] = [];
+      const others: string[] = [];
+      const alike = this.#known.matchesOf(someone, undefined, most);
+      for (const match of together(alike, holders)) {
+        const { id } = match;
+        if (id !== doubtful && this.#identities.groupOf(id) === group) continue;
+        if (isInFile(id) && !isThere(id)) continue;
+        if (onRecord?.others.has(id)) continue;
+        if (this.#identities.areOthers(self, id)) others.push(id);
+        else open.push(match);
+      }
+      if (open.length >= MOST_ALIKE || alike.length < most) return { open, others };
     }
-    return { open, others };
   }
 
   /** Judges all who are left by the rules. Says whether nobody had to be sent back. */

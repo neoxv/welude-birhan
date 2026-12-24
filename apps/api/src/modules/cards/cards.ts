@@ -37,7 +37,11 @@ export class Cards {
 
   async of(person: PersonOnDay): Promise<CardOfPerson> {
     const codes = await this.codes.latestOf([person.id]);
-    return { canPrint: canHaveCard(person), code: shown(codes.get(person.id)) };
+    return {
+      canPrint: canHaveCard(person),
+      code: shown(codes.get(person.id)),
+      otherCards: await this.codes.extraOf(person.id),
+    };
   }
 
   /**
@@ -45,15 +49,16 @@ export class Cards {
    * works is given one. The user needs `cards.manage` for every one of them.
    */
   async print(personIds: readonly string[], access: Access, language: Language): Promise<Buffer> {
-    const people = await this.people.requireAllFor(access, 'cards.manage', personIds);
-    if (!people.every(canHaveCard)) {
-      throw new ApiError(
-        HttpStatus.CONFLICT,
-        'cards.no_card',
-        'Only Learners, and Members who have not left, have a card',
-      );
-    }
-    const codes = await this.database.transaction(async () => {
+    const { people, codes } = await this.database.transaction(async () => {
+      await this.people.holdOffMerges();
+      const people = await this.people.requireAllFor(access, 'cards.manage', personIds);
+      if (!people.every(canHaveCard)) {
+        throw new ApiError(
+          HttpStatus.CONFLICT,
+          'cards.no_card',
+          'Only Learners, and Members who have not left, have a card',
+        );
+      }
       await this.codes.giveTo(personIds);
       const found = await this.codes.forPrinting(personIds);
       if (found.size < personIds.length) throw codeChanged();
@@ -65,7 +70,7 @@ export class Cards {
           personId,
         })),
       );
-      return found;
+      return { people, codes: found };
     });
 
     const t = textsIn(language);

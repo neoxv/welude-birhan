@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { RecordedDate } from '@wbssms/shared/calendar';
 import { forChunks } from '../../platform/database/chunks.ts';
+import { CurrentActor } from '../../platform/current-actor.ts';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
-import { type Changes, changesBetween, SENSITIVE } from '../audit/index.ts';
+import { type Changes, changesBetween } from '../audit/index.ts';
 import { Sections } from '../settings/index.ts';
 import { evidenceIn } from './evidence.ts';
 import type { ExistingMember } from './existing-members.ts';
@@ -28,6 +29,7 @@ export class MembersOnPaper {
   constructor(
     @Inject(Database) private readonly database: Database,
     @Inject(Clock) private readonly clock: Clock,
+    @Inject(CurrentActor) private readonly actor: CurrentActor,
     @Inject(Sections) private readonly sections: Sections,
     @Inject(MemberNumbers) private readonly numbers: MemberNumbers,
   ) {}
@@ -53,6 +55,7 @@ export class MembersOnPaper {
     );
     const { connection } = this.database;
     const recordedAt = this.clock.now();
+    const recordedBy = this.actor.get()?.id ?? null;
     await forChunks(
       prepared.map(({ id, personId, member }, index) => ({
         ...{ id, personId, memberNumber: memberNumbers[index]! },
@@ -76,7 +79,9 @@ export class MembersOnPaper {
       (some) => connection.insert(form).values(some),
     );
     await forChunks(
-      ofEach(({ decisions }) => decisions.map((decided) => ({ ...decided, recordedAt }))),
+      ofEach(({ decisions }) =>
+        decisions.map((decided) => ({ ...decided, recordedAt, recordedBy })),
+      ),
       (some) => connection.insert(decision).values(some),
     );
     await forChunks(
@@ -88,7 +93,7 @@ export class MembersOnPaper {
       (some) => connection.insert(statusPeriod).values(some),
     );
     return new Map(
-      prepared.map(({ personId, member, standing }, index) => [
+      prepared.map(({ personId, member }, index) => [
         personId,
         {
           ...changesBetween(null, { memberNumber: memberNumbers[index]! }, { sensitive: [] }),
@@ -102,7 +107,6 @@ export class MembersOnPaper {
             },
             { sensitive: 'all' },
           ),
-          ...(standing.decisions.length > 0 && { decision: SENSITIVE }),
         },
       ]),
     );

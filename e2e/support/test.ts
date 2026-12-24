@@ -10,9 +10,11 @@ const repository = join(import.meta.dirname, '../..');
 
 export { ADMINISTRATOR, type Page };
 
-interface System {
+export interface System {
   url: string;
   setClock: (now: string) => Promise<void>;
+  /** Does what the real system does by itself once a day. */
+  runDailyJobs: () => Promise<void>;
   /**
    * Turns on compulsory two-step sign-in and the end of idle sessions, which a test system starts
    * without. The next test of the worker needs them off again.
@@ -43,6 +45,10 @@ export const test = base.extend<{ translated: void }, { system: System }>({
         url: web.resolvedUrls!.local[0]!,
         setClock: async (now) => {
           api.send({ now });
+          await answer(api);
+        },
+        runDailyJobs: async () => {
+          api.send({ night: true });
           await answer(api);
         },
         protectAccounts: async (fully) => {

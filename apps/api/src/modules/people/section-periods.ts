@@ -7,6 +7,16 @@ import { Clock } from '../../platform/clock.ts';
 import { coversDay } from '../../platform/database/covers-day.ts';
 import { Database } from '../../platform/database/database.ts';
 import {
+  afterJoining,
+  asItCounts,
+  begunChanges,
+  type HrHeadSaid,
+  type OnRecord,
+  type PlanEvent,
+  plannedChanges,
+  plansToKeep,
+} from '../../platform/database/joined-periods.ts';
+import {
   type Period,
   stepsBetween,
   withChange,
@@ -17,8 +27,8 @@ import { calledOffMove, sectionPeriod } from './tables.ts';
 
 type Row = typeof sectionPeriod.$inferSelect;
 export type SectionPeriodOnRecord = Period &
-  Pick<Row, 'sectionId' | 'reason' | 'decisionReference' | 'decidedAt'> & {
-    calledOff: CalledOff | null;
+  Pick<Row, 'sectionId' | 'reason' | 'decisionReference' | 'decidedAt' | 'decidedBy'> & {
+    calledOff: (CalledOff & { id: string; recordedBy: string | null; recordedAt: Date }) | null;
   };
 
 /**
@@ -39,7 +49,8 @@ export class SectionPeriods {
   async begin(personId: string, sectionId: string, startsOn: IsoDate): Promise<void> {
     const before = await this.of(personId);
     const first = newPeriod({
-      ...{ sectionId, startsOn, reason: null, decisionReference: null, decidedAt: null },
+      ...{ sectionId, startsOn, reason: null, decisionReference: null },
+      ...{ decidedAt: null, decidedBy: null },
     });
     await this.#save(personId, before, withChangeBeforePlans(before, [first], this.clock.today()));
   }
@@ -56,8 +67,11 @@ export class SectionPeriods {
       ...period,
       ...{ changeId: period.id, changedOn: period.startsOn },
       calledOff: calledOff && {
+        id: calledOff.id,
         reason: calledOff.reason,
         decisionReference: calledOff.decisionReference,
+        recordedBy: calledOff.recordedBy,
+        recordedAt: calledOff.recordedAt,
       },
     }));
   }
@@ -77,7 +91,7 @@ export class SectionPeriods {
   async callOff(
     personId: string,
     periodId: string,
-    said: { id: string; reason: string; decisionReference: string | null },
+    said: { id: string; reason: string; decisionReference: string | null; recordedBy: string },
   ): Promise<void> {
     const before = await this.of(personId);
     await this.#save(personId, before, withoutChange(before, periodId));
@@ -106,9 +120,77 @@ export class SectionPeriods {
       .insert(sectionPeriod)
       .values(added.map((period) => ({ ...period, personId })));
   }
+
+  /**
+   * What two records of one person say together. The Sections of `holding`, which is one of the two,
+   * hold from their first day on, and those of the other before.
+   */
+  async joined(one: string, other: string, holding: string, said: HrHeadSaid) {
+    const today = this.clock.today();
+    const second = holding === one ? other : one;
+    const before = { holding: await this.of(holding), other: await this.of(second) };
+    const counting = {
+      holding: this.#counting(before.holding, said),
+      other: this.#counting(before.other, said),
+    };
+    const plansOf = plansToKeep(
+      counting.holding,
+      counting.other,
+      today,
+      ({ decidedAt }) => decidedAt,
+    );
+    return { second, before, after: afterJoining({ ...counting, plansOf }, today) };
+  }
+
+  /** The periods as they count, by what an HR Head has said. */
+  #counting(periods: readonly SectionPeriodOnRecord[], said: HrHeadSaid): SectionPeriodOnRecord[] {
+    const events = periods.flatMap(({ changeId, decidedAt, calledOff }): PlanEvent[] => [
+      ...(decidedAt ? [{ changeId, at: decidedAt }] : []),
+      ...(calledOff ? [{ changeId, at: calledOff.recordedAt, calledOffBy: calledOff.id }] : []),
+    ]);
+    const asNew = (period: SectionPeriodOnRecord) => {
+      const id = randomUUID();
+      return { ...period, id, changeId: id, calledOff: null };
+    };
+    return asItCounts(periods, said, events, asNew, this.clock.today());
+  }
+
+  /** What was recorded about the Sections of a person, and the ids of the changes that have begun. */
+  async recorded(personId: string): Promise<OnRecord> {
+    const today = this.clock.today();
+    const periods = await this.of(personId);
+    const recorded = periods.flatMap(({ id, startsOn, decidedAt, decidedBy, calledOff }) => {
+      const isPlan = startsOn > today;
+      return [
+        ...(decidedAt ? [{ id, personId, recordedBy: decidedBy, isPlan }] : []),
+        ...(calledOff
+          ? [{ id: calledOff.id, personId, recordedBy: calledOff.recordedBy, isPlan }]
+          : []),
+      ];
+    });
+    return {
+      begun: begunChanges(periods, today),
+      planned: plannedChanges(periods, today),
+      recorded,
+    };
+  }
+
+  /** Gives them to one of the two. Call it in the transaction of the merge. */
+  async join(from: string, to: string, holding: string, said: HrHeadSaid): Promise<void> {
+    const { second, before, after } = await this.joined(from, to, holding, said);
+    await this.#save(holding, before.holding, after.holding);
+    await this.#save(second, before.other, after.other);
+    await this.database.connection
+      .update(sectionPeriod)
+      .set({ personId: to })
+      .where(eq(sectionPeriod.personId, from));
+  }
 }
 
-type NewPeriod = Pick<Row, 'sectionId' | 'startsOn' | 'reason' | 'decisionReference' | 'decidedAt'>;
+type NewPeriod = Pick<
+  Row,
+  'sectionId' | 'startsOn' | 'reason' | 'decisionReference' | 'decidedAt' | 'decidedBy'
+>;
 
 function newPeriod(to: NewPeriod): SectionPeriodOnRecord {
   const id = randomUUID();

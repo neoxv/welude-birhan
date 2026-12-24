@@ -1,5 +1,14 @@
 import { HttpStatus } from '@nestjs/common';
-import { ageOn, daysAfter, type IsoDate, isMinor, monthsAfter } from '@wbssms/shared/calendar';
+import {
+  ageOn,
+  daysAfter,
+  type IsoDate,
+  isMinor,
+  monthsAfter,
+  type RecordedDate,
+  yearsBefore,
+} from '@wbssms/shared/calendar';
+import { SPECIAL_REGULAR_YEARS } from '@wbssms/shared/decisions';
 import { type FormType, MEMBERSHIP_AGE } from '@wbssms/shared/membership';
 import type { Category, Status } from '@wbssms/shared/standing';
 import { ApiError } from '../../platform/api-error.ts';
@@ -44,6 +53,15 @@ export function objectionTo(
       );
     }
   }
+  return objectionToAge(type, birthDate, day);
+}
+
+/** Why someone of this birth date is too young or too old for a Form on a day. */
+function objectionToAge(
+  type: FormType,
+  birthDate: RecordedDate,
+  day: IsoDate,
+): ApiError | undefined {
   if (day < birthDate.date || ageOn(birthDate.date, day) < MEMBERSHIP_AGE) {
     return new ApiError(
       HttpStatus.BAD_REQUEST,
@@ -68,11 +86,51 @@ export function objectionTo(
   return undefined;
 }
 
+/** The Form that whoever is in a Category filed last. */
+const formFor: Record<Category, FormType> = {
+  child: 'child',
+  candidate: 'temporary',
+  regular: 'permanent',
+  special_regular: 'permanent',
+  honorary: 'honorary',
+};
+
+/**
+ * For a query: whoever is too young for a Category was born after this day. It finds some who are
+ * not, because of approximate birth dates, so ask `fitsCategory` about each.
+ */
+export function youngBornAfter(day: IsoDate): Record<Category, IsoDate> {
+  const belowAge = (age: number) => yearsBefore(day, age + 1);
+  return {
+    child: belowAge(MEMBERSHIP_AGE),
+    candidate: belowAge(18),
+    regular: belowAge(18),
+    special_regular: belowAge(18 + SPECIAL_REGULAR_YEARS),
+    honorary: belowAge(MEMBERSHIP_AGE),
+  };
+}
+
+/**
+ * Whether people of this birth date are in a Category on a day: whether they are of an age for its
+ * Form. A Special Regular Member has been Regular for more than so many years, and so was of an
+ * age for that Form before them. A Candidate who became one by age, without a Form, is 18.
+ */
+export function fitsCategory(
+  { category, cameByAge }: { category: Category; cameByAge: boolean },
+  birthDate: RecordedDate,
+  day: IsoDate,
+): boolean {
+  const type = cameByAge ? 'permanent' : formFor[category];
+  const filed =
+    category === 'special_regular' ? daysAfter(yearsBefore(day, SPECIAL_REGULAR_YEARS), -1) : day;
+  return !objectionToAge(type, birthDate, filed);
+}
+
 export const hasLeft = () =>
   new ApiError(
     HttpStatus.CONFLICT,
     'membership.terminated',
-    'Whoever left the school returns through a readmission, not a Form',
+    'Whoever left the school returns through a readmission and nothing else',
   );
 
 /** Why someone without a Section cannot become a Member. */

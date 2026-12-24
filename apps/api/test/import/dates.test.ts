@@ -96,7 +96,7 @@ test.each<[what: string, row: TypedPerson, column: string, problem: string, greg
       ...REGULAR_ROW,
       ...{ status: 'On Leave', statusSince: '01/01/2019', statusUntil: '01/06/2027' },
     },
-    ...(['statusUntil', 'import.gregorian_date', day('2027-06-01')] as const),
+    ...(['statusUntil', 'membership.ends_too_late', day('2027-06-01')] as const),
   ],
 ])('%s makes sense only as Gregorian', async (_what, row, column, problem, asGregorian) => {
   const { problems, dates } = await checked(row);
@@ -118,4 +118,14 @@ test.each<[what: string, birthDate: string]>([
   expect(dates.map(({ asGregorian }: { asGregorian: unknown }) => asGregorian)).toEqual(
     birthDate === 'long ago' ? [] : [null],
   );
+});
+
+test('an end that is over in the Gregorian calendar is only too late', async () => {
+  const { problems, dates } = await checked({
+    ...REGULAR_ROW,
+    ...{ status: 'On Leave', statusSince: '01/01/2019', statusUntil: '01/01/2025' },
+  });
+
+  expect(problems).toEqual([{ column: 'statusUntil', code: 'membership.ends_too_late' }]);
+  expect(dates.at(-1)).toMatchObject({ column: 'statusUntil', asGregorian: null });
 });

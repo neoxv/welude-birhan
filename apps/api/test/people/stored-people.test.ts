@@ -62,7 +62,9 @@ test('the application has no right to delete anything about a person', async ({ 
          WHERE schemaname = 'people'`,
       )
     ).rows.map(({ name }) => name);
-    expect(tables).toEqual(expect.arrayContaining(['people.person', 'people.section_period']));
+    expect(tables).toEqual(
+      expect.arrayContaining(['people.person_record', 'people.section_period']),
+    );
     for (const table of tables) {
       await expect(application.query(`DELETE FROM ${table}`)).rejects.toMatchObject({
         code: '42501',

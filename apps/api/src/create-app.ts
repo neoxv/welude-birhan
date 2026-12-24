@@ -16,9 +16,16 @@ import { ApiError } from './platform/api-error.ts';
 import { type Clock, SystemClock } from './platform/clock.ts';
 import type { Config } from './platform/config.ts';
 import { CurrentActor } from './platform/current-actor.ts';
+import { CurrentRequest } from './platform/current-request.ts';
 import { FieldGroupsInterceptor } from './platform/field-groups.interceptor.ts';
 import { PlatformModule } from './platform/platform.module.ts';
 import { SafeLogger } from './platform/safe-log.ts';
+
+/**
+ * How long a connection may be idle, in milliseconds. The proxy uses one again for up to 2 minutes, and
+ * has to be the first to close it: a request that meets a closed connection is never answered.
+ */
+const IDLE_CONNECTION = 130_000;
 
 /** The whole application as a Nest module. The setup command uses it without the HTTP server. */
 export async function createRootModule(
@@ -52,6 +59,8 @@ export async function createApp(
   app.setGlobalPrefix('api');
   const actor = app.get(CurrentActor);
   app.use((_request: unknown, _response: unknown, next: () => void) => actor.runRequest(next));
+  const current = app.get(CurrentRequest);
+  app.use((_request: unknown, response: Response, next: () => void) => current.run(response, next));
   // Computers are shared, and most answers are about people.
   app.use((_request: unknown, response: Response, next: () => void) => {
     response.setHeader('Cache-Control', 'no-store');
@@ -78,6 +87,7 @@ export async function createApp(
     new StandardSchemaSerializerInterceptor(reflector),
     new FieldGroupsInterceptor(reflector),
   );
+  app.getHttpServer().keepAliveTimeout = IDLE_CONNECTION;
   app.enableShutdownHooks();
   publishOpenApi(app);
   return app;

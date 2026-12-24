@@ -5,6 +5,7 @@ import type {
   ImportOrigins,
   ImportRowDecision,
   ImportRowState,
+  SameOrOther,
 } from '@wbssms/shared/import';
 import { and, asc, eq, inArray, or } from 'drizzle-orm';
 import type { User } from '../../platform/access.ts';
@@ -13,7 +14,8 @@ import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
 import { AuditTrail } from '../audit/index.ts';
 import { Duplicates, People } from '../people/index.ts';
-import { Imports, isOwn } from './imports.ts';
+import { Imports } from './imports.ts';
+import { aboutPresent, isOwn, type Question, sameQuestions } from './questions.ts';
 import { batch, commit, type PersonToImport, possibleDuplicate, row } from './tables.ts';
 
 /** What an officer decides about a row before it is committed, and what they need to see for it. */
@@ -53,12 +55,14 @@ export class RowDecisions {
       if (!found.record) {
         throw new ApiError(HttpStatus.CONFLICT, 'import.row_wrong', 'The row has errors');
       }
-      const questions = await connection
-        .select()
-        .from(possibleDuplicate)
-        .where(and(eq(possibleDuplicate.rowId, found.id), eq(possibleDuplicate.isSame, false)));
-      const answerOf = new Map(answers.map(({ id, answer }) => [id, answer]));
-      requireSense(questions, answerOf);
+      const questions = await aboutPresent(
+        this.people,
+        await connection
+          .select()
+          .from(possibleDuplicate)
+          .where(and(eq(possibleDuplicate.rowId, found.id), eq(possibleDuplicate.isSame, false))),
+      );
+      const answerOf = answersTo(questions, answers);
 
       const answered = {
         ...{ answeredAt: this.clock.now(), answeredBy: user.id },
@@ -104,13 +108,16 @@ export class RowDecisions {
     if (!found?.record) {
       throw new ApiError(HttpStatus.CONFLICT, 'import.row_wrong', 'The row has errors');
     }
-    const questions = await connection
-      .select()
-      .from(possibleDuplicate)
-      .where(eq(possibleDuplicate.rowId, found.id));
-    const onRecord = await this.people.toCompare(
-      questions.flatMap(({ personId }) => personId ?? []),
+    const questions = await aboutPresent(
+      this.people,
+      await connection
+        .select()
+        .from(possibleDuplicate)
+        .where(eq(possibleDuplicate.rowId, found.id)),
     );
+    const onRecord = await this.people.toCompare([
+      ...new Set(questions.flatMap(({ personId }) => personId ?? [])),
+    ]);
     const otherIds = questions.flatMap(({ otherRowId }) => otherRowId ?? []);
     const others =
       otherIds.length === 0
@@ -147,8 +154,9 @@ export class RowDecisions {
     };
   }
 
-  /** From which files and rows a person came, the first one first. */
-  async originsOf(personId: string): Promise<ImportOrigins> {
+  /** From which files and rows a person came, the first one first. The id may be an earlier one. */
+  async originsOf(id: string): Promise<ImportOrigins> {
+    const personId = await this.people.presentId(id);
     const found = await this.database.connection
       .select({ row, commit, fileName: batch.fileName })
       .from(row)
@@ -166,21 +174,35 @@ export class RowDecisions {
   }
 }
 
-type Question = typeof possibleDuplicate.$inferSelect;
-
-function requireSense(
+/** The answer to each question by its id, or a refusal if they make no sense. */
+function answersTo(
   questions: readonly Question[],
-  answerOf: ReadonlyMap<string, 'same' | 'other'>,
-): void {
+  answers: ImportRowDecision['answers'],
+): Map<string, SameOrOther> {
   const refuse = (code: `import.${string}`, message: string) =>
     new ApiError(HttpStatus.BAD_REQUEST, code, message);
-  if ([...answerOf.keys()].some((id) => !questions.some((question) => question.id === id))) {
+  if (answers.some(({ id }) => !questions.some((question) => question.id === id))) {
     throw refuse(
       'import.no_such_question',
       'An answer is to a question that this row does not have',
     );
   }
-  const same = questions.filter(({ id }) => answerOf.get(id) === 'same');
+  const answerOf = new Map<string, SameOrOther>();
+  const same: Question[] = [];
+  for (const group of sameQuestions(questions)) {
+    const given = answers.filter(({ id }) => group.some((question) => question.id === id));
+    const [first] = given;
+    if (!first) continue;
+    if (given.some(({ answer }) => answer !== first.answer)) {
+      throw new ApiError(
+        HttpStatus.CONFLICT,
+        'import.answers_disagree',
+        'Two records were joined, and there are different answers about them',
+      );
+    }
+    for (const { id } of group) answerOf.set(id, first.answer);
+    if (first.answer === 'same') same.push(group[0]!);
+  }
   if (same.some(isOwn)) {
     throw refuse('import.own_guardian', 'Nobody is their own guardian');
   }
@@ -190,6 +212,7 @@ function requireSense(
       throw refuse('import.same_as_two', 'Nobody is the same as two people in the register');
     }
   }
+  return answerOf;
 }
 
 const noRow = () =>

@@ -6,10 +6,12 @@ import { asc, eq } from 'drizzle-orm';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
 import {
+  isReplaced,
   type Period,
   stepsBetween,
   withChange,
   withChangeBeforePlans,
+  withoutChange,
 } from '../../platform/database/periods.ts';
 import { categoryPeriod, decision, form, statusPeriod } from './tables.ts';
 
@@ -32,6 +34,13 @@ export interface NewStatus {
   probationEndsOn?: IsoDate | null;
 }
 export type NewStatuses = readonly [NewStatus, ...NewStatus[]];
+
+/**
+ * Whether the person became a Candidate by turning 18. No paper says so, and it holds only for someone
+ * who was still a Member then.
+ */
+export const isByAge = ({ category, formId, decisionId }: CategoryPeriod): boolean =>
+  category === 'candidate' && !formId && !decisionId;
 
 /** What led to a period. A decision counts from the first day of what it says. */
 export type Source = { formId: string; filedOn: IsoDate } | { decisionId: string };
@@ -71,11 +80,11 @@ export class Periods {
     return found.map(onRecord);
   }
 
-  /** Gives the Membership a Category from this day on. */
+  /** Gives the Membership a Category from this day on. It may also come by age, without any paper. */
   async setCategory(
     membershipId: string,
     category: { category: Category; startsOn: IsoDate },
-    source: Source,
+    source: Source | 'age',
   ): Promise<void> {
     const before = await this.categories(membershipId);
     const change: [CategoryPeriod] = [{ ...category, ...newPeriod(source, category.startsOn) }];
@@ -83,9 +92,28 @@ export class Periods {
     await this.saveCategories(
       membershipId,
       before,
-      'formId' in source
-        ? withChangeBeforePlans(before, change, today)
-        : withChange(before, change, today),
+      source !== 'age' && 'decisionId' in source
+        ? withChange(before, change, today)
+        : withChangeBeforePlans(before, change, today),
+    );
+  }
+
+  /**
+   * Takes back that someone turned 18 as a Member after this day, because the decision says that they
+   * had left the school by then. The change stays on record as one that this decision replaced.
+   */
+  async undoComingOfAge(membershipId: string, after: IsoDate, decisionId: string): Promise<void> {
+    const before = await this.categories(membershipId);
+    const change = before.find(
+      (period) => isByAge(period) && !isReplaced(period) && period.startsOn > after,
+    );
+    if (!change) return;
+    await this.saveCategories(
+      membershipId,
+      before,
+      withoutChange(before, change.changeId).map((period) =>
+        period.id === change.id ? { ...period, replacedBy: decisionId } : period,
+      ),
     );
   }
 
@@ -167,10 +195,14 @@ function endsWithoutForm(plan: [StatusPeriod, ...StatusPeriod[]]): typeof plan {
 }
 
 /** A period that a change adds, for a calculation. */
-export function newPeriod(source: Source, startsOn: IsoDate) {
+export function newPeriod(source: Source | 'age', startsOn: IsoDate) {
+  const period = { id: randomUUID(), startsOn, endsOn: null, replacedBy: null };
+  if (source === 'age') {
+    return { ...period, changeId: period.id, changedOn: startsOn, formId: null, decisionId: null };
+  }
   const isForm = 'formId' in source;
   return {
-    ...{ id: randomUUID(), startsOn, endsOn: null, replacedBy: null },
+    ...period,
     changeId: isForm ? source.formId : source.decisionId,
     changedOn: isForm ? source.filedOn : startsOn,
     formId: isForm ? source.formId : null,

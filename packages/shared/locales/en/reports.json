@@ -1,0 +1,119 @@
+{
+  "title": "Reports",
+  "explanation": "Choose a report. You can save each one as a file to print or to work with.",
+  "members": {
+    "title": "Members and Learners",
+    "about": "Who belongs to the school, listed and counted, today or on a day in the past.",
+    "sections": "This report is about: {{sections}}.",
+    "notCounted": "People on record only for somebody else, such as a guardian, are not in this report."
+  },
+  "school": {
+    "title": "Totals of the school",
+    "about": "How many Members and Learners the school has, without names."
+  },
+  "day": {
+    "label": "Day of the report",
+    "hint": "Section, Category, Status and age are those of this day, also of people who have left or moved since. Everything else is as on record now.",
+    "show": "Show this day",
+    "today": "Show today",
+    "inFuture": "A report is about today or a day in the past.",
+    "empty": "Nobody was on record on this day.",
+    "ageHint": "Ages are in completed years on the day of the report, both ages included. If a birth date is approximate, its estimate counts, as in the profile. Whoever has no birth date on record is not found by age."
+  },
+  "summary": {
+    "title": "Summary",
+    "members": "Members",
+    "terminated": "Terminated",
+    "learners": "Learners",
+    "total": "Total",
+    "noSection": "No Section",
+    "genderHidden": "In another Section now",
+    "people": "Number of people",
+    "explanation": "Terminated Members are counted apart, by what they were when they left.",
+    "by": "By {{name}}"
+  },
+  "list": {
+    "title": "List",
+    "nobody": "Nobody",
+    "count_one": "{{count}} person",
+    "count_other": "{{count}} people",
+    "none": "Nobody was found. Try fewer letters, fewer filters or another day."
+  },
+  "phone": "Phone",
+  "save": {
+    "title": "Save as a file",
+    "summary": "The summary",
+    "list": "The list",
+    "withPersonalDetails": "Add gender, birth date, age and phone to the list",
+    "logged": "Every file that you save is logged. With personal details, a view of each child is logged as well.",
+    "done": "The file is among your downloads.",
+    "working": "The file is being made…",
+    "as": "{{report}} as {{format}}"
+  },
+  "file": {
+    "about": "About this report",
+    "made": "Made on",
+    "search": "Search",
+    "page": "Page {{page}} of {{pages}}",
+    "only": "Only the people of"
+  },
+  "names": {
+    "member_list": "List of Members and Learners",
+    "member_summary": "Summary of Members and Learners",
+    "school_totals": "Totals of the school",
+    "attendance_summary": "Summary of attendance",
+    "attendance_sessions": "Attendance by Session",
+    "attendance_people": "Attendance by person",
+    "school_attendance": "Attendance of the school"
+  },
+  "formats": {
+    "xlsx": "Excel",
+    "pdf": "PDF",
+    "csv": "CSV"
+  },
+  "kinds": {
+    "learner": "Learner",
+    "member": "Member"
+  },
+  "profiles": {
+    "incomplete": "Incomplete"
+  },
+  "audit": {
+    "exported": "Report saved as a file",
+    "export_stopped": "Report left before its file was ready"
+  },
+  "fields": {
+    "report": "Report",
+    "format": "Format",
+    "day": "Day of the report",
+    "rows": "Rows",
+    "withPersonalDetails": "With personal details",
+    "searchedText": "A text was searched for",
+    "sectionId": "Section",
+    "kind": "Learner or Member",
+    "category": "Category",
+    "status": "Status",
+    "minAge": "Age from",
+    "maxAge": "Age to",
+    "gender": "Gender",
+    "educationLevelId": "Education level",
+    "occupationId": "Occupation",
+    "employmentId": "Employment",
+    "profile": "Profile",
+    "from": "First day of the period",
+    "programId": "Program",
+    "missedInARow": "Absent in a row, at least",
+    "year": "Year"
+  },
+  "values": {
+    "report": "$t(reports:names.{{value}})",
+    "format": "$t(reports:formats.{{value}})",
+    "kind": "$t(reports:kinds.{{value}})",
+    "gender": "$t(people:genders.{{value}})",
+    "profile": "$t(reports:profiles.{{value}})"
+  },
+  "errors": {
+    "day_in_future": "A report is about today or a day in the past. Check the day.",
+    "too_many_files": "You already have several files on the way. Wait until one of them is ready, and try again."
+  }
+}

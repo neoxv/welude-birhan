@@ -15,7 +15,7 @@ import {
 import type { Category, Status } from '@wbssms/shared/standing';
 import { ApiError } from '../../platform/api-error.ts';
 import { type Place, placeFor, withoutChange } from '../../platform/database/periods.ts';
-import type { CategoryPeriod, NewStatuses, StatusPeriod } from './periods.ts';
+import { type CategoryPeriod, isByAge, type NewStatuses, type StatusPeriod } from './periods.ts';
 
 /** What the HR Head may record about a Membership, and what follows from it. */
 
@@ -33,6 +33,8 @@ export interface Moment {
   day: IsoDate;
   status: Place<StatusPeriod>;
   category: Place<CategoryPeriod>;
+  /** The first day that a Termination can have because of the Category. */
+  mayLeaveFrom: IsoDate | undefined;
   /** As a Regular Member before that day. */
   regular: { days: number };
 }
@@ -46,6 +48,12 @@ export const momentOf = (
   day,
   status: placeFor(statuses, day, today),
   category: placeFor(categories, day, today),
+  // Turning 18 is not a decision, and only happens to someone who is still a Member.
+  mayLeaveFrom: placeFor(
+    categories.filter((period) => !isByAge(period)),
+    day,
+    today,
+  ).earliest,
   regular: { days: regularDaysBefore(day, categories, statuses) },
 });
 
@@ -59,7 +67,7 @@ export const categoryChangedLater = () =>
 
 export function objectionToStatus(
   to: Status,
-  { day, status, category }: Moment,
+  { day, status, category, mayLeaveFrom }: Moment,
 ): ApiError | undefined {
   if (status.problem) return refusedDate(status.problem);
   const present = status.present!;
@@ -71,7 +79,7 @@ export function objectionToStatus(
     );
   }
   // A Form or Special Regular would otherwise stand on days on which the person had left the school.
-  if (to === 'terminated' && day < category.earliest!) {
+  if (to === 'terminated' && mayLeaveFrom && day < mayLeaveFrom) {
     return categoryChangedLater();
   }
   if (present.status !== 'probation' || to !== 'active') return undefined;
@@ -133,7 +141,7 @@ export function brokenSpecialRegular(
   today: IsoDate,
 ): string | undefined {
   const { plan } = placeFor(categories, today, today);
-  if (!plan) return undefined;
+  if (plan?.category !== 'special_regular') return undefined;
   const without = withoutChange(categories, plan.changeId);
   const objection = objectionToSpecialRegular(momentOf(statuses, without, plan.startsOn, today));
   return objection && plan.changeId;
@@ -189,6 +197,25 @@ export function regularDaysBefore(
         return daysIn(from, to) - sum(away);
       }),
   );
+}
+
+/** From which days someone was a Regular Member, and from which not, as Special Regular counts it. */
+export function regularTime(
+  categories: readonly CategoryPeriod[],
+  statuses: readonly StatusPeriod[],
+): { from: IsoDate; isRegular: boolean }[] {
+  const isOn = (day: IsoDate, { startsOn, endsOn }: CategoryPeriod | StatusPeriod) =>
+    startsOn <= day && (endsOn === null || day <= endsOn);
+  const days = [...categories, ...statuses].map(({ startsOn }) => startsOn);
+  return [...new Set(days)]
+    .sort()
+    .map((from) => ({
+      from,
+      isRegular:
+        categories.some((period) => period.category === 'regular' && isOn(from, period)) &&
+        !statuses.some((period) => period.status === 'terminated' && isOn(from, period)),
+    }))
+    .filter(({ isRegular }, index, all) => isRegular !== (all[index - 1]?.isRegular ?? false));
 }
 
 /** Completed Ethiopian years, as if those days had been in a row until this one. */

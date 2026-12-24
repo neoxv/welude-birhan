@@ -13,7 +13,7 @@ import {
   MAX_IMPORT_ROWS,
 } from '@wbssms/shared/import';
 import type { PersonSummary } from '@wbssms/shared/people';
-import { and, asc, count, desc, eq, inArray, type SQL, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, getTableColumns, inArray, type SQL, sql } from 'drizzle-orm';
 import type { User } from '../../platform/access.ts';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
@@ -23,13 +23,15 @@ import { People } from '../people/index.ts';
 import { datesIn } from './read-row.ts';
 import { FileReader } from './file-reader.ts';
 import type { PeopleRow } from './people-sheet.ts';
-import { RowChecks } from './row-checks.ts';
+import { aboutPresent, commonAnswer, isOwn, sameQuestions } from './questions.ts';
+import { type FoundDuplicate, RowChecks } from './row-checks.ts';
 import { batch, commit, possibleDuplicate, row } from './tables.ts';
 import { EXAMPLE, headingOf } from './template.ts';
 
 const PAGE_SIZE = 50;
 const LATEST = 100;
 const ROWS_AT_ONCE = 500;
+const DUPLICATES_AT_ONCE = 10_000;
 /** What is shown of a name. One that is longer is wrong anyway. */
 const MOST_OF_NAME = 60;
 
@@ -78,11 +80,12 @@ export class Imports {
         exampleRows: sheet.exampleRows,
         absentColumns: sheet.absentColumns,
       });
-      for (const some of chunks(rows)) {
+      for (const some of chunks(rows, ROWS_AT_ONCE)) {
         await connection.insert(row).values(some.map((each) => ({ ...each, batchId: id })));
       }
-      for (const some of chunks(duplicates))
-        await connection.insert(possibleDuplicate).values(some);
+      for (const some of chunks(duplicates, DUPLICATES_AT_ONCE)) {
+        await connection.execute(insertOf(some));
+      }
       await this.audit.recordChange({
         action: 'import.file_checked',
         recordType: 'import.batch',
@@ -237,10 +240,13 @@ export class Imports {
   async #duplicatesOf(rowIds: string[]): Promise<Map<string, ImportDuplicate[]>> {
     if (rowIds.length === 0) return new Map();
     const { connection } = this.database;
-    const found = await connection
-      .select()
-      .from(possibleDuplicate)
-      .where(inArray(possibleDuplicate.rowId, rowIds));
+    const found = await aboutPresent(
+      this.people,
+      await connection
+        .select()
+        .from(possibleDuplicate)
+        .where(inArray(possibleDuplicate.rowId, rowIds)),
+    );
     const people = await this.people.byIds(found.flatMap(({ personId }) => personId ?? []));
     const otherRowIds = found.flatMap(({ otherRowId }) => otherRowId ?? []);
     const others = new Map(
@@ -253,11 +259,14 @@ export class Imports {
       ).map((other) => [other.id, other]),
     );
     const result = new Map<string, ImportDuplicate[]>();
-    for (const question of found) {
-      const { id, rowId, about, reasons, isSame, answer, personId, otherRowId, otherAs } = question;
+    for (const same of sameQuestions(found)) {
+      // What nobody has to answer says less than a question about the same person.
+      const question = same.find(({ isSame }) => !isSame) ?? same[0]!;
+      const { id, rowId, about, reasons, isSame, personId, otherRowId, otherAs } = question;
       const other = otherRowId && others.get(otherRowId);
       const duplicate: ImportDuplicate = {
-        ...{ id, about, reasons, isSame, answer },
+        ...{ id, about, reasons, isSame },
+        answer: commonAnswer(same.filter((each) => !each.isSame || isSame)),
         canBeSame: !isOwn(question),
         person: (personId && (people.get(personId) as PersonSummary | undefined)) || null,
         row: other
@@ -280,13 +289,6 @@ export class Imports {
     await this.audit.recordEvent({ action, recordType: 'import.batch', recordId });
   }
 }
-
-/** Whether someone in a row resembles the other person of the same row. */
-export const isOwn = ({
-  rowId,
-  otherRowId,
-}: Pick<typeof possibleDuplicate.$inferSelect, 'rowId' | 'otherRowId'>): boolean =>
-  otherRowId === rowId;
 
 export const commitShown = (saved: typeof commit.$inferSelect): ImportCommit => {
   const { id, committedAt, committedByUsername, rows, registered, onRecord, guardians } = saved;
@@ -320,8 +322,24 @@ const shortened = (fileName: string): string =>
     .trim()
     .slice(0, 200) || 'import.xlsx';
 
-function* chunks<T>(items: readonly T[]): Generator<T[]> {
-  for (let start = 0; start < items.length; start += ROWS_AT_ONCE) {
-    yield items.slice(start, start + ROWS_AT_ONCE);
+/**
+ * There can be twenty for each row. As one JSON value they take a fraction of the time that a hundred
+ * thousand times eight parameters do.
+ */
+function insertOf(duplicates: readonly FoundDuplicate[]): SQL {
+  const columns = Object.entries(getTableColumns(possibleDuplicate)) as [
+    keyof FoundDuplicate,
+    { name: string },
+  ][];
+  const values = duplicates.map((duplicate) =>
+    Object.fromEntries(columns.map(([key, { name }]) => [name, duplicate[key]])),
+  );
+  return sql`INSERT INTO ${possibleDuplicate}
+    SELECT * FROM jsonb_populate_recordset(NULL::${possibleDuplicate}, ${JSON.stringify(values)}::jsonb)`;
+}
+
+function* chunks<T>(items: readonly T[], size: number): Generator<T[]> {
+  for (let start = 0; start < items.length; start += size) {
+    yield items.slice(start, start + size);
   }
 }

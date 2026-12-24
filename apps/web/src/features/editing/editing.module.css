@@ -32,7 +32,7 @@
 }
 
 /* Not red, which means an error: nobody did anything wrong. */
-.meanwhile {
+.warning {
   display: grid;
   min-width: 0;
   gap: var(--space-3);

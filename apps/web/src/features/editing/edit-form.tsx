@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
+import type { RecordedDate } from '@wbssms/shared/calendar';
 import { Reason } from '@wbssms/shared/editing';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiFailure } from '../../api.ts';
 import { useWrongFields } from '../../form.ts';
@@ -15,11 +16,13 @@ import type { Opened, Part } from './editable-part.tsx';
 import styles from './editing.module.css';
 import { changesBetween, readDetails } from './read-details.ts';
 import { type Details, type Field, useShownDetails } from './shown-details.ts';
+import { UnlikeCategory } from './unlike-category.tsx';
 
 interface Change {
   version: number;
   reason: string | null;
   changes: Partial<Details>;
+  ageConfirmed?: true;
 }
 
 interface Props {
@@ -54,6 +57,8 @@ export function EditForm({ part, opened, reopen, save, onSaved, onCancel }: Prop
     reason: '',
     round: 0,
   });
+  /** The birth date that does not fit the Category, until the user confirms it or types another. */
+  const [asked, setAsked] = useState<Details['birthDate']>();
   const [isUnchanged, setIsUnchanged] = useState(false);
   const { isWrong, setWrong } = useWrongFields(form);
   const { recorded, start, reason, meanwhile, round } = beginning;
@@ -64,6 +69,7 @@ export function EditForm({ part, opened, reopen, save, onSaved, onCancel }: Prop
     const read = form.current && readDetails(form.current, part.fields);
     const typed =
       read && 'details' in read ? changesBetween(recorded.details, read.details) : sent.changes;
+    setAsked(undefined);
     setBeginning({
       recorded: now,
       start: { ...now.details, ...typed },
@@ -88,17 +94,19 @@ export function EditForm({ part, opened, reopen, save, onSaved, onCancel }: Prop
       }
     },
     onSuccess: (now, sent) => (now ? beginAgain(now, sent) : onSaved()),
-    onError: (error) => {
-      if (!(error instanceof ApiFailure)) return;
+    onError: (error, { changes: { birthDate } }) => {
+      const isRefusal = error instanceof ApiFailure;
+      const isUnlike = isRefusal && error.code === 'editing.age_unlike_category';
+      setAsked(isUnlike ? birthDate : undefined);
+      if (!isRefusal) return;
       setWrong(error.fields.map(({ path }) => path.replace(/^(changes|contact)\./, '')));
     },
   });
 
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const submit = (filled: HTMLFormElement, isConfirmed = false) => {
     if (change.isPending) return;
-    const read = readDetails(event.currentTarget, part.fields);
-    const why = typedReason(event.currentTarget);
+    const read = readDetails(filled, part.fields);
+    const why = typedReason(filled);
     const wrong = [
       ...('wrong' in read ? read.wrong : []),
       ...(why && !Reason.safeParse(why).success ? ['reason'] : []),
@@ -108,7 +116,12 @@ export function EditForm({ part, opened, reopen, save, onSaved, onCancel }: Prop
     const changes = changesBetween(recorded.details, read.details);
     const hasChanges = Object.keys(changes).length > 0;
     setIsUnchanged(!hasChanges);
-    if (hasChanges) change.mutate({ version: recorded.version, reason: why || null, changes });
+    if (!hasChanges) return;
+    const isAsked = asked && changes.birthDate && sameBirth(asked, changes.birthDate);
+    change.mutate({
+      ...{ version: recorded.version, reason: why || null, changes },
+      ...(isConfirmed && isAsked && { ageConfirmed: true }),
+    });
   };
 
   const heading = useRef<HTMLHeadingElement>(null);
@@ -130,7 +143,10 @@ export function EditForm({ part, opened, reopen, save, onSaved, onCancel }: Prop
       className={styles.form}
       noValidate
       aria-label={t(part.title)}
-      onSubmit={submit}
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit(event.currentTarget);
+      }}
     >
       <h2 ref={meanwhile ? undefined : heading} tabIndex={-1}>
         {t(part.title)}
@@ -151,7 +167,14 @@ export function EditForm({ part, opened, reopen, save, onSaved, onCancel }: Prop
             : undefined
         }
       />
-      {change.error && !needsReason && <Failure error={change.error} />}
+      {change.error && !needsReason && !asked && <Failure error={change.error} />}
+      {asked && (
+        <UnlikeCategory
+          asked={asked}
+          busy={change.isPending}
+          onConfirm={() => form.current && submit(form.current, true)}
+        />
+      )}
       <Notice>{isUnchanged ? t('editing:nothingChanged') : undefined}</Notice>
       <div className={styles.actions}>
         <Button type="submit" look="main" busy={change.isPending}>
@@ -162,6 +185,9 @@ export function EditForm({ part, opened, reopen, save, onSaved, onCancel }: Prop
     </form>
   );
 }
+
+const sameBirth = (one: RecordedDate, other: RecordedDate) =>
+  one.date === other.date && one.precision === other.precision;
 
 const typedReason = (form: HTMLFormElement) => String(new FormData(form).get('reason')).trim();
 
@@ -175,7 +201,7 @@ function Meanwhile({ before, now, typed, heading }: MeanwhileProps) {
   const { label, show } = useShownDetails();
   const fields = Object.keys(now) as Field[];
   return (
-    <section className={styles.meanwhile}>
+    <section className={styles.warning}>
       <h3 ref={heading} tabIndex={-1}>
         {t('editing:meanwhile.title')}
       </h3>

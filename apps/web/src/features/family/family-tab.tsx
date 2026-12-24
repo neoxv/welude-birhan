@@ -8,7 +8,6 @@ import { Link } from 'react-router';
 import { command } from '../../api.ts';
 import { useDates } from '../../dates.ts';
 import { readInputs, useWrongFields } from '../../form.ts';
-import { listsQuery, useSettingNames } from '../../school.ts';
 import { Button } from '../../ui/button.tsx';
 import { Failure } from '../../ui/failure.tsx';
 import { Notice } from '../../ui/notice.tsx';
@@ -20,7 +19,7 @@ import { DuplicateQuestion, OnlyOwnSections } from '../duplicates/duplicate-ques
 import { newcomerOfRelative, undecidedIn } from '../duplicates/duplicates.ts';
 import { useAccess } from '../identity/session.ts';
 import { ConsentFields } from './consent-fields.tsx';
-import { familyQuery, useFamilyChange } from './family.ts';
+import { familyQuery, useFamilyChange, useRelationshipName } from './family.ts';
 import styles from './family.module.css';
 import { RelativeFields } from './relative-fields.tsx';
 
@@ -69,19 +68,6 @@ export function FamilyTab({ person }: { person: PersonProfile }) {
 /** Someone's name, which leads to their profile if the user may open it. */
 const Name = ({ tie }: { tie: Tie }) =>
   tie.personId ? <Link to={`/members/${tie.personId}`}>{fullName(tie)}</Link> : fullName(tie);
-
-function useRelationshipName(): (tie: Tie) => string {
-  const { t } = useTranslation();
-  const nameOf = useSettingNames();
-  const { data } = useQuery(listsQuery);
-  return ({ relationshipId, isPrimaryGuardian }) => {
-    const item = data?.lists.relationships.find(({ id }) => id === relationshipId);
-    const name = item ? nameOf('items.relationships', item) : '';
-    if (!isPrimaryGuardian) return name;
-    const primary = t('family:primaryGuardian');
-    return item?.code === 'guardian' ? primary : `${name} (${primary})`;
-  };
-}
 
 interface RelativesProps {
   person: PersonProfile;

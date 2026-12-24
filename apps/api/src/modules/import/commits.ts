@@ -8,12 +8,13 @@ import { forChunks, inChunks } from '../../platform/database/chunks.ts';
 import { Database } from '../../platform/database/database.ts';
 import { AuditTrail, type Changes } from '../audit/index.ts';
 import { Memberships, MembersOnPaper } from '../membership/index.ts';
-import { Duplicates, MassRegistration } from '../people/index.ts';
+import { Duplicates, MassRegistration, People } from '../people/index.ts';
 import { type CommitPlan, CommitPlanner, type RowToCommit } from './commit-plan.ts';
 import { CommitRules } from './commit-rules.ts';
 import { Identities, party } from './identities.ts';
 import { commitShown, Imports } from './imports.ts';
 import { Papers } from './papers.ts';
+import { aboutPresent } from './questions.ts';
 import { inOrder, pauses } from './row-checks.ts';
 import { commit, possibleDuplicate, row } from './tables.ts';
 
@@ -26,6 +27,7 @@ export class Commits {
     @Inject(AuditTrail) private readonly audit: AuditTrail,
     @Inject(Imports) private readonly imports: Imports,
     @Inject(Duplicates) private readonly duplicates: Duplicates,
+    @Inject(People) private readonly people: People,
     @Inject(MassRegistration) private readonly registration: MassRegistration,
     @Inject(MembersOnPaper) private readonly members: MembersOnPaper,
     @Inject(Memberships) private readonly memberships: Memberships,
@@ -82,8 +84,8 @@ export class Commits {
     });
   }
 
-  #questionsIn(batchId: string) {
-    return this.database.connection
+  async #questionsIn(batchId: string) {
+    const found = await this.database.connection
       .select({
         rowId: possibleDuplicate.rowId,
         about: possibleDuplicate.about,
@@ -101,6 +103,8 @@ export class Commits {
           sql`(${possibleDuplicate.isSame} OR ${possibleDuplicate.answer} IS NOT NULL)`,
         ),
       );
+    // Two records cannot be joined from here on, because that needs the lock on the register too.
+    return aboutPresent(this.people, found);
   }
 
   async #withRecords(rows: readonly { id: string; number: number }[]): Promise<RowToCommit[]> {

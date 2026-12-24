@@ -1,5 +1,6 @@
 import type { FormType } from '@wbssms/shared/membership';
 import type { Category, Status } from '@wbssms/shared/standing';
+import { and, eq, isNull } from 'drizzle-orm';
 import { boolean, date, integer, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 const schema = pgSchema('membership');
@@ -10,7 +11,16 @@ export const membership = schema.table('membership', {
   joinedOn: date('joined_on').notNull(),
   memberNumber: text('member_number').notNull(),
   oldPaperId: text('old_paper_id'),
+  /**
+   * The one that goes on, if the person had two before their records were joined. This one then has no
+   * periods and says nothing but its number and paper ID, which still find the person.
+   */
+  mergedInto: uuid('merged_into'),
 });
+
+/** The one Membership of a person that goes on. */
+export const isOf = (personId: string) =>
+  and(eq(membership.personId, personId), isNull(membership.mergedInto));
 
 export const numberSequence = schema.table('number_sequence', {
   letter: text('letter').notNull(),
@@ -75,6 +85,8 @@ export const decision = schema.table('decision', {
   decisionReference: text('decision_reference'),
   letterReference: text('letter_reference'),
   recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
+  /** The account. Null if it was recorded before this was stored. */
+  recordedBy: uuid('recorded_by'),
 });
 
 /** A decision that was called off before it began: for a reason, or because of another decision. */
@@ -85,4 +97,6 @@ export const calledOff = schema.table('called_off', {
   decisionReference: text('decision_reference'),
   becauseOf: uuid('because_of'),
   recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
+  /** The account. Null if it was because of a decision, which has its own, or see above. */
+  recordedBy: uuid('recorded_by'),
 });

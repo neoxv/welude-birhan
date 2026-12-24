@@ -112,6 +112,15 @@ export function withChangeBeforePlans<T extends Period>(
   today: IsoDate,
   revise: (plan: [T, ...T[]]) => [T, ...T[]] = (plan) => plan,
 ): T[] {
+  const { now, plans } = plansApart(periods, today);
+  return withPlans(withChange(now, change, today), plans.map(revise), today);
+}
+
+/** The changes that are still to come, the first one first, and the periods without them. */
+export function plansApart<T extends Period>(
+  periods: readonly T[],
+  today: IsoDate,
+): { now: T[]; plans: [T, ...T[]][] } {
   const plans: [T, ...T[]][] = [];
   let now = [...periods];
   for (let plan = lastPlan(now, today); plan; plan = lastPlan(now, today)) {
@@ -120,10 +129,14 @@ export function withChangeBeforePlans<T extends Period>(
     plans.unshift(now.filter(isOfPlan).map(comesBack).sort(byFirstDay) as [T, ...T[]]);
     now = withoutChange(now, plan).filter((period) => !isOfPlan(period));
   }
-  now = withChange(now, change, today);
-  for (const plan of plans) now = withChange(now, revise(plan), today);
-  return now;
+  return { now, plans };
 }
+
+export const withPlans = <T extends Period>(
+  periods: readonly T[],
+  plans: readonly [T, ...T[]][],
+  today: IsoDate,
+): T[] => plans.reduce<T[]>((now, plan) => withChange(now, plan, today), [...periods]);
 
 /** The periods as if this change had never been recorded. Its own cover no day. */
 export const withoutChange = <T extends Period>(periods: readonly T[], changeId: string): T[] =>
@@ -183,7 +196,8 @@ export function stepsBetween<T extends Period>(before: readonly T[], after: read
 }
 
 const byFirstDay = (one: Period, other: Period) => one.startsOn.localeCompare(other.startsOn);
-const inForce = <T extends Period>(periods: readonly T[]): T[] =>
+/** Those that cover a day, the first one first. */
+export const inForce = <T extends Period>(periods: readonly T[]): T[] =>
   periods.filter((period) => !isReplaced(period)).sort(byFirstDay);
 const replaced = <T extends Period>(period: T): T => ({
   ...period,

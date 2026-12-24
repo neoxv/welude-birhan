@@ -35,7 +35,7 @@ export class Corrections {
         access,
         'attendance.correct',
       );
-      const before = (await this.records.of(sessionId)).get(personId);
+      const before = (await this.records.of(sessionId)).get(person.id);
       const expected = ifMissing(person, session.program);
       if (status === 'present' || status === 'late') {
         // Whoever was let in or expected then can have come, whatever was decided since.
@@ -57,7 +57,7 @@ export class Corrections {
       await this.records.correct(
         before,
         {
-          ...{ sessionId, personId, status, sectionId: person.sectionId },
+          ...{ sessionId, personId: person.id, status, sectionId: person.sectionId },
           isExpected: expected !== null,
         },
         { reason, user },

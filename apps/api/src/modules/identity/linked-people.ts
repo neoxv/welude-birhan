@@ -26,7 +26,7 @@ export class LinkedPeople {
       .select({ accountId: linkedPerson.accountId, personId: linkedPerson.personId })
       .from(linkedPerson)
       .where(and(inArray(linkedPerson.accountId, [...accountIds]), isNull(linkedPerson.endedAt)));
-    const people = await this.people.byIds(links.map(({ personId }) => personId));
+    const people = await this.people.stillThere(links.map(({ personId }) => personId));
     return new Map(links.map(({ accountId, personId }) => [accountId, people.get(personId)!]));
   }
 
@@ -34,7 +34,10 @@ export class LinkedPeople {
   async link(accountId: string, personId: string | null): Promise<void> {
     await this.database.transaction(async () => {
       await lockAccount(this.database, accountId);
-      if (personId) await this.people.require(personId);
+      if (personId) {
+        await this.people.holdOffMerges();
+        await this.people.require(personId);
+      }
       const [present] = await this.database.connection
         .select({ id: linkedPerson.id, personId: linkedPerson.personId })
         .from(linkedPerson)
@@ -70,6 +73,12 @@ export class LinkedPeople {
       .where(eq(linkedPerson.accountId, accountId));
     if (links.some((link) => link.personId === personId)) return 'own_record';
     return links.some(({ endedAt }) => endedAt === null) ? null : 'user_unknown';
+  }
+
+  /** Logs that the record a user was linked to was joined with another one. */
+  async logMove(accountId: string, from: string, to: string): Promise<void> {
+    await this.#log('unlinked', accountId, from);
+    await this.#log('linked', accountId, to);
   }
 
   /**

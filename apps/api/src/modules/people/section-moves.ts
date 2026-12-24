@@ -12,6 +12,9 @@ import type { PersonOnDay } from './people.ts';
 import { type SectionPeriodOnRecord, SectionPeriods } from './section-periods.ts';
 import { person as personTable } from './tables.ts';
 
+/** Under which new id a planned change is called off, and by which account. */
+export type CallingOffBy = CallingOff & { id: string; recordedBy: string };
+
 /** Moves people from one Section to another, as the school decided. */
 @Injectable()
 export class SectionMoves {
@@ -62,7 +65,7 @@ export class SectionMoves {
    * Call it in a transaction that has locked the person, and log it there: with the same words as all
    * decisions, because Auditors may not know of which kind it was. Gives the id of what was recorded.
    */
-  async move(person: PersonOnDay, decision: SectionDecision): Promise<string> {
+  async move(person: PersonOnDay, decision: SectionDecision, userId: string): Promise<string> {
     const { startsOn, reason, decisionReference } = decision;
     const { id: sectionId } = await this.sections.require(decision.sectionId);
     const { present, objection } = await this.placeOn(person, startsOn);
@@ -76,22 +79,22 @@ export class SectionMoves {
     }
     return this.periods.move(person.id, {
       ...{ sectionId, startsOn, reason, decisionReference },
-      decidedAt: this.clock.now(),
+      ...{ decidedAt: this.clock.now(), decidedBy: userId },
     });
   }
 
   /**
-   * Calls off a planned move under this new id. Says if there is none with this id, or if another follows it. Call it as
-   * `move`.
+   * Calls off a planned move. Says if there is none with this id, or if another follows it. Call it
+   * as `move`.
    */
   async callOff(
     personId: string,
-    id: string,
-    { plannedId, reason, decisionReference }: CallingOff,
+    { plannedId, id, reason, decisionReference, recordedBy }: CallingOffBy,
   ): Promise<ReturnType<typeof planState>> {
     const state = planState(await this.periods.of(personId), plannedId, this.clock.today());
     if (state === 'last') {
-      await this.periods.callOff(personId, plannedId, { id, reason, decisionReference });
+      const said = { id, reason, decisionReference, recordedBy };
+      await this.periods.callOff(personId, plannedId, said);
     }
     return state;
   }

@@ -1,12 +1,18 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { Access, Permission } from '@wbssms/shared/access';
 import type { IsoDate, RecordedDate } from '@wbssms/shared/calendar';
-import type { People as PeoplePage, PersonProfile, PersonSummary } from '@wbssms/shared/people';
+import type {
+  Gender,
+  People as PeoplePage,
+  PersonProfile,
+  PersonSummary,
+} from '@wbssms/shared/people';
 import {
   and,
   asc,
   count,
   eq,
+  gte,
   inArray,
   isNotNull,
   isNull,
@@ -24,7 +30,7 @@ import { NameSearch } from './name-search.ts';
 import { birthDateOf, detailsOf } from './person-details.ts';
 import { covers } from './section-periods.ts';
 import { standing, Standings } from './standings.ts';
-import { person, sectionPeriod } from './tables.ts';
+import { person, personRecord, sectionPeriod } from './tables.ts';
 
 /** Someone as they were on the day asked about. */
 export interface PersonOnDay extends PersonSummary {
@@ -39,7 +45,29 @@ interface Wanted {
   day: IsoDate;
 }
 
+/** How many people have all of this in common. */
+export interface PeopleCounted extends Pick<
+  PersonOnDay,
+  'sectionId' | 'isLearner' | 'category' | 'status'
+> {
+  /** Null for those whose gender the user may not see. */
+  gender: Gender | null;
+  count: number;
+}
+
+/** The personal details that a list of many people can show, with the Section of today. */
+export interface PersonalInList {
+  id: string;
+  sectionId: string | null;
+  gender: Gender | null;
+  birthDate: RecordedDate | null;
+  phones: string[];
+}
+
 const PAGE_SIZE = 50;
+
+/** Any number that nothing else locks. */
+export const MERGE_LOCK = 121;
 
 /** How many people a search for one of them offers. More of the name leaves fewer. */
 export const OFFERED = 10;
@@ -92,6 +120,30 @@ export class People {
   }
 
   /**
+   * When people belonged to one of these Sections, of all periods that touch these days. For a report
+   * on many days, where asking for each day would take too long.
+   */
+  async periodsInSections(
+    sectionIds: readonly string[],
+    { from, to }: { from: IsoDate; to: IsoDate },
+  ): Promise<{ personId: string; startsOn: IsoDate; endsOn: IsoDate | null }[]> {
+    return this.database.connection
+      .select({
+        personId: sectionPeriod.personId,
+        startsOn: sectionPeriod.startsOn,
+        endsOn: sectionPeriod.endsOn,
+      })
+      .from(sectionPeriod)
+      .where(
+        and(
+          inArray(sectionPeriod.sectionId, [...sectionIds]),
+          lte(sectionPeriod.startsOn, to),
+          or(isNull(sectionPeriod.endsOn), gte(sectionPeriod.endsOn, from)),
+        ),
+      );
+  }
+
+  /**
    * The first few people with this name, or a part of it, in any spelling; the best matches first.
    * Everyone on record, whether registered or not.
    */
@@ -131,27 +183,91 @@ export class People {
 
   /** The person with this id, today. Refuses the request if there is none. */
   async require(id: string): Promise<PersonOnDay> {
-    const found = (await this.byIds([id])).get(id);
-    if (!found) throw notFound();
-    return found;
+    return (await this.stillThere([id])).get(id)!;
   }
 
   /**
-   * Makes others who lock this person wait until the transaction ends. Call it before reading what a
-   * change depends on, so that two changes at the same moment follow each other.
+   * Like `byIds`, for people whom this request has just found. All of them are in the answer: if a
+   * record was joined with another one since, it refuses the request.
    */
-  async lock(id: string): Promise<void> {
-    await this.database.connection
+  async stillThere(ids: readonly string[], day?: IsoDate): Promise<Map<string, PersonOnDay>> {
+    const people = await this.byIds(ids, day);
+    const gone = ids.find((id) => !people.has(id));
+    if (gone) throw await this.whyGone(gone);
+    return people;
+  }
+
+  /** Why there is no record with this id among those that count. */
+  async whyGone(id: string): Promise<ApiError> {
+    return (await this.presentIds([id])).has(id) ? merged() : notFound();
+  }
+
+  /**
+   * Makes others who lock one of these people wait until the transaction ends. Call it before reading
+   * what a change depends on, so that two changes at the same moment follow each other. It refuses
+   * the request if a record was joined with another one, also if that happened while it waited.
+   */
+  async lock(...ids: string[]): Promise<void> {
+    const locked = await this.lockPresent(ids);
+    if (ids.every((id) => locked.has(id))) return;
+    const present = await this.presentIds(ids);
+    if (ids.some((id) => present.has(id) && present.get(id) !== id)) throw merged();
+  }
+
+  /** The same, but gives the ids that are on record, for a caller who can go on without the others. */
+  async lockPresent(ids: readonly string[]): Promise<Set<string>> {
+    const locked = await this.database.connection
       .select({ id: person.id })
       .from(person)
-      .where(eq(person.id, id))
+      .where(inArray(person.id, [...ids]))
+      // In the same order everywhere, so that two changes never wait for each other.
+      .orderBy(asc(person.id))
       .for('no key update');
+    return new Set(locked.map(({ id }) => id));
+  }
+
+  /**
+   * Under which id each of these people is on record now: another one if two records were joined.
+   * Leaves out ids that belong to nobody. Ask with ids that were stored or sent earlier.
+   */
+  async presentIds(ids: readonly string[]): Promise<Map<string, string>> {
+    if (ids.length === 0) return new Map();
+    const found = await this.database.connection
+      .select({ id: personRecord.id, mergedInto: personRecord.mergedInto })
+      .from(personRecord)
+      .where(inArray(personRecord.id, [...ids]));
+    return new Map(found.map(({ id, mergedInto }) => [id, mergedInto ?? id]));
+  }
+
+  /** The same for one person. An id that belongs to nobody stays as it is. */
+  async presentId(id: string): Promise<string> {
+    return (await this.presentIds([id])).get(id) ?? id;
+  }
+
+  /** Every id under which this person is or was on record, for what is never changed, such as a log. */
+  async everyIdOf(id: string): Promise<string[]> {
+    const present = await this.presentId(id);
+    const others = await this.database.connection
+      .select({ id: personRecord.id })
+      .from(personRecord)
+      .where(eq(personRecord.mergedInto, present));
+    return [present, ...others.map((other) => other.id)];
+  }
+
+  /**
+   * Lets no two records be joined until the transaction ends. Whatever records something about people
+   * begins with this, unless it locks them: otherwise it could be stored for a record that has just
+   * been joined with another. Call it before `lock`, and ask for the people after it.
+   */
+  async holdOffMerges(): Promise<void> {
+    await this.database.connection.execute(sql`SELECT pg_advisory_xact_lock_shared(${MERGE_LOCK})`);
   }
 
   /**
    * The person with this id, today, if the user has the permission for them. Someone limited to some
    * Sections is refused alike for a person elsewhere and for an id that belongs to nobody, so that
-   * the answer does not tell who exists.
+   * the answer does not tell who exists. If the record was joined with another one, the request is
+   * refused by the access to that one.
    */
   async requireFor(access: Access, permission: Permission, id: string): Promise<PersonOnDay> {
     const [found] = await this.requireAllFor(access, permission, [id]);
@@ -165,14 +281,19 @@ export class People {
     ids: readonly string[],
   ): Promise<PersonOnDay[]> {
     const people = await this.byIds(ids);
+    const missing = ids.filter((id) => !people.has(id));
+    const present = await this.presentIds(missing);
+    const joinedWith = await this.byIds([...present.values()]);
     return ids.map((id) => {
       const found = people.get(id);
+      const other = joinedWith.get(present.get(id) ?? '');
+      const known = found ?? other;
       requireAccess(access, permission, {
-        sectionId: found?.sectionId ?? null,
-        ...(found && { personId: id }),
+        sectionId: known?.sectionId ?? null,
+        ...(known && { personId: known.id }),
       });
-      if (!found) throw notFound();
-      return found;
+      if (found) return found;
+      throw other ? merged() : notFound();
     });
   }
 
@@ -197,6 +318,46 @@ export class People {
     return found.map(personOnDay);
   }
 
+  /** Counts everyone of whom `where` holds, and tells the gender only of those of whom `mayKnow` does. */
+  async count({
+    where,
+    mayKnow = sql`true`,
+    day,
+  }: Omit<Wanted, 'order'> & { mayKnow: SQL | undefined }): Promise<PeopleCounted[]> {
+    return this.database.connection
+      .select({
+        sectionId: sectionPeriod.sectionId,
+        isLearner: isLearnerOn(day),
+        category: standing.category,
+        status: standing.status,
+        gender: sql<Gender | null>`CASE WHEN ${mayKnow} THEN ${person.gender} END`,
+        count: count(),
+      })
+      .from(person)
+      .leftJoin(sectionPeriod, sectionOn(day))
+      .leftJoin(this.standings.on(day), ofPerson)
+      .where(where)
+      .groupBy(sql`1, 2, 3, 4, 5`);
+  }
+
+  /** For `PeopleFinder`, which leaves out what the user may not see. */
+  async personalInList(ids: readonly string[]): Promise<PersonalInList[]> {
+    if (ids.length === 0) return [];
+    const found = await this.database.connection
+      .select({
+        id: person.id,
+        sectionId: sectionPeriod.sectionId,
+        gender: person.gender,
+        birthDate: person.birthDate,
+        birthDatePrecision: person.birthDatePrecision,
+        phones: person.phones,
+      })
+      .from(person)
+      .leftJoin(sectionPeriod, sectionOn(this.clock.today()))
+      .where(inArray(person.id, [...ids]));
+    return found.map(personOnDay);
+  }
+
   /** Everything that is recorded about a person, for a route that leaves out restricted fields. */
   async profile(id: string): Promise<Required<PersonProfile>> {
     const summary = await this.require(id);
@@ -204,10 +365,11 @@ export class People {
       .select(knownColumns)
       .from(person)
       .where(eq(person.id, id));
+    if (!row) throw await this.whyGone(id);
     return {
       ...summary,
-      ...detailsOf(row!),
-      missing: missingDetails(row!, this.clock.today()),
+      ...detailsOf(row),
+      missing: missingDetails(row, this.clock.today()),
     };
   }
 
@@ -221,15 +383,22 @@ export class People {
         birthDate: person.birthDate,
         birthDatePrecision: person.birthDatePrecision,
         sectionId: sectionPeriod.sectionId,
-        isLearner: sql<boolean>`${lte(person.learnerFrom, day)} IS TRUE AND ${isNull(standing.memberNumber)}`,
+        isLearner: isLearnerOn(day),
         ...standing,
         ...(more as T),
       })
       .from(person)
-      .leftJoin(sectionPeriod, and(eq(sectionPeriod.personId, person.id), covers(day)))
-      .leftJoin(this.standings.on(day), sql`standing.person_id = ${person.id}`);
+      .leftJoin(sectionPeriod, sectionOn(day))
+      .leftJoin(this.standings.on(day), ofPerson);
   }
 }
+
+// To join the Section and the standing that someone had on a day.
+const sectionOn = (day: IsoDate) => and(eq(sectionPeriod.personId, person.id), covers(day));
+const ofPerson = sql`standing.person_id = ${person.id}`;
+
+const isLearnerOn = (day: IsoDate) =>
+  sql<boolean>`${lte(person.learnerFrom, day)} IS TRUE AND ${isNull(standing.memberNumber)}`;
 
 export const byName = [
   asc(person.givenName),
@@ -246,3 +415,11 @@ const personOnDay = <T extends Parameters<typeof birthDateOf>[0]>({
 
 const notFound = () =>
   new ApiError(HttpStatus.NOT_FOUND, 'people.person_not_found', 'There is no such person');
+
+/** The profile leads from the old address to the present one, so opening it again helps. */
+const merged = () =>
+  new ApiError(
+    HttpStatus.CONFLICT,
+    'people.merged',
+    'The record was joined with another one of the same person. Open it again',
+  );

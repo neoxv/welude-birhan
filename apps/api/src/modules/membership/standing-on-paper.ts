@@ -3,9 +3,8 @@ import {
   daysAfter,
   type IsoDate,
   isMinor,
-  monthsAfter,
   type RecordedDate,
-  spanOf,
+  turns18,
 } from '@wbssms/shared/calendar';
 import type { StatusDecision } from '@wbssms/shared/decisions';
 import type { Category } from '@wbssms/shared/standing';
@@ -28,7 +27,7 @@ type Permanent = Extract<FormToFile, { type: 'permanent' }>;
 /** All that is to be recorded about a Membership that began on paper. */
 export interface StandingOnPaper {
   forms: { id: string; form: FormToFile; filedOn: IsoDate }[];
-  decisions: Omit<typeof decision.$inferSelect, 'membershipId' | 'recordedAt'>[];
+  decisions: Omit<typeof decision.$inferSelect, 'membershipId' | 'recordedAt' | 'recordedBy'>[];
   categories: CategoryPeriod[];
   statuses: StatusPeriod[];
 }
@@ -50,7 +49,7 @@ export function standingOnPaper(
   const history = new History(today);
   const isRegular = member.category === 'regular' || member.category === 'special_regular';
   const regularFrom = isRegular ? (member.regularSince?.date ?? joinedOn) : undefined;
-  const cameOfAge = comingOfAge(birthDate);
+  const cameOfAge = turns18(birthDate).latest;
   const wasChild = isMinor(birthDate, joinedOn);
 
   const permanent = regularFrom ? { form: permanentForm(member), on: regularFrom } : undefined;
@@ -92,12 +91,6 @@ const isAdvanced = (
   today: IsoDate,
 ): boolean =>
   !formerSchool && (category !== 'candidate' || (status !== 'probation' && cameOfAge <= today));
-
-/** The first day on which someone is certainly 18. */
-const comingOfAge = (birthDate: RecordedDate): IsoDate => {
-  const day = monthsAfter(spanOf(birthDate).last, 18 * 12);
-  return isMinor(birthDate, day) ? daysAfter(day, 1) : day;
-};
 
 const temporaryForm = ({
   formerSchool,
@@ -143,13 +136,9 @@ class History {
     if (statuses) this.#setStatuses(statusPeriods(statuses, source));
   }
 
-  /** At 18, without a Form. */
+  /** At 18, without a Form, as `ComingOfAge` does it. */
   becomeCandidate(from: IsoDate): void {
-    const id = randomUUID();
-    this.#setCategory('candidate', {
-      ...{ id, changeId: id, startsOn: from, changedOn: from },
-      ...{ endsOn: null, replacedBy: null, formId: null, decisionId: null },
-    });
+    this.#setCategory('candidate', newPeriod('age', from));
   }
 
   becomeSpecial(day: IsoDate, regularFrom: IsoDate): void {

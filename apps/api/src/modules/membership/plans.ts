@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import type { CallingOff } from '@wbssms/shared/decisions';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
-import { planState, withoutChange } from '../../platform/database/periods.ts';
+import { inForce, planState, withoutChange } from '../../platform/database/periods.ts';
+import type { CallingOffBy } from '../people/index.ts';
 import { brokenSpecialRegular } from './decision-rules.ts';
 import { Periods } from './periods.ts';
 import { calledOff } from './tables.ts';
@@ -17,11 +17,10 @@ export class Plans {
     @Inject(Periods) private readonly periods: Periods,
   ) {}
 
-  /** Calls one off under this new id. Says if none with this id is planned, or if another one of its kind follows it. */
+  /** Calls one off. Says if none with this id is planned, or if another one of its kind follows it. */
   async callOff(
     membershipId: string,
-    id: string,
-    { plannedId, reason, decisionReference }: CallingOff,
+    { plannedId, id, reason, decisionReference, recordedBy }: CallingOffBy,
   ): Promise<ReturnType<typeof planState>> {
     const today = this.clock.today();
     const statuses = await this.periods.statuses(membershipId);
@@ -32,7 +31,7 @@ export class Plans {
     } else if (ofCategory === 'last') await this.#withoutCategory(membershipId, plannedId);
     else return ofStatus === 'none' ? ofCategory : ofStatus;
 
-    await this.#record(id, plannedId, { reason, decisionReference });
+    await this.#record(id, plannedId, { reason, decisionReference, recordedBy });
     if (ofStatus === 'last') await this.settleSpecialRegular(membershipId, plannedId);
     return 'last';
   }
@@ -51,6 +50,16 @@ export class Plans {
     await this.#record(randomUUID(), broken, { becauseOf });
   }
 
+  /**
+   * The same after two records of the person were joined: what was planned of one Membership may leave
+   * no room for Special Regular that was planned of the other.
+   */
+  async settleAfterJoining(membershipId: string): Promise<void> {
+    const statuses = await this.periods.statuses(membershipId);
+    const cause = inForce(statuses).findLast(({ decisionId }) => decisionId)?.decisionId;
+    if (cause) await this.settleSpecialRegular(membershipId, cause);
+  }
+
   async #withoutCategory(membershipId: string, decisionId: string): Promise<void> {
     const categories = await this.periods.categories(membershipId);
     await this.periods.saveCategories(
@@ -63,7 +72,9 @@ export class Plans {
   async #record(
     id: string,
     decisionId: string,
-    why: { reason: string; decisionReference: string | null } | { becauseOf: string },
+    why:
+      | { reason: string; decisionReference: string | null; recordedBy: string }
+      | { becauseOf: string },
   ): Promise<void> {
     await this.database.connection
       .insert(calledOff)

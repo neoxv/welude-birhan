@@ -3,7 +3,7 @@ import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { Access } from '@wbssms/shared/access';
 import type { IsoDate } from '@wbssms/shared/calendar';
 import { type Form, FormType, type Membership } from '@wbssms/shared/membership';
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { QueryBuilder } from 'drizzle-orm/pg-core';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
@@ -17,6 +17,7 @@ import { Sections } from '../settings/index.ts';
 import { refusedDate } from './decision-rules.ts';
 import {
   categoryFrom,
+  fitsCategory,
   hasLeft,
   objectionTo,
   sectionNeeded,
@@ -26,7 +27,7 @@ import {
 import { evidenceIn } from './evidence.ts';
 import { MemberNumbers } from './member-numbers.ts';
 import { Periods } from './periods.ts';
-import { categoryPeriod, form as formTable, membership, statusPeriod } from './tables.ts';
+import { categoryPeriod, form as formTable, isOf, membership, statusPeriod } from './tables.ts';
 
 /** A Form as it is filed. Only an import may say that a completion could not be verified. */
 export type FormToFile = Form extends infer F
@@ -53,10 +54,16 @@ export class Memberships {
     @Inject(Standings) standings: Standings,
     @Inject(RecordNames) names: RecordNames,
   ) {
-    standings.register((day) => standingOn(day));
+    standings.register(standingOn, everyNumber, async (personId, birthDate) => {
+      const present = await this.current(personId);
+      if (!present) return true;
+      const cameByAge = (await this.cameByAge([personId])).has(personId);
+      return fitsCategory({ ...present, cameByAge }, birthDate, this.clock.today());
+    });
     names.register('people.person', {
       namesOf: (ids) => this.#numbersOf(ids),
       idOf: (memberNumber) => this.#personWith(memberNumber),
+      everyIdOf: (id) => this.people.everyIdOf(id),
     });
   }
 
@@ -143,7 +150,7 @@ export class Memberships {
     const [found] = await this.database.connection
       .select({ id: membership.id })
       .from(membership)
-      .where(eq(membership.personId, personId));
+      .where(isOf(personId));
     return found?.id;
   }
 
@@ -166,8 +173,27 @@ export class Memberships {
       .from(membership)
       .innerJoin(categoryPeriod, joinedOnDay(categoryPeriod, today))
       .innerJoin(statusPeriod, joinedOnDay(statusPeriod, today))
-      .where(eq(membership.personId, personId));
+      .where(isOf(personId));
     return found;
+  }
+
+  /** Those of these people who are Candidates today because they turned 18, and not by a Form. */
+  async cameByAge(personIds: string[]): Promise<Set<string>> {
+    if (personIds.length === 0) return new Set();
+    const found = await this.database.connection
+      .select({ personId: membership.personId })
+      .from(membership)
+      .innerJoin(categoryPeriod, joinedOnDay(categoryPeriod, this.clock.today()))
+      .where(
+        and(
+          inArray(membership.personId, personIds),
+          isNull(membership.mergedInto),
+          eq(categoryPeriod.category, 'candidate'),
+          isNull(categoryPeriod.formId),
+          isNull(categoryPeriod.decisionId),
+        ),
+      );
+    return new Set(found.map(({ personId }) => personId));
   }
 
   /** The day of a Form that follows another is bound by the same rule as that of a decision. */
@@ -276,13 +302,24 @@ export class Memberships {
     });
   }
 
-  async #numbersOf(personIds: string[]): Promise<Map<string, string>> {
-    if (personIds.length === 0) return new Map();
+  /** By the ids that were asked for, which may be those of records that were joined with another. */
+  async #numbersOf(ids: string[]): Promise<Map<string, string>> {
+    if (ids.length === 0) return new Map();
+    const presentIds = await this.people.presentIds(ids);
+    const present = new Map(ids.map((id) => [id, presentIds.get(id) ?? id]));
     const found = await this.database.connection
       .select({ personId: membership.personId, memberNumber: membership.memberNumber })
       .from(membership)
-      .where(inArray(membership.personId, personIds));
-    return new Map(found.map(({ personId, memberNumber }) => [personId, memberNumber]));
+      .where(
+        and(inArray(membership.personId, [...present.values()]), isNull(membership.mergedInto)),
+      );
+    const numbers = new Map(found.map(({ personId, memberNumber }) => [personId, memberNumber]));
+    return new Map(
+      [...present].flatMap(([id, presentId]) => {
+        const number = numbers.get(presentId);
+        return number ? [[id, number]] : [];
+      }),
+    );
   }
 
   /** Whose number this is, in capital letters or not, with the hyphen or without. */
@@ -309,7 +346,19 @@ const standingOn = (day: IsoDate) =>
     .from(membership)
     .innerJoin(categoryPeriod, joinedOnDay(categoryPeriod, day))
     .innerJoin(statusPeriod, joinedOnDay(statusPeriod, day))
+    // Those have no periods. It is said for the database, whose index by person leaves them out.
+    .where(isNull(membership.mergedInto))
     .getSQL();
+
+/** Every number and paper ID. One of a Membership that was joined with another leads to its person. */
+const everyNumber = new QueryBuilder()
+  .select({
+    person_id: membership.personId,
+    member_number: membership.memberNumber,
+    old_paper_id: membership.oldPaperId,
+  })
+  .from(membership)
+  .getSQL();
 
 const joinedOnDay = (period: typeof categoryPeriod | typeof statusPeriod, day: IsoDate) =>
   and(eq(period.membershipId, membership.id), coversDay(period, day));

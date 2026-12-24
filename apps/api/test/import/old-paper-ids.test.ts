@@ -1,6 +1,7 @@
 import { expect } from 'vitest';
 import type { TestClient } from '../support/client.ts';
 import { PERMANENT_FORM, registerMember } from '../support/membership.ts';
+import { join } from '../support/merging.ts';
 import { bornOn, YONAS } from '../support/people.ts';
 import {
   check,
@@ -80,6 +81,25 @@ test('an ID that someone on record has, and a Member Number typed as one, are qu
   );
 
   expect(rows.map(({ state }) => state)).toEqual(['duplicate', 'duplicate']);
+  expect(rows[0].duplicates).toMatchObject([{ reasons: ['old_paper_id'], person: { id } }]);
+  expect(rows[1].duplicates).toMatchObject([{ reasons: ['member_number'], person: { id } }]);
+});
+
+test('someone whose two records were joined is named once for either number and paper ID', async ({
+  system,
+}) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const adult = bornOn(YONAS, '1990-01-01');
+  const { id } = await registerMember(officer, adult, PERMANENT_FORM);
+  const other = await registerMember(officer, adult, { ...PERMANENT_FORM, oldPaperId: 'P-9' });
+  await join(officer, { kept: id, merged: other.id });
+
+  const rows = await checked(
+    officer,
+    { ...REGULAR_ROW, oldPaperId: 'P 9' },
+    { ...YARED_ROW, oldPaperId: other.memberNumber },
+  );
+
   expect(rows[0].duplicates).toMatchObject([{ reasons: ['old_paper_id'], person: { id } }]);
   expect(rows[1].duplicates).toMatchObject([{ reasons: ['member_number'], person: { id } }]);
 });

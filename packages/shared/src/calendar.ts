@@ -208,6 +208,30 @@ export const isMinor = (birthDate: RecordedDate | null, on: IsoDate): boolean =>
   birthDate !== null && spanOf(birthDate).last > yearsBefore(on, 18);
 
 /**
+ * When someone turns 18: the first and the last day that the birth date leaves open, which are the
+ * same if it is exact. They are a child until the last one.
+ */
+export function turns18(birthDate: RecordedDate): { earliest: IsoDate; latest: IsoDate } {
+  const { first, last } = spanOf(birthDate);
+  return { earliest: birthday(first, 18), latest: birthday(last, 18) };
+}
+
+/**
+ * For a query: whoever may be 18 on this day is recorded as born on or before this one. It finds
+ * some who are not, so ask `turns18` about each.
+ */
+export const mayBe18BornBy = (on: IsoDate): IsoDate => daysAfter(yearsBefore(on, 18), HALF_A_YEAR);
+
+/** The day on which someone completes this many years. After 6 Pagume it is 1 Meskerem, if need be. */
+function birthday(birthDate: IsoDate, age: number): IsoDate {
+  const born = toEthiopian(birthDate);
+  const year = born.year + age;
+  return born.day > daysInMonth('ethiopian', year, born.month)
+    ? toGregorian({ year: year + 1, month: 1, day: 1 })
+    : toGregorian({ ...born, year });
+}
+
+/**
  * `isMinor` for a query: a minor is someone born on or after `from`. It depends on how the birth date
  * is known, so take the first of these whose precision is the same and whose `ending` the date has.
  */
@@ -233,7 +257,9 @@ export function minorsBornFrom(
 /** The first and the last day that a recorded date may stand for. */
 export function spanOf({ date, precision }: RecordedDate): { first: IsoDate; last: IsoDate } {
   if (precision === 'day') return { first: date, last: date };
-  if (precision === 'age') return { first: date, last: dateOf(dayNumberOf(date) + HALF_A_YEAR) };
+  if (precision === 'age') {
+    return { first: daysAfter(date, -HALF_A_YEAR), last: daysAfter(date, HALF_A_YEAR) };
+  }
   const isGregorian = date.endsWith(gregorianMiddle[precision]);
   return around(date, isGregorian ? 'gregorian' : 'ethiopian', precision);
 }
@@ -247,10 +273,20 @@ const gregorianMiddle = { month: '-15', year: '-07-01' };
 /** The first and the last day of the month or year that a day is in. */
 function around(date: IsoDate, calendar: Calendar, precision: 'month' | 'year') {
   const { year, month } = toCalendar(calendar, date);
-  const [from, to] = precision === 'year' ? [1, monthsIn(calendar)] : [month, month];
+  return periodOf(calendar, year, precision === 'month' ? month : undefined);
+}
+
+/** The first and the last day of a month, or of a whole year if no month is given. */
+export function periodOf(
+  calendar: Calendar,
+  year: number,
+  month?: number,
+): { first: IsoDate; last: IsoDate } {
+  const lastMonth = month ?? monthsIn(calendar);
+  const lastDay = daysInMonth(calendar, year, lastMonth);
   return {
-    first: fromCalendar(calendar, { year, month: from, day: 1 }),
-    last: fromCalendar(calendar, { year, month: to, day: daysInMonth(calendar, year, to) }),
+    first: fromCalendar(calendar, { year, month: month ?? 1, day: 1 }),
+    last: fromCalendar(calendar, { year, month: lastMonth, day: lastDay }),
   };
 }
 

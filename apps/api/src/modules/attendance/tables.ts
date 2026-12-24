@@ -1,5 +1,14 @@
 import type { AttendanceStatus, CheckInMethod, CheckInReason } from '@wbssms/shared/attendance';
-import { bigint, boolean, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  boolean,
+  date,
+  integer,
+  pgSchema,
+  text,
+  timestamp,
+  uuid,
+} from 'drizzle-orm/pg-core';
 
 const attendance = pgSchema('attendance');
 
@@ -26,6 +35,8 @@ export const record = attendance.table('record', {
   personId: uuid('person_id').notNull(),
   /** Null once a correction says that someone did not come who was not expected either. */
   status: text('status').$type<AttendanceStatus>(),
+  /** What it said before a merge kept the other record of the person. Nothing reads it. */
+  statusBeforeMerge: text('status_before_merge').$type<AttendanceStatus>(),
   recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
   recordedBy: uuid('recorded_by').notNull(),
   recordedByUsername: text('recorded_by_username').notNull(),
@@ -48,4 +59,15 @@ export const correction = attendance.table('correction', {
   correctedAt: timestamp('corrected_at', { withTimezone: true }).notNull(),
   correctedBy: uuid('corrected_by').notNull(),
   correctedByUsername: text('corrected_by_username').notNull(),
+});
+
+/** The attendance of the whole school in an Ethiopian month. Written once and never changed. */
+export const schoolMonth = attendance.table('school_month', {
+  firstDay: date('first_day').primaryKey(),
+  sessions: integer('sessions').notNull(),
+  came: integer('came').notNull(),
+  didNotCome: integer('did_not_come').notNull(),
+  visits: integer('visits').notNull(),
+  peopleExpected: integer('people_expected').notNull(),
+  storedAt: timestamp('stored_at', { withTimezone: true }).notNull(),
 });

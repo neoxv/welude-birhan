@@ -232,8 +232,10 @@ export const ScanResult = z.discriminatedUnion('outcome', [
   z.object({
     outcome: z.literal('refused'),
     reason: CardRefusal,
-    /** Whose card it is. Null if it is nobody's. */
+    /** Whose card it is. Null if it is nobody's, or theirs who is not in the register themselves. */
     person: Attendee.nullable(),
+    /** What is on record for that person already, perhaps because they came with a newer card. */
+    record: AttendanceRecord.nullable(),
   }),
 ]);
 export type ScanResult = z.infer<typeof ScanResult>;

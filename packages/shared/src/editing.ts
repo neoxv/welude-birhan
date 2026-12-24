@@ -62,7 +62,12 @@ const change = { version, reason: Reason.nullable().default(null) };
 
 export const DetailsToEdit = z.object({ version, details: EditableDetails });
 export type DetailsToEdit = z.infer<typeof DetailsToEdit>;
-export const DetailsChange = z.object({ ...change, changes: EditableDetails.partial() });
+export const DetailsChange = z.object({
+  ...change,
+  changes: EditableDetails.partial(),
+  /** That the officer knows that the new birth date does not fit the Category, and means it. */
+  ageConfirmed: z.boolean().default(false),
+});
 export type DetailsChange = z.infer<typeof DetailsChange>;
 
 /** The version is 0 while nothing has been recorded. */
@@ -95,7 +100,13 @@ const fieldChange = <T extends ZodType>(field: T) =>
   z.object({ field, old: PastValue, new: PastValue });
 
 /** One save. */
-const entry = { id: z.uuid(), changedAt: z.iso.datetime(), username: z.string() };
+const entry = {
+  id: z.uuid(),
+  changedAt: z.iso.datetime(),
+  username: z.string(),
+  /** It was made to another record of the person, which was joined with this one. */
+  isOfOther: z.boolean(),
+};
 
 /** What was changed about a person, the latest first. */
 export const DetailsHistory = z.object({

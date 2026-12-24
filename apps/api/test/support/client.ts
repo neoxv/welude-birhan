@@ -17,7 +17,9 @@ export class TestClient {
 
   get = (path: string, headers?: Record<string, string>) =>
     this.request('GET', path, undefined, headers);
-  post = (path: string, body?: unknown) => this.request('POST', path, body);
+  /** With a signal, the user can leave before the answer comes, and `post` then throws. */
+  post = (path: string, body?: unknown, signal?: AbortSignal) =>
+    this.request('POST', path, body, undefined, signal);
   put = (path: string, body?: unknown) => this.request('PUT', path, body);
   patch = (path: string, body?: unknown) => this.request('PATCH', path, body);
   delete = (path: string, body?: unknown) => this.request('DELETE', path, body);
@@ -41,6 +43,7 @@ export class TestClient {
     path: string,
     body?: unknown,
     extraHeaders?: Record<string, string>,
+    signal?: AbortSignal,
   ): Promise<TestResponse> {
     const headers = new Headers(extraHeaders);
     if (this.#cookies.size > 0) {
@@ -51,6 +54,7 @@ export class TestClient {
     const response = await fetch(new URL(path, this.#url), {
       method,
       headers,
+      ...(signal && { signal }),
       ...(body !== undefined && { body: isForm ? body : JSON.stringify(body) }),
     });
     for (const cookie of response.headers.getSetCookie()) {
@@ -66,5 +70,5 @@ export class TestClient {
 function bodyOf(response: Response): Promise<unknown> {
   const type = response.headers.get('content-type') ?? '';
   if (type.includes('application/json')) return response.json();
-  return /^application\/(pdf|vnd)/.test(type) ? response.bytes() : response.text();
+  return /^(application\/(pdf|vnd)|text\/csv)/.test(type) ? response.bytes() : response.text();
 }

@@ -10,7 +10,7 @@ import {
   type CheckedNewcomer,
   couldBeParent,
   Duplicates,
-  type KnownPeople,
+  KnownPeople,
   NewcomerChecks,
   type Someone,
 } from '../people/index.ts';
@@ -215,7 +215,9 @@ function guardianIn({ person, cells }: ReadRow): Someone | undefined {
 /** Compares the people and guardians of the rows with the register and with each other. */
 class Comparison {
   readonly found: FoundDuplicate[] = [];
-  readonly #known: KnownPeople;
+  readonly #onRecord: KnownPeople;
+  /** Those from the file. */
+  readonly #fromFile = new KnownPeople();
   readonly #papers: Papers;
   readonly #today: IsoDate;
   /** Those from the file, by the id under which they are known. */
@@ -223,8 +225,8 @@ class Comparison {
   readonly #questions = new Set<string>();
   readonly #withMore = new Set<string>();
 
-  constructor(known: KnownPeople, papers: Papers, today: IsoDate) {
-    this.#known = known;
+  constructor(onRecord: KnownPeople, papers: Papers, today: IsoDate) {
+    this.#onRecord = onRecord;
     this.#papers = papers;
     this.#today = today;
   }
@@ -250,7 +252,7 @@ class Comparison {
       guardianPhones:
         guardian?.kind === 'new' && !cells.hasProblem('guardianPhone') ? guardian.phones : [],
     };
-    this.#ask(rowId, 'person', together(someone ? this.#known.matchesOf(someone) : [], holders));
+    this.#ask(rowId, 'person', together(someone ? this.#matchesOf(someone) : [], holders));
     const id = this.#remember(someone, rowId, 'person');
     if (paper) this.#papers.add(paper, id, 'old_paper_id');
   }
@@ -259,7 +261,7 @@ class Comparison {
   addGuardian(rowId: string, row: ReadRow, withErrors: ReadonlySet<string>): void {
     const guardian = guardianIn(row);
     if (!guardian) return;
-    const matches = this.#known.matchesOf(guardian);
+    const matches = this.#matchesOf(guardian);
     const [match] = matches;
     const isOwnChild = match && this.#inFile.get(match.id)?.otherRowId === rowId;
     if (
@@ -281,7 +283,7 @@ class Comparison {
     { birthDate }: ReadRow,
     withErrors: ReadonlySet<string>,
   ): boolean {
-    const other = this.#known.get(id)!;
+    const other = (this.#onRecord.get(id) ?? this.#fromFile.get(id))!;
     const inFile = this.#inFile.get(id);
     return (
       !(inFile && withErrors.has(inFile.otherRowId)) &&
@@ -290,6 +292,13 @@ class Comparison {
       ) &&
       guardian.phones.some((phone) => other.phones.includes(phone)) &&
       couldBeParent(other.birthDate, birthDate ?? null, this.#today)
+    );
+  }
+
+  /** Those on record, and then those in the file: of each one more than are listed, if there are. */
+  #matchesOf(someone: Someone): Match[] {
+    return [this.#onRecord, this.#fromFile].flatMap((known) =>
+      known.matchesOf(someone, undefined, MOST_ALIKE + 1),
     );
   }
 
@@ -311,7 +320,7 @@ class Comparison {
 
   #remember(someone: Someone | undefined, otherRowId: string, otherAs: 'person' | 'guardian') {
     const id = randomUUID();
-    if (someone) this.#known.add(id, someone);
+    if (someone) this.#fromFile.add(id, someone);
     this.#inFile.set(id, { otherRowId, otherAs });
     return id;
   }

@@ -6,21 +6,23 @@ The language of the domain is in `GLOSSARY.md`, what to build in `docs/specs/ver
 
 Needs Node 24.12 or later, and Docker. Run `npm ci` once.
 
-| Command                                  | What it does                                                                                                                   |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `docker compose up --detach`             | Starts the whole system at https://localhost. Settings: `.env.example`                                                         |
-| `docker compose run --rm setup`          | Creates the first System Administrator. Refuses once one exists                                                                |
-| `docker compose run --rm restore-access` | Gives a System Administrator a new password when none can sign in. They must set up two-step sign-in again                     |
-| `npm run dev`                            | A throwaway system with an administrator, for looking at screens. Restart it after changing the API. `PORT` sets the web port  |
-| `npm run lint` / `npm run format`        | ESLint and Prettier / rewrites files in the agreed format                                                                      |
-| `npm run typecheck`                      | TypeScript for every package                                                                                                   |
-| `npm run check:boundaries`               | Which module uses what (see below)                                                                                             |
-| `npm run test:web`                       | Quick tests without a database: shared package, translations, repository checks                                                |
-| `npm run test:api`                       | API tests. One file: `npm run test:api -- sign-in`. A part: `-- --shard=1/2`                                                   |
-| `npm run test:browser`                   | Builds the web application and runs the browser tests. If a browser is missing: `npx playwright install --only-shell chromium` |
-| `npm run check:compose`                  | Starts the Compose system from nothing on free ports, checks it over HTTPS and removes it                                      |
+| Command                                  | What it does                                                                                                                             |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `docker compose up --detach`             | Starts the whole system at https://localhost. Settings: `.env.example`                                                                   |
+| `docker compose run --rm setup`          | Creates the first System Administrator. Refuses once one exists                                                                          |
+| `docker compose run --rm restore-access` | Gives a System Administrator a new password when none can sign in. They must set up two-step sign-in again                               |
+| `npm run dev`                            | A throwaway system with an administrator, for looking at screens. Restart it after changing the API. `PORT` sets the web port            |
+| `npm run lint` / `npm run format`        | ESLint and Prettier / rewrites files in the agreed format                                                                                |
+| `npm run typecheck`                      | TypeScript for every package                                                                                                             |
+| `npm run notices`                        | Writes the licences of others that browsers must be given. `test:web` says when to run it                                                |
+| `npm run check:boundaries`               | Which module uses what (see below)                                                                                                       |
+| `npm run test:web`                       | Quick tests without a database: shared package, translations, repository checks                                                          |
+| `npm run test:api`                       | API tests, except those of speed. One file: `npm run test:api -- sign-in`. A part: `-- --shard=1/2`                                      |
+| `npm run test:speed`                     | API tests that judge how long something takes (`*.speed.ts`), one file at a time. `npm run test:api` and this together are all API tests |
+| `npm run test:browser`                   | Builds the web application and runs the browser tests. If a browser is missing: `npx playwright install --only-shell chromium`           |
+| `npm run check:compose`                  | Starts the Compose system from nothing on free ports, checks it over HTTPS and removes it                                                |
 
-All checks can run at the same time, in any number of worktrees: each test run starts its own PostgreSQL on a free port and removes it. `TEST_WORKERS` (4 by default) caps the workers of a run; browser tests use half as many. Two runs of `test:browser` in the _same_ worktree share `apps/web/dist`, so run those one after the other. Every push runs all of them (`.github/workflows/checks.yml`).
+All checks except `test:speed` can run at the same time, in any number of worktrees: each test run starts its own PostgreSQL on a free port and removes it. `TEST_WORKERS` (4 by default) caps the workers of a run; browser tests use half as many. Two runs of `test:browser` in the _same_ worktree share `apps/web/dist`, so run those one after the other. Run `test:speed` while the computer has little else to do, because it measures that too. Every push runs all of them (`.github/workflows/checks.yml`), `test:speed` on a computer of its own. A test with a limit to the time that something takes belongs in a file `<name>.speed.ts`.
 
 ## Layout
 
@@ -41,7 +43,7 @@ Modules, features, translation files and migrations are **found by their folder*
 
 ### API modules
 
-`identity`, `settings` (organization and settings), `people`, `membership`, `cards`, `attendance`, `import`, `reports`, `audit`. The folder name is also the name of the module's database schema.
+`identity`, `settings` (organization and settings), `people`, `membership`, `cards`, `attendance`, `import`, `merging`, `reports`, `audit`. The folder name is also the name of the module's database schema.
 
 - `index.ts` is the module's public interface. It exports the Nest module as default, and the services others may call. Import another module's `index.ts`, never its other files.
 - Tables live in `tables.ts`, which `index.ts` must not export. No module names another's schema: not in a query, and **not in a foreign key**. Store the UUID and check it through the owner's service.
@@ -56,6 +58,7 @@ Copy `identity/session.controller.ts`. In short:
 - Take input with `@Body({ schema })`, `@Query({ schema })` or `@Param({ schema })`. Describe the answer with `@Returns(schema)` or `@ReturnsNothing()`, and refusals with `@Refuses(...)`. This validates, publishes the OpenAPI description, and removes every field that the schema does not have. Answer with an object such as `{ items: [...] }`, not a bare array.
 - For text that a request brings, use `TypedText` or `EnglishText` from `@wbssms/shared/text`, not `z.string()`. They refuse invisible characters, some of which the database cannot take. `IsoDate` refuses years that nobody can mean.
 - Browsers keep no answer: every one says `Cache-Control: no-store`.
+- A route whose answer takes long injects `CurrentRequest` from `platform/current-request.ts`: `left` is aborted once the user has gone, and `admitAgain()` tells what the user may do by now, or refuses. No import into your Nest module is needed.
 - Refuse with `new ApiError(status, 'area.reason', 'for developers')`. The user reads the text at `area:errors.reason`; a missing one fails `test:web`.
 - Inject with an explicit token: `@Inject(Accounts) private readonly accounts: Accounts`. Without it Nest cannot tell what to inject, because no type metadata is emitted.
 
@@ -67,6 +70,16 @@ Copy `identity/session.controller.ts`. In short:
 - A failed query is logged without its values, because they can be personal data. Log errors as objects, `logger.error(error)`: `SafeLogger` cannot clean a text such as `error.message`.
 - Drizzle wraps database errors: the PostgreSQL code is in `error.cause.code` (`23505` duplicate, `23P01` overlap). To turn one into a refusal, name the constraint in the migration and ask `violates(error, 'section_letter_unique')` from `platform/database/violation.ts`.
 - Never use the database's `now()`; pass `clock.now()`. The day at the school is `clock.today()`: until 03:00 in Addis Ababa, the UTC date is still yesterday.
+
+### Daily jobs
+
+Prefer a rule that gives the right answer for any day, such as a Status stored together with the one that follows, or a list that is worked out when it is asked for. If something has to be written on a certain day, register it with `DailyJobs` from `platform/daily-jobs.ts`; no import into your Nest module is needed.
+
+- `main.ts` starts the jobs together with the API, so in Compose too. They run at once, and then within ten minutes after each midnight in Addis Ababa. If one fails, all are run again every ten minutes until none does. The log says `Daily jobs done for 2026-12-24`. The commands and the test systems do not start them.
+- A job finds out by itself what is left to do. It may run twice on a day, in two copies of the API at once, and for the first time after days when the server was off. So lock each record, look again whether it still needs the change, and date the change from the day on which it was due. Use a transaction for each record, so that one with a problem does not hold up the others.
+- The audit log says that the system did it, because no user is behind it.
+
+In API tests, `system.runDailyJobs()` does what the real system does once a day, and `system.startCopy()` gives a second copy of the API on the same database.
 
 ## Access
 
@@ -128,7 +141,8 @@ const stored = this.encryption.encrypt(JSON.stringify(details), place); // for a
 const details = JSON.parse(this.encryption.decrypt(stored, place));
 ```
 
-- `place` ties a value to its field and record. Decrypting with another one fails, so a value cannot be moved to another record in the database. When records are merged, decrypt and encrypt again.
+- `place` ties a value to its field and record. Decrypting with another one fails, so a value cannot be moved to another record in the database. When records are joined, `SpiritualDetails.join` decrypts and encrypts again.
+- The length of a value can be seen. If that tells something, fill the text up to a fixed length first, as `#seal` in `spiritual-details.ts` does.
 - The same value looks different each time, so it cannot be searched or compared. To look something up, store a hash beside it, as for sessions and recovery codes. SHA-256 is enough only for long random values.
 - The key is `ENCRYPTION_KEY`, 32 bytes in base64 (`openssl rand -base64 32`), and the API does not start without it. Compose has a public trial key as its default, and the API and the commands on accounts warn while that is used. With another key than before, codes from authenticator apps are refused with `identity.codes_unreadable` and the server log says why; recovery codes and `restore-access` still work. Whoever loses or changes it can never read the values again, so it must be kept apart from the backups of the database.
 
@@ -188,7 +202,7 @@ await this.registration.registerLearner(newPerson, access); // { id }, joins you
 
 ### Searching and filtering
 
-`PeopleFinder` answers every question of the kind "which people". The register uses `page`, and a report uses `all` with the same `PeopleSearch` from `@wbssms/shared/people-search`, so both find the same people. `POST /api/people/search` is a POST because a name or a phone must not be in an address.
+`PeopleFinder` answers every question of the kind "which people". The register uses `page`, and a report uses `all`, or `count` for numbers alone, with the same `PeopleSearch` from `@wbssms/shared/people-search`, so all find the same people. `registeredOnly` leaves out those who are on record only for somebody else, whom the register does list. `POST /api/people/search` is a POST because a name or a phone must not be in an address.
 
 - **Access is part of the query.** A filter by a personal detail finds only people whose personal details the user may see, and is refused to anyone who may see nobody's. A phone finds only them too, and says nothing about others. So neither the people nor their number tell what the user may not see. `needs` limits `all` further, such as to the Sections in which the user may see reports.
 - **To add a filter**, add it to `PeopleFilters`, to `conditionsOf` in `people-finder.ts` and to `useFilters` in `search-form.tsx`. If it is about a personal detail, name it in `personalFilters` as well, and in `personal()` in `test/people/searching.test.ts`, which tries it as each role.
@@ -196,7 +210,7 @@ await this.registration.registerLearner(newPerson, access); // { id }, joins you
 - **Names** are found by `NameSearch`. It reads each name on record once, decides in memory which of them each typed word finds (`name-finder.ts`), and gives the query those names. There are a few hundred names among thousands of people, so this takes some milliseconds. No key is stored and no index is needed, and whoever changes a name has nothing to call. Use it wherever people are searched by name. `soundAlike` is stricter: it decides whether two whole names are one.
 - **On the page**, filters are in the query of the address, and the text behind the `#`, which a browser sends to no server. Signing in again drops that part, because it may be somebody else who signs in. Build such addresses with `addressOf` in `features/people/search/people-search.ts`, for example to link a number to the people it counts.
 
-`npm run test:api -- large-search` measures searches with 5,000 people. `SEARCH_USERS=20 SEARCH_ROUNDS=10` makes it the load that the spec asks for.
+`npm run test:speed -- large-search` measures searches with 5,000 people. `SEARCH_USERS=20 SEARCH_ROUNDS=10` makes it the load that the spec asks for.
 
 ### Guardians and family
 
@@ -214,7 +228,7 @@ await this.registration.registerLearner(newPerson, access); // { id }, joins you
 
 The people module cannot ask the membership module, which depends on it. Instead, `Standings` in the people module is a place where the membership module registers a query: the number, Category and Status of every Member on a day. `people.ts` joins it as `standing` wherever it reads people, so there is no copy to keep up to date. `PeopleFinder` filters by them. In another query, use the columns of `standing`, such as `eq(standing.status, 'active')` or `isNull(standing.memberNumber)`. They work for any day.
 
-`npm run test:api -- large-register` checks the speed with 5,000 people.
+`npm run test:speed -- large-register` checks the speed with 5,000 people.
 
 ### Duplicates
 
@@ -242,6 +256,55 @@ If a row is undone after `registerLearner`, ask `known()` again, because it stil
 
 In API tests, `register` and `registerMember` answer that nobody is the same, and `answered(officer, person)` gives the request with those answers, so a test may use the same names again.
 
+### Joining two records of one person
+
+A Records Officer compares any two records on `/members/duplicates` and joins them. One is kept. The other stays in the database as it was and leads to the kept one (`merged_into`). **It cannot be undone**, and nothing is deleted. `merges.ts` in the merging module decides who may do it and calls each module in turn, in one transaction. Each module moves its own part.
+
+- **`people.person` is a view** of the records that count, so no query finds someone merged away. The table is `people.person_record`. A new column goes into the table, and then into the view with `CREATE OR REPLACE VIEW`.
+- **An id that was stored or sent earlier** may be that of a record merged away. `GET /people/:id` answers with the kept one, and the profile page goes to its address. Check-ins and corrections go on with the kept one. Everything else answers 409 `people.merged`, after the check of access to the kept one. A record can be joined between that check and the next query: read people whom a request has just found with `people.stillThere(ids)`, and throw `people.whyGone(id)` if a row is missing. For ids in a log or in JSON, ask `people.presentIds(ids)`. `people.everyIdOf(id)` gives all the ids of one person.
+- **Every column with the id of a Person** is declared in `person-ids.ts` of its module, with what a merge does: it `moves`, or it `stays` because it says what was so. `test/merging/person-ids.test.ts` fails for a new `uuid` column that is not declared, and looks for the old id in the whole database after a merge.
+
+To add a module or a table to a merge:
+
+1. Declare the column in the module's `person-ids.ts`. A new module exports `personIds` and is named in `merging/person-ids.ts`.
+2. If it moves, export a service with `moveAll(from, to)`, such as `CardMerge`, and call it in `Merges.merge`, before `attendanceMerge.moveAll`. It checks no permission. It logs what somebody would look for in the log.
+3. Give the person in `person-ids.test.ts` such a row. The test fails if there is none.
+
+**The order of locks** is the same for everyone, or two requests could wait for each other for ever:
+
+1. `Duplicates.recording`, for whatever records or joins people.
+2. A lock that only a merge takes. Whatever writes about a person without locking them calls `people.holdOffMerges()` first of all, and only then asks who the person is. Check-ins, closing, corrections, printing cards and linking accounts do.
+3. The people and their relatives, in the order of their ids (`people.lock`, `Family.lockWithRelatives`).
+4. Whatever else belongs to them, and Sessions last.
+
+So a transaction that locks rows of its own, such as those of an import, must begin with 1 before it locks them.
+
+**What is kept** where both records say something:
+
+| What                | Rule                                                                                                                                                                                                                                                                                               |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Details             | The officer chooses wherever the two differ. What only one of them says is kept. The other value goes into the history, marked `isOfOther`. A birth date that does not fit the Category needs `ageConfirmed`, as in a correction                                                                   |
+| Spiritual details   | The kept record counts, and what it lacks is filled in from the other. The rest goes into the history that HR sees. The officer is never told that there are any                                                                                                                                   |
+| Memberships         | The one that began first goes on with its number. The other number and paper ID still find the person and are never given out again                                                                                                                                                                |
+| Category and Status | If the two agree on every day on which both had them, these hold. Otherwise an HR Head says which is right, because that is a change of a standing                                                                                                                                                 |
+| Planned changes     | Those that were recorded last go on, or those of the Membership that the HR Head chose. Records Officers are not told of any. A planned Special Regular that no longer holds is called off                                                                                                         |
+| Sections            | A decision beats a registration, and a later decision an earlier one. Otherwise the officer chooses                                                                                                                                                                                                |
+| Family              | Two ties to the same relative become one: the primary guardian, then a parent or guardian, then any other. Of two primary guardians the officer chooses one, and the other stays a relative. Two people who are each other's family cannot be joined. `Family.requireFitting` holds for the result |
+| Cards               | All go on working, and cancelling stops all                                                                                                                                                                                                                                                        |
+| User accounts       | Links move, past ones too, so nobody can decide about themselves afterwards. Whoever is or was linked to either record cannot join them                                                                                                                                                            |
+
+**An HR Head decides first** (`hr-head-answers.ts`, 409 `merging.hr_head_needed`) in these cases, because a second record must not be a way around the rules:
+
+- The two Memberships do not agree.
+- Something about one record was decided, planned or called off by an account that is or was linked to the other, also if it was linked only later. Every decision, called-off plan and Section move stores the account (`recorded_by`, `decided_by`). Null means that it was recorded before that was stored, and counts as if it could be any account.
+- The person would have been a Regular Member on other days than one of the records says. Special Regular rests on it.
+
+The HR Head is or was linked to neither record. The Records Officer learns only that one has to decide (`needsHrHead`), and never why: `question` is null for everyone who cannot answer it. An answer holds until something new has **begun** on either record, or until it comes out that the account behind a decision, or behind the answer, belongs to one of the two. A plan that is recorded or called off after the answer must not end it, or the officer would learn of the plan. At the merge, it counts if somebody else recorded it. If an account of the other record did, it does not: the plan gives way, or is back (`asItCounts` in `joined-periods.ts`).
+
+The comparison has a `state`, which stands for everything that the user saw. If it is another one by the time of the merge, the answer is 409 `merging.changed_meanwhile`, and nothing changes.
+
+In API tests, `support/merging.ts` has `join(officer, { kept, merged })`, which chooses the values of the kept record, and `merge` for one that may be refused. `answerFrom(head, one, other)` is the answer of an HR Head. Members registered on different days need one.
+
 ### Adding to a person
 
 A person's details come in parts: `personal`, `contact` and `work`. A new kind of detail is a part of its own, with files, a table or columns, and a translation area of its own, such as `family.json`. Then branches meet in one line, not in one file.
@@ -263,9 +326,10 @@ In API tests, `support/people.ts` has `YONAS`, 19 years old, `HANA`, who is 10 a
 - **Only what changed is sent**, with the `version` from which the form started. If the record has changed since, the answer is 409 `editing.changed_meanwhile`. The form then reads it again, keeps what was typed, and shows what the other person changed. `<EditablePart>` in `features/editing/` does all of this for any part of the profile.
 - **A reason** is needed when something recorded is changed or cleared (`needsReason`), not to fill in what is missing.
 - **The history** has the old and the new values, in tables of the people module (`detail_change`, `spiritual_change`), because the audit log may not hold them. It is saved in the transaction of the change. Names are basic details, and everything else in it is personal, the reason too: it may say more than the change. Someone who may see only basic details gets no reasons, and no sign of a save that changed nothing else.
-- **Spiritual details** have a version, a history, routes and an audit action of their own, so that nothing about the person tells others that they changed. They are encrypted, past ones and reasons as well. Whatever shows any of them calls `recordView` first.
-- **Whoever shows personal details**, past ones too, calls `PersonalViews.record`, which logs the view of a child or of a child's guardian.
+- **Spiritual details** have a version, a history, routes and an audit action of their own, so that nothing about the person tells others that they changed. They are encrypted, past ones and reasons as well, and filled up to one length, so that a copy of the database shows only who changed them and when. Whatever shows any of them calls `recordView` first.
+- **Whoever shows personal details**, past ones too, calls `PersonalViews.record`, which logs the view of a child or of a child's guardian. For a list, give it everyone at once.
 - **A birth date or phones**: begin the transaction with `Family.lockWithRelatives`, and after the change call `Family.requireFitting`. It calls `requireEssentials` for everyone concerned, and refuses to turn a parent or guardian on record into a child. The Section stays as it was.
+- **An age that does not fit the Category** is possible, because the paper with the birth date is right. The API refuses it with `editing.age_unlike_category` until the officer confirms it with `ageConfirmed`. `fitsCategory` in `form-rules.ts` of the membership module says which ages fit: those at which the Form for the Category can be filed, for a Special Regular Member those at which it could be filed more than 20 years ago, and 18 or more for a Candidate who became one by age. The people module asks through `Standings`.
 - **A new detail** goes into `EditableDetails`; `editing.test.ts` fails until it can be changed. Its input goes into `features/editing/inputs.tsx`, and its field into a part in `person-part.tsx`.
 
 In API tests, `edit(officer, id, { kebele: '7' })` from `support/editing.ts` changes a person, and `openDetails` gives a save that starts from the record as it is now.
@@ -295,6 +359,24 @@ await this.memberships.file(personId, form, access, { joinedOn }); // for an imp
 - `MemberNumbers.issue` locks the count of a letter and year until the transaction ends, so registrations with the same letter wait for each other. Call it late and do nothing slow after it. Whoever needs many in one transaction calls `issueAll` once, which goes by letter and year. Calling `issue` in a loop lets two such transactions block each other.
 - When a count is used up, `issue` refuses with `membership.numbers_used_up` until more digits are allowed.
 
+**Turning 18.** `ComingOfAge` makes a Child a Candidate as a daily job, from the 18th Ethiopian birthday on, and leaves the Status alone. It leaves out whoever is Terminated; someone readmitted later is a Candidate from the day of coming back. A termination or a return that is still to come changes nothing: until then the person is here. It never changes someone whose birth date is approximate. The source of the new Category is `'age'`: no Form and no decision, which is how the timeline knows. What is planned for later stays planned. Whoever corrects a birth date or imports a Child has nothing to call: the next run finds them. It never makes a Candidate a Child again; if the birth date turns out to be later, they are on the list of ages.
+
+No paper says that someone turned 18, so the change does not stop a Termination from before it, which may reach the school later. Such a Termination takes the place of the change (`undoComingOfAge`), and HR Officers and HR Heads still see the change on the timeline. If the person is readmitted, they become a Candidate again by the same rules.
+
+The Category on the day of a readmission decides what follows a Probation with a last day. Someone who had left as a Child is still one on that day, even if they are 18 by now. So they become Active after the last day by themselves, although the job makes them a Candidate meanwhile, while someone who had left as a Candidate stays on Probation until the Permanent Form. Both are on the list "Turned 18" until then.
+
+**The follow-up lists** in `follow-up.ts` are worked out for today whenever they are asked for. Each has a permission of its own, `follow_up.…`, for the roles that act on it. To show one to another role, add the permission to that role in `access.ts`; the menu, the page and the home page follow.
+
+| List                | Who is on it                                                                                                                                                                                                                                                      |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Turned 18           | A Child or Candidate who is certainly 18 and joined before that, until the Permanent Form. Also a Candidate past Probation without one, who can only come from an old paper. Not an adult who joined with a Temporary Form and is still on Probation              |
+| Birth dates         | A Child with an approximate birth date, from the first day on which it leaves open that they are 18. An officer corrects the birth date or, once they are certainly 18, makes them a Candidate from that day on (`POST /api/people/:id/coming-of-age`)            |
+| Ages                | A Member who is too young for their Category (`fitsCategory`), because a birth date was corrected or a Child became a Candidate by a wrong one. Not a Child of 18 or older, who is on one of the two lists above. For Records and HR Officers, who can correct it |
+| Probation ending    | A Probation of fixed length, from 14 days before its last day for as long as it lasts, with what ends it. It tells that a decision is planned, so a role that gets this list needs `decision_details.view` as well                                                |
+| Section not fitting | Learners and Members whose Section does not have their age today, by the estimate if the birth date is approximate. Also a Learner without a Section from the 4th birthday on, whom only someone with access to the whole school sees                             |
+
+Terminated Members are on none. The lists show no birth date or age of anyone who may be a child, because each such view would have to be logged; that is in the profile. `PeopleByAge` in the people module finds people by their age for a query of this kind.
+
 In API tests, `support/membership.ts` has a complete Form of each type, `registerMember(officer, HANA, CHILD_FORM)` and `fileForm`.
 
 ### Decisions
@@ -307,13 +389,13 @@ An HR Head records what was decided on paper with `POST /api/people/:id/decision
 - Not before a change of the same kind that has begun, because that one was decided on what was so then. The day of that change itself is possible: the change then covers no day, but stays on record.
 - A change that is still to come gives way for good to one for an earlier day. The page says so first.
 - What follows by itself, such as Active after a leave, is part of the same change. So an early return, or a suspension during a leave, replaces both. After the suspension the leave does not go on; it can be recorded again.
-- Status and Category do not wait for each other, because paper arrives late: a leave can be recorded from before a later Form. But a Termination cannot be from before the last change of Category, and no Form makes anyone Regular on a day on which they are Terminated.
+- Status and Category do not wait for each other, because paper arrives late: a leave can be recorded from before a later Form. But a Termination cannot be from before the last change of Category that a Form or a decision led to, and no Form makes anyone Regular on a day on which they are Terminated.
 - Attendance has no say. Someone who is Terminated from last month may have been recorded as Present since. No decision alters what is recorded about a Session.
 - A Form filed for an existing Member, also by an import, follows the same rule. It is a change of the day on which it is filed, even if Active follows only when a fixed Probation is over. It leaves what is planned for later as it is.
 
 **A planned change**, which has not begun, can be called off with a reason (`Plans`, and `SectionMoves.callOff`), the last one of each kind first. What was so before it goes on as was decided, and the plan stays on the timeline. Until it begins, only HR Officers and HR Heads (`decision_details.view`) see that it is planned. For everyone else use `withoutPlans(periods, today)`: leaving the plan out is not enough, because the end of the period before it also tells of it. Lists and searches show today. Whatever shows people on a later day must hide plans too, as the Roster of a later Session does.
 
-**Nobody decides about themselves.** A System Administrator links accounts to people on the user's page (`linked-people.ts` in the identity module), but not their own. `objectionToDeciding(accountId, personId)` refuses whoever is not linked to anyone, and whoever is or _ever was_ linked to this person, so taking the link away does not help. Several accounts can belong to one person, and each is refused. Use the same check for whatever else nobody may do for themselves. It cannot know about an account that was linked to the wrong person, nor about a second record of the HR Head: whoever builds the merging of two people (#21) must carry the links, past ones too, over to the one that stays. The log has actions of its own for the links of HR Heads, `identity.hr_head_linked` and `identity.hr_head_unlinked`, so that a wrong one can be found.
+**Nobody decides about themselves.** A System Administrator links accounts to people on the user's page (`linked-people.ts` in the identity module), but not their own. `objectionToDeciding(accountId, personId)` refuses whoever is not linked to anyone, and whoever is or _ever was_ linked to this person, so taking the link away does not help. Several accounts can belong to one person, and each is refused. Use the same check for whatever else nobody may do for themselves. It cannot know about an account that was linked to the wrong person, nor about a second record of the HR Head, until the two are joined: that carries every link over, past ones too. The log has actions of its own for the links of HR Heads, `identity.hr_head_linked` and `identity.hr_head_unlinked`, so that a wrong one can be found.
 
 **Special Regular** takes more than 20 Ethiopian years as a Regular Member: every day in the Category Regular, except while Terminated. Only what is on record counts. So an import must begin the Category Regular on the day on which someone really became Regular, not on the day of the import. If it is still to come and a decision about the Status leaves too few years, or the person Terminated on that day, it is called off with that decision, and the page says so first.
 
@@ -335,8 +417,8 @@ await this.cardCodes.giveTo(personIds); // joins your transaction; leaves alone 
 - **Everyone gets a code when they are registered**, because the module takes part in it through `Newcomers` of the people module: whatever makes someone a Learner calls `newcomers.registered([personId])` last in its transaction. With `{ isLogged: false }` the caller logs the codes in entries of its own. A Form or a printed card gives a code to whoever has none that works. `giveTo` takes thousands of people at once.
 - A person has at most one code that works (`code_one_active`), and keeps it when they become a Member. A cancelled one is kept without its encrypted token, so it can be neither printed nor revived. To issue a new code, cancel the old one and print.
 - **What the QR code holds** is 26 random characters, stored as a SHA-256 hash and encrypted. Never log it, put it in an answer or show it on a screen: only the printed card has it. Scanned text is as secret, so take it in the body of a request and never in its path.
-- To move a code to another person, as a merge does, change its `person_id`. It stays readable, because it is encrypted for the place `cards.code:<id of the code>`. If both people have one that works, cancel one first.
-- A card is only for Learners, and Members who have not left. One file holds at most `MAX_CARDS_IN_FILE`; `npm run test:api -- large-section` measures that many.
+- To move a code to another person, as a merge does, change its `person_id`. It stays readable, because it is encrypted for the place `cards.code:<id of the code>`. If both people have one that works, the second becomes an extra (`is_extra`): it is never printed again, and cancelling stops both.
+- A card is only for Learners, and Members who have not left. One file holds at most `MAX_CARDS_IN_FILE`; `npm run test:speed -- large-section` measures that many.
 
 In API tests, `support/cards.ts` has `print`, `printed` and `codesOf`, and `support/read-cards.ts` reads the text and the QR codes of a PDF file with programs that had no part in making it.
 
@@ -344,8 +426,71 @@ In API tests, `support/cards.ts` has `print`, `printed` and `codesOf`, and `supp
 
 - **PDF**: `makePdf` in `platform/pdf.ts` gives an A4 file with the font for both languages. Place text by hand, with `mm(...)` for the position; `doc.table()` is slow. After each page, `await rest()`, so that others are served meanwhile. The font is not the one of the web application, whose files have no English letters beside the Amharic ones.
 - **Texts**: `textsIn(user.preferences.language)` in `platform/texts.ts` reads the translation files, also for `formatDate` and `nameOf`.
-- **The answer**: put `@ReturnsFile('application/pdf')` on the route and return `fileToSave(...)`, both from `platform/contract.ts`. Another kind of file is a value of `FileType`. Its name must not name a person. **Nothing filters a file**: check the access in the handler, for every person in it, and log what was given out.
+- **The answer**: put `@ReturnsFile('application/pdf')` on the route and return `fileToSave(...)`, both from `platform/contract.ts`. Several types can be given, and another kind of file is a value of `FileType`. Its name must not name a person. **Nothing filters a file**: check the access in the handler, for every person in it, and log what was given out. For a report, `ReportFiles` does both.
 - **In the web application**, `saveFile('POST', '/cards/print', body)` from `api.ts` saves the file among the user's downloads.
+
+## Reports
+
+`ReportFiles` from the reports module turns every report into Excel, PDF or CSV. Say what is in it, and it does the rest: the layout, the check of the access, the log and the name of the file.
+
+```ts
+return this.reportFiles.make(
+  { report: 'attendance_list', format, day, search, filters },
+  user,
+  access,
+  async ({ t, showDate }) => ({
+    title,
+    about: [[t('reports:day.label', {}), showDate(day)]],
+    tables,
+  }),
+);
+```
+
+- **Tables**: a `PeopleTable` takes the person as on the day of the report, and writes the name and Member Number itself. `ReportFiles` requires `reports.view` in the Section of that day for each person, and `personal_details.view` in the Section of today for each row with `isDetailed`. A `CountTable` is not checked, so **never name a person in it**, nor in `about`. Someone with `reports.view_totals` alone gets only files that name nobody.
+- **Read inside the function**, not before: only a few files are made at once, and the others wait without holding thousands of people in memory. That is one file on a computer with fewer than four processors, and otherwise two (`turns.ts`). The next turn goes to the user who had none for the longest time.
+- **The file is made in a worker thread** (`make-file.ts`), so that drawing thousands of rows holds up nobody else. What the function gives must therefore be plain data, without functions or classes. It is stopped if it takes a minute or too much memory.
+- **While a file is on its way**, things may change, so `ReportFiles` looks again when its turn comes and just before it is given out. Someone who is not signed in any more, or lost anything that they could do when they asked, gets no file: a file that is being made at that moment is thrown away. Once it is being sent, it is given out. So `make` needs a request behind it, and the function may go by the `access` with which the request began.
+- **One user** has one file made at a time and at most three more waiting; the next is refused with `reports.too_many_files`. A test that asks for more at once needs several users.
+- **Whoever leaves** before the file is given out, such as by closing the page, leaves the line at once, and a file that is being made is stopped. The log then has `reports.export_stopped` with the report, format, day and filters, and neither an export nor views. A file whose sending has begun stays logged as exported, because nobody can tell how much of it arrived.
+- **The log** has `reports.exported` with the report, its format, day, rows and filters. A typed text is logged only as `searchedText`, because it may be a name or a phone, and a Category or Status as `SENSITIVE`: the entry tells that the filter was used, and its value is stored nowhere. With such a filter `rows` is `SENSITIVE` too, because the log says who was checked in, so the number could tell of whom the value holds. Give a filter that says something about people `SENSITIVE` as its value, and `ReportFiles` does the rest. Personal details are logged as a view of each child too. A new report needs a text at `reports:names.<report>`, and a new filter one at `reports:fields`.
+- **Text that a spreadsheet would run as a formula** gets a `'` in front in CSV. In Excel each cell is written as text or as a number, so nothing is needed. Write phones with `shownPhone`.
+
+**Members and Learners** are counted in three columns that share nobody: Members, terminated Members and Learners. Each of the four tables adds up to the same total, which is also the number of people in the list and in the file.
+
+- **The day** decides Section, Category, Status and age, also for people who have left or moved since. Everything else is as on record now. Before the first record the numbers are zero.
+- **A day to come is refused** to everyone (`MemberReports.dayOf`), so no report can give away a [planned change](#decisions). Do the same in a new report, or use `withoutPlans`.
+- **After a move**, the head of the Section before still finds the person on the days before it, without personal details. Their gender is counted as "In another Section now".
+- **An Auditor** gets the totals of the whole school (`/api/reports/school/totals`) with no filter except the day. With filters, a total of one or none would answer a question about a person, such as whether the holder of a Member Number is suspended. Keep it so in other reports for Auditors.
+
+`npm run test:speed -- large-report` measures files with 5,000 people, how long others wait meanwhile, and the memory that many reports hold.
+
+### Attendance reports
+
+`AttendanceFigures` in the attendance module counts, and is the only place that does. The person's history, the reports and the files all ask it, and a report that counts attendance must do so too. `attendance-agrees.test.ts` compares every one of them, and the pages of the Sessions, with a plain count of random data. `npm run test:speed -- large-attendance` measures them with 5,000 people and three years of Sundays while cards are scanned.
+
+**The rate** is `attendanceRate`: Present and Late, divided by Present, Late and Absent, in whole percent. Nothing else may work it out.
+
+| Case                                               | What counts                                                                                                                                                  |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Late                                               | Came                                                                                                                                                         |
+| Excused                                            | In neither half, so it changes no rate. It is shown as a number of its own                                                                                   |
+| Nothing but Excused, or nothing at all             | No rate (`null`, shown as No data), which is not 0%                                                                                                          |
+| Not expected, such as at an open Program           | `visits` if they came, and no part in the rate                                                                                                               |
+| Session scheduled, never opened or still open      | Not counted                                                                                                                                                  |
+| Closed or locked Session                           | On the day in Addis Ababa on which it begins, also if it goes on after midnight                                                                              |
+| Corrected record                                   | As it is now                                                                                                                                                 |
+| Record without a status                            | Not counted: the person was not expected and did not come, or the record belonged to someone who was merged into another                                     |
+| Joined, left, moved or went On Leave in the period | Each record keeps whether the person was expected, and in what Section, from the closing or the last correction. A decision recorded later changes no report |
+
+**Absent in a row** (`missedInARow`) is how often someone was Absent since they last came _as expected_, by the end of the period and over all Programs in the report. Excused neither counts nor ends it, and a visit does not end it. It also goes on over a termination and a readmission: nobody is expected in between, so the Absents from before still count until the person comes again. Whoever was expected fewer times than the filter asks for is not found. The spec does not define this; it is a choice made here.
+
+**Who sees what:**
+
+- With `reports.view` in some Sections only, a record counts if it is of one of those Sections and the person belonged to one of them on that day, by the decisions on record now. That is what the page of the Session shows them, so no difference tells of a move that was recorded later.
+- **Auditors get months, not Sessions.** Who was On Leave or Absent must not follow from a number, nor from how it changes: the log tells them whose record was corrected or merged, and which Session was closed. So `SchoolMonths` in the attendance module takes an Ethiopian year and nothing else, and gives one number for all who did not come. It gives no rate, because Absent could be worked out from it. If fewer than 10 people were expected in a month, that number is left out, also from the total. Add no filter to it. The days of Pagume belong to Nehase.
+- **A month is written once**, by a daily job, into `attendance.school_month`, which the application can neither change nor delete. That happens when the month is over and nothing in it can be opened, closed or corrected any more. Until then the page only names it. Later merges, corrections after the setting was raised, and late closings are not in it, though they are in the reports for officers. A Session that is left open holds up its month for 30 days after its last day (`DAYS_FOR_OPEN_SESSIONS`), and is then left out for good; one that was closed by then is waited for until it is Locked. Months from before this was introduced are stored by the first run, as they are on record then. Each month is stored by itself and without a lock, so nobody waits for it, and a run that is interrupted is continued by the next one. In API tests, call `system.runDailyJobs()` first.
+- Operators and System Administrators get nothing.
+- `missedInARow` in a filter is logged as `SENSITIVE`, and so is the number of rows; see [Reports](#reports).
 
 ## Attendance
 
@@ -368,7 +513,7 @@ The attendance module owns Programs, Sessions and the records of who came. Its p
 - Attendance is taken only within the window of `attendance-window.ts`, both ends included. Opening, check-in, the name search and the names for operators are refused or withheld outside it, with `attendance.too_early` or `attendance.too_late`. Do every kind of check-in through `CheckIn`, and whatever else belongs to the door through `whileOpen`.
 - The state of a Session does not change when its window ends: one left open stays Open and takes no attendance, but can still be closed. For a page, `Session.attendance` has the two moments and where the present one is.
 - Someone with `sessions.run` but without `basic_details.view` gets names only while the Session is open and within the window. The API then counts the others in `withheld`.
-- `POST /api/attendance/sessions/:id/scans` takes what a camera read. A refused card is an answer with status 200 and `outcome: 'refused'`, so that it can say whose card it is. A Session that takes no attendance is an error, as elsewhere, and so is a card that a Section Head may not know of: it gets the same 403 whatever is wrong with it.
+- `POST /api/attendance/sessions/:id/scans` takes what a camera read. A refused card is an answer with status 200 and `outcome: 'refused'`, so that it can say whose card it is. `record` in it says that the person is recorded already, perhaps by a newer card. Someone who is neither a Learner nor a Member is not named, because the name search does not find them either. A Session that takes no attendance is an error, as elsewhere, and so is a card that a Section Head may not know of: it gets the same 403 whatever is wrong with it.
 - What was scanned and the name that was searched for are in the body of a request, never in its address, and in no log.
 - Each name search is logged as `attendance.people_searched` with the number of results. The searched text is never logged. The status and reason of a record are `sensitive` in the log.
 - For a time at the school, use `momentAt('2026-12-27', '09:30')`, and `daysAfter` and `startOfWeek` to count days.
@@ -377,17 +522,20 @@ The attendance module owns Programs, Sessions and the records of who came. Its p
 
 `features/attendance/scanner/` in the web application. The picture never leaves the browser.
 
-| File         | What it does                                                                                                                                     |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `camera.tsx` | Turns the camera on and off, explains why there is none, and says several times a second which codes are in sight                                |
-| `decoder.ts` | Reads the codes with `zxing-wasm`, whose `.wasm` file is built into our own application. Without `locateFile` it would come from a public server |
-| `scans.ts`   | Makes one scan of each time a card is shown, sends one at a time and waits at most 8 seconds. So an answer always belongs to the card shown last |
-| `result.tsx` | Says what came of it. Only an answer of the server that fits the contract is a success; everything else is "Not confirmed"                       |
-| `sounds.ts`  | A sound for each kind of result. Browsers play them only after a tap                                                                             |
+| File             | What it does                                                                                                                                                                                                    |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `camera.tsx`     | Turns the camera on and off, explains why there is none, and says several times a second which codes are in sight                                                                                               |
+| `decoder.ts`     | Reads the codes with `zxing-wasm`, whose `.wasm` file is built into our own application. Without `locateFile` it would come from a public server. Also says if something like a code cannot be read             |
+| `scans.ts`       | Makes one scan of each time a card is shown, sends one at a time and waits at most 8 seconds. So an answer always belongs to the card shown last. Its constants say when a result goes and when there is a hint |
+| `last-scans.tsx` | The last three scans, kept only while the page is open. They are shown in the place of a result, because the picture must keep its size: a code that is cut off cannot be read                                  |
+| `result.tsx`     | Says what came of it. Only an answer of the server that fits the contract is a success; everything else is "Not confirmed"                                                                                      |
+| `sounds.ts`      | A sound for each kind of result. Browsers play them only after a tap                                                                                                                                            |
 
+- `zxing-wasm` brings only its own licence. Those of zxing-cpp and whatever else is compiled into the `.wasm` file are in `third-party/`; look there after a large update.
 - The proxy allows the camera with `Permissions-Policy`. A Content-Security-Policy, if one is added, needs `script-src 'self' 'wasm-unsafe-eval'`.
 - Browser tests: `installCamera(page)` in `e2e/support/camera.ts` gives a page a camera, `hold(page, picture)` holds a card to it, `pictureOfCard(pdf)` makes the picture from a printed card, and `heard(page)` has the tones. One test uses Chromium's own camera with a film.
-- `npm run test:api -- busy-door` measures scans with 5,000 people and 20 staff at work.
+- A result goes 4 seconds after its card was last in sight, or 2 if a code that cannot be read is there instead, and at once when the connection is lost. A failed scan stays then, because it says so itself. The next card that can be read replaces a result, but not before it has been on the page for 0.8 seconds, or the answer to a slow scan would never be seen. Someone who holds up a card later than that waits for nothing.
+- `npm run test:speed -- busy-door` measures scans with 5,000 people and 20 staff at work.
 - `docs/scanner-trial.md` says how to try it with a real phone.
 
 ### Closing, correcting and locking
@@ -411,12 +559,12 @@ The attendance module owns Programs, Sessions and the records of who came. Its p
 
 **Locking** is worked out whenever a Session is read: it can be corrected on the day of its closing and on as many whole days after it as the setting says, and is locked from the next midnight at the school. So a change of the setting applies to old Sessions too, and a higher number unlocks those that are recent enough. Put every change to a closed Session through `whileCorrectable`, which looks at the clock when its turn comes.
 
-**Merging two people** (#21) is no correction, and is possible in every state: add `AttendanceModule` to your `imports` and call `AttendanceMerge.moveAll(from, to)` in your transaction. It checks no permission and logs nothing: do both yourself.
+**Joining two people** is no correction, and is possible in every state. `AttendanceMerge.moveAll(from, to)` is the last step of [a merge](#joining-two-records-of-one-person). It checks no permission and logs nothing: `merges.ts` does both.
 
-- Where both are on record, whoever came is kept. If both came, or neither did, a correction beats what was not corrected, the later one if both were, and then the earlier check-in counts. The one that is kept was expected if either was, in the Section of that one. The other record stays with `from`, without a status.
+- Where both are on record, whoever came is kept. If both came, or neither did, a correction beats what was not corrected, the later one if both were, and then the earlier check-in counts. The one that is kept was expected if either was, in the Section of that one. The other record stays with `from`, without a status, and `status_before_merge` keeps what it said.
 - **The order of locks**: first people (`Duplicates.recording`, `people.lock`, `Family.lockWithRelatives`), then whatever else belongs to them, such as card codes, then `moveAll`, and after it nothing that others could hold while they wait for a Session. `moveAll` locks the whole table of Sessions: it waits for each check-in, closing and correction under way, and holds up the next ones until your transaction ends. So call it as late as you can, do nothing slow after it, and never call it inside `whileOpen` or `whileCorrectable`.
 - For the same reason, work inside `whileOpen`, `whileCorrectable` and closing must lock no person and nothing else that a merge locks first. Reading them is fine, because it waits for no lock.
-- Someone merged away must no longer be on the Roster or be checked in: their empty record at an open Session would make a check-in fail. An old card or id leads to the survivor before `CheckIn` is asked.
+- Someone merged away is on no Roster, and an old id or card checks in the one who was kept: `Admission.requirePerson` asks for `people.presentId`. So go on with the `id` of the person it gives, and not with the one that was sent.
 
 In API tests, `support/attendance.ts` has `createProgram`, `createSession`, `openSession`, `findByName`, `checkIn`, `closeSession`, `correct` and `attendanceAt`, which gives everyone's status by given name. The clock starts at 12:00 on 20 December 2026, so a Session of that day can be opened if it begins from 00:00 to 15:00.
 
@@ -447,7 +595,7 @@ The import module owns the files in which volunteers typed paper forms: the temp
 - **Old paper IDs** are compared by `paperIdKey`, only here. The same one on two people is a question for the officer (`old_paper_id`), and so is a Member Number typed as one (`member_number`). Registration does not ask about them.
 - **Dates**: `ImportRow.dates` has each date as it was understood, worked out from the cells when the rows are read. `asGregorian` is there if it makes sense only as a Gregorian date.
 - **Who may see it**: Records and HR Officers of the whole school, with `import.upload`. An upload, each view of rows and each download is logged with the id of the batch. The name of the file may name a person, so it is never logged.
-- **Speed**: `npm run test:api -- large-file` checks 5,000 rows while others register people.
+- **Speed**: `npm run test:speed -- large-file` checks 5,000 rows while others register people, and 5,000 rows that are alike, as when a row is dragged down the sheet. `KnownPeople` compares names once for all namesakes. Pass `most` to `matchesOf` if only so many are listed: otherwise a file of namesakes makes millions of matches.
 
 ### Committing
 
@@ -521,7 +669,7 @@ The name also stands for an id among the changed values, such as the Section of 
 
 **Member Numbers** come in the same way, from the membership module . It registers `people.person` with `namesOf`, which gives the Member Number of each Person, and `idOf`, which gives the Person with a Member Number. Nothing else needs to change: the log then shows the number wherever an entry is about a Person, and the Person filter accepts it beside the id. **Never register a person's name**: Auditors may not see names.
 
-`npm run test:api -- large-audit-log` checks the speed with 100,000 entries. Put `AUDIT_LOG_SIZE=1000000` before it to measure the target itself, one second with a million, and see each time with `--reporter=verbose`.
+`npm run test:speed -- large-audit-log` checks the speed with 100,000 entries. Put `AUDIT_LOG_SIZE=1000000` before it to measure the target itself, one second with a million, and see each time with `--reporter=verbose`.
 
 ## Adding a migration
 
@@ -599,7 +747,7 @@ A **birth date** also goes through `recordBirth(recorded, today)` before it is s
 
 ### Children
 
-Someone counts as a child until they are certainly 18. With an approximate birth date, that is until the last birthday it leaves open: someone born in 2001 E.C. is a child until the end of 2019 E.C., although the estimate turns 18 half a year earlier. **`isMinor(birthDate, day)`** says so. Use it for everything that protects children, never `ageOn(...) < 18`, ask it for each day anew, and do not store the answer. Someone without a birth date, who is on record only for another person, is taken for an adult.
+Someone counts as a child until they are certainly 18. With an approximate birth date, that is until the last birthday it leaves open: someone born in 2001 E.C. is a child until the end of 2019 E.C., although the estimate turns 18 half a year earlier. **`isMinor(birthDate, day)`** says so, and `turns18(birthDate)` gives the first and the last day on which they may turn 18. Use it for everything that protects children, never `ageOn(...) < 18`, ask it for each day anew, and do not store the answer. Someone without a birth date, who is on record only for another person, is taken for an adult.
 
 In a query, the same rule is `minorsBornFrom(day)`, which `isMinorOn` in `completeness.ts` turns into a condition.
 
@@ -655,6 +803,7 @@ In a browser test, find the field with `page.getByRole('group', { name: 'Birth d
 - A page that needs the whole screen, such as the scanner, has `handle: { isFullScreen: true }` on its route. It gets no bar and no menu, so it must lead back itself.
 - `form.ts` reads a form whose inputs are named after the fields of a contract, and goes to the first one that is wrong.
 - `<ButtonLink>` leads to another page and looks like a button. Say what has just been done with `<Notice>`. List things with `<Table>`. Show names with their values in `<Facts>`. Build new kinds of input on `<Field>`, which gives them their label and hint, and an error that screen readers announce. If something appears when a field is left, wrap it in `afterPress` from `ui/press.ts`: it would otherwise move the button that the user is pressing.
+- Lead to the parts of a page with `<Tabs>`, and through a long list with `<Pages>`.
 - Look in `ui/` before making a component, and put a new one there when a second feature needs it. Each has a CSS module beside it.
 - Take colours, spacing and type sizes from `styles/tokens.css`, never as literal values. Green carries the interface, gold only edges a green area, red means an error and nothing else, and amber marks a warning. Say the same with a sign and in words, because some people cannot tell these colours apart.
 - Anything to tap is at least `var(--touch)` high. The one layout breakpoint is `48rem`.

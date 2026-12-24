@@ -184,7 +184,7 @@ test('a row says who the guardian was taken to be, and how its dates were unders
     'Birth date (E.C.): 21 Meskerem 2009 E.C., which is 1 October 2016 G.C.',
   );
   await expect(row(3)).toContainText(
-    'only in the Gregorian calendar, as 12 September 2020 G.C. If that is meant, write 2 Meskerem 2013 E.C.',
+    'only as the Gregorian date 12 September 2020 G.C., which is 2 Meskerem 2013 E.C. in the Ethiopian calendar.',
   );
   await expectAccessible(page);
 });

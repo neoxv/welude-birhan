@@ -30,6 +30,8 @@ export class Papers {
     const key = paperIdKey(paper);
     if (!key) return;
     const holders = this.#holders.get(key) ?? [];
+    // Someone whose two records were joined may have the same paper from both.
+    if (holders.some((holder) => holder.id === id && holder.reasons.includes(reason))) return;
     // One more than are listed says that there are more.
     if (holders.length <= MOST_ALIKE) holders.push({ id, reasons: [reason] });
     this.#holders.set(key, holders);

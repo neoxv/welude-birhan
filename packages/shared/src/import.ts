@@ -84,7 +84,6 @@ export const ImportProblemReason = z.enum([
   'not_yes_or_no',
   'date_wrong',
   'full_date_wrong',
-  'gregorian_date',
   'no_such_day',
   'no_such_month',
   'year_out_of_range',

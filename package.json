@@ -25,6 +25,7 @@
   },
   "scripts": {
     "test:api": "npm test -w apps/api --",
+    "test:speed": "npm run test:speed -w apps/api --",
     "lint": "eslint . --max-warnings 0 && prettier --check .",
     "format": "prettier --write .",
     "check:boundaries": "depcruise --config .dependency-cruiser.js apps/api/src apps/web packages && node scripts/check-table-ownership.ts",
@@ -32,6 +33,7 @@
     "typecheck": "tsc -p . && tsc -p apps/api && tsc -p apps/web && tsc -p e2e",
     "test:browser": "npm run build -w apps/web && npm run build:gallery -w apps/web && playwright test",
     "dev": "node scripts/dev.ts",
+    "notices": "node scripts/third-party-notices.ts",
     "migration:new": "node scripts/new-migration.ts",
     "check:compose": "bash scripts/check-compose.sh"
   }

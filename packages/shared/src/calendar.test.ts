@@ -12,8 +12,10 @@ import {
   formatDate,
   IsoDate,
   isMinor,
+  mayBe18BornBy,
   momentAt,
   monthsAfter,
+  periodOf,
   problemWith,
   recordBirth,
   recordDate,
@@ -22,6 +24,7 @@ import {
   timeInAddisAbaba,
   toEthiopian,
   toGregorian,
+  turns18,
   yearsBefore,
 } from './calendar.ts';
 
@@ -383,6 +386,60 @@ describe('a child, until certainly 18', () => {
   });
 });
 
+describe('the day of turning 18', () => {
+  const recordedOn = '2026-12-20'; // 11 Tahsas 2019
+  const [ethiopian, gregorian] = ['ethiopian', 'gregorian'] as const;
+
+  test.each<[string, EnteredDate, string, string]>([
+    [
+      'a day',
+      { calendar: ethiopian, precision: 'day', year: 2001, month: 4, day: 11 },
+      '2026-12-20',
+      '2026-12-20',
+    ],
+    [
+      // 2017 has no 6 Pagume, so the 18th year is complete on New Year's Day.
+      'the last day of a long year',
+      { calendar: ethiopian, precision: 'day', year: 1999, month: 13, day: 6 },
+      '2025-09-11',
+      '2025-09-11',
+    ],
+    [
+      'a month',
+      { calendar: ethiopian, precision: 'month', year: 2001, month: 4 },
+      '2026-12-10',
+      '2027-01-08',
+    ],
+    ['a year', { calendar: ethiopian, precision: 'year', year: 2001 }, '2026-09-11', '2027-09-10'],
+    [
+      'a Gregorian year',
+      { calendar: gregorian, precision: 'year', year: 2008 },
+      // 1 January 2008 was 22 Tahsas 2000, which returns a day earlier in the Gregorian calendar.
+      '2025-12-31',
+      '2026-12-31',
+    ],
+    [
+      'an estimated age',
+      // Someone who is 17 today turns 18 tomorrow at the earliest.
+      { calendar: ethiopian, precision: 'age', age: 17 },
+      '2026-12-21',
+      '2027-12-21',
+    ],
+  ])('for someone whose birth is known to %s', (_, entered, earliest, latest) => {
+    const birthDate = recordDate(entered, recordedOn);
+    expect(turns18(birthDate)).toEqual({ earliest, latest });
+    // A query can narrow the register down to those who may be 18 without missing anyone.
+    expect(birthDate.date <= mayBe18BornBy(earliest)).toBe(true);
+  });
+
+  test('is the first on which someone has completed 18 years, whenever they were born', () => {
+    for (let born = '2003-09-01'; born < '2012-01-01'; born = daysAfter(born, 1)) {
+      const { latest } = turns18({ date: born, precision: 'day' });
+      expect([ageOn(born, daysAfter(latest, -1)), ageOn(born, latest)], born).toEqual([17, 18]);
+    }
+  });
+});
+
 describe('a date that is sent', () => {
   test.each(['1900-01-01', '2026-12-20', '2028-02-29'])('%s is taken', (date) => {
     expect(IsoDate.safeParse(date).success).toBe(true);
@@ -450,5 +507,19 @@ describe('showing a date', () => {
     expect(shown).toContain(amharic.ethiopian.months[2]);
     expect(shown).toMatch(/17.*2019/);
     expect(shown).not.toMatch(/\p{Script=Latin}/u);
+  });
+});
+
+describe('the days of a month or a year', () => {
+  const [ethiopian, gregorian] = ['ethiopian', 'gregorian'] as const;
+  test.each([
+    ['Tikimt 2019', ethiopian, 2019, 2, '2026-10-11', '2026-11-09'],
+    ['Pagume of a leap year, with six days', ethiopian, 2015, 13, '2023-09-06', '2023-09-11'],
+    ['Pagume of another year, with five', ethiopian, 2018, 13, '2026-09-06', '2026-09-10'],
+    ['2018 with its Pagume', ethiopian, 2018, undefined, '2025-09-11', '2026-09-10'],
+    ['February of a leap year', gregorian, 2028, 2, '2028-02-01', '2028-02-29'],
+    ['a Gregorian year', gregorian, 2026, undefined, '2026-01-01', '2026-12-31'],
+  ])('%s', (_, calendar, year, month, first, last) => {
+    expect(periodOf(calendar, year, month)).toEqual({ first, last });
   });
 });

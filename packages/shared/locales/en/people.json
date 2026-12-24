@@ -132,6 +132,7 @@
     "too_far_ahead": "The day is more than a year ahead. Check the year.",
     "not_registered": "This person is on record only for someone else, and has no Section.",
     "already_registered": "This person is registered already.",
-    "too_many_phones": "With the phones on record there would be more than five. Leave some out."
+    "too_many_phones": "With the phones on record there would be more than five. Leave some out.",
+    "merged": "This record was joined with another one of the same person. Open the person again."
   }
 }

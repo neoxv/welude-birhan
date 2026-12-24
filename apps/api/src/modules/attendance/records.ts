@@ -39,6 +39,15 @@ export class Records {
     return new Map(rows.map((row) => [row.personId, row]));
   }
 
+  /** What is recorded about one person at a Session, or null if nothing is. */
+  async find(sessionId: string, personId: string): Promise<AttendanceRecord | null> {
+    const [found] = await this.database.connection
+      .select()
+      .from(record)
+      .where(and(eq(record.sessionId, sessionId), eq(record.personId, personId)));
+    return found?.status ? attendanceRecordFrom(found) : null;
+  }
+
   /** Every correction made at a Session, by the id of the person, the first one first. */
   async correctionsOf(sessionId: string): Promise<Map<string, Correction[]>> {
     const rows = await this.database.connection
@@ -75,11 +84,7 @@ export class Records {
       .onConflictDoNothing({ target: [record.sessionId, record.personId] })
       .returning();
     if (!added) {
-      const [first] = await this.database.connection
-        .select()
-        .from(record)
-        .where(and(eq(record.sessionId, sessionId), eq(record.personId, personId)));
-      return { record: attendanceRecordFrom(first!), isRepeat: true };
+      return { record: (await this.find(sessionId, personId))!, isRepeat: true };
     }
     await this.audit.recordChange({
       action: 'attendance.person_checked_in',

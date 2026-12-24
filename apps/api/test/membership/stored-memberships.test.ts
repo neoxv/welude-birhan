@@ -92,7 +92,6 @@ test('the database refuses to change a Member Number, whatever the application d
     for (const change of [
       "member_number = 'Y190009'",
       "joined_on = '2020-01-01'",
-      'person_id = gen_random_uuid()',
       'id = gen_random_uuid()',
     ]) {
       await expect(
@@ -100,7 +99,7 @@ test('the database refuses to change a Member Number, whatever the application d
         change,
       ).rejects.toMatchObject({ code: '42501' });
     }
-    // An old paper may turn up later.
+    // An old paper may turn up later. Only a merge changes whose Membership it is.
     await application.query("UPDATE membership.membership SET old_paper_id = '88/A'");
   } finally {
     await application.end();
@@ -115,7 +114,7 @@ test('the application has no right to delete anything about a Membership', async
       `SELECT format('%I.%I', schemaname, tablename) AS name FROM pg_tables
        WHERE schemaname = 'membership'`,
     );
-    expect(rows).toHaveLength(7);
+    expect(rows).toHaveLength(8);
     for (const { name } of rows) {
       await expect(application.query(`DELETE FROM ${name}`)).rejects.toMatchObject({
         code: '42501',

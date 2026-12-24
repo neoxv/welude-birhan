@@ -16,16 +16,25 @@ export async function loadDecoder(): Promise<void> {
 
 /** The longer side of the picture that is searched. More takes longer and finds nothing else. */
 const LONGEST_SIDE = 800;
+export const NOTHING: Look = { codes: [], hasUnread: false };
 const canvas = document.createElement('canvas');
 const context = canvas.getContext('2d', { willReadFrequently: true });
 
+/** What the camera sees at one moment. */
+export interface Look {
+  /** What the QR codes say. */
+  codes: string[];
+  /** Whether there is something like a QR code that cannot be read, such as a worn or bent one. */
+  hasUnread: boolean;
+}
+
 /**
- * What the QR codes say that can be seen in the video now. It looks only at the part of the picture
+ * Looks for the QR codes that can be seen in the video now. It looks only at the part of the picture
  * that the page shows, so that nobody is scanned who is not on the screen. The picture stays here.
  */
-export async function readCodes(video: HTMLVideoElement): Promise<string[]> {
+export async function readCodes(video: HTMLVideoElement): Promise<Look> {
   const { videoWidth, videoHeight, clientWidth, clientHeight } = video;
-  if (!context || !videoWidth || !clientWidth || !clientHeight) return [];
+  if (!context || !videoWidth || !clientWidth || !clientHeight) return NOTHING;
   // As `object-fit: cover` does.
   const zoom = Math.max(clientWidth / videoWidth, clientHeight / videoHeight);
   const [width, height] = [clientWidth / zoom, clientHeight / zoom];
@@ -41,6 +50,11 @@ export async function readCodes(video: HTMLVideoElement): Promise<string[]> {
     formats: ['QRCode'],
     textMode: 'Plain',
     maxNumberOfSymbols: 4,
+    returnErrors: true,
   });
-  return [...new Set(found.map(({ text }) => text))];
+  const read = found.filter(({ isValid }) => isValid);
+  return {
+    codes: [...new Set(read.map(({ text }) => text))],
+    hasUnread: read.length < found.length,
+  };
 }

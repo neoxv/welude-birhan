@@ -114,7 +114,7 @@ export class Decisions {
         section: section.earliest ?? null,
       },
       earliestTermination: moment
-        ? [moment.status.earliest!, moment.category.earliest!].sort().at(-1)!
+        ? [moment.status.earliest!, moment.mayLeaveFrom ?? ''].sort().at(-1)!
         : null,
       replaces: {
         status: moment?.status.replaces ?? null,
@@ -140,7 +140,7 @@ export class Decisions {
       await this.audit.recordChange({
         action: 'membership.decision_recorded',
         recordType: 'membership.decision',
-        recordId: await this.#carryOut(person, decision),
+        recordId: await this.#carryOut(person, decision, user.id),
         personId,
         // The same for every kind. Auditors may not know the standing of a person, and the names of
         // the fields would tell them who was Terminated, or moved to another school.
@@ -150,18 +150,19 @@ export class Decisions {
   }
 
   /** Gives the id of what was recorded. */
-  async #carryOut(person: PersonOnDay, decision: NewDecision): Promise<string> {
-    if (decision.kind === 'section') return this.sectionMoves.move(person, decision);
-    if (decision.kind === 'calling_off') return this.#callOff(person.id, decision);
-    return this.#recordForMembership(person, decision);
+  async #carryOut(person: PersonOnDay, decision: NewDecision, userId: string): Promise<string> {
+    if (decision.kind === 'section') return this.sectionMoves.move(person, decision, userId);
+    if (decision.kind === 'calling_off') return this.#callOff(person.id, decision, userId);
+    return this.#recordForMembership(person, decision, userId);
   }
 
-  async #callOff(personId: string, decision: CallingOff): Promise<string> {
+  async #callOff(personId: string, decision: CallingOff, userId: string): Promise<string> {
     // Not the id of the plan: an entry in the log that names it again would tell what this was.
     const id = randomUUID();
     const membershipId = await this.memberships.idOf(personId);
-    let state = membershipId ? await this.plans.callOff(membershipId, id, decision) : 'none';
-    if (state === 'none') state = await this.sectionMoves.callOff(personId, id, decision);
+    const callingOff = { ...decision, id, recordedBy: userId };
+    let state = membershipId ? await this.plans.callOff(membershipId, callingOff) : 'none';
+    if (state === 'none') state = await this.sectionMoves.callOff(personId, callingOff);
     if (state === 'last') return id;
     throw state === 'followed'
       ? new ApiError(
@@ -179,6 +180,7 @@ export class Decisions {
   async #recordForMembership(
     person: PersonOnDay,
     decision: StatusDecision | CategoryDecision,
+    userId: string,
   ): Promise<string> {
     const membershipId = await this.memberships.idOf(person.id);
     if (!membershipId) {
@@ -198,14 +200,17 @@ export class Decisions {
     if (decision.kind === 'status') await this.#requireEvidence(decision);
 
     const decisionId = randomUUID();
-    const said = contentsOf(decision);
-    await this.database.connection
-      .insert(decisionTable)
-      .values({ ...said, id: decisionId, membershipId, recordedAt: this.clock.now() });
+    await this.database.connection.insert(decisionTable).values({
+      ...contentsOf(decision),
+      ...{ id: decisionId, membershipId, recordedAt: this.clock.now(), recordedBy: userId },
+    });
     const source = { decisionId };
     if (decision.kind === 'status') {
       const statuses = statusesDecided(decision, moment.category.present!.category);
       await this.periods.setStatuses(membershipId, statuses, source);
+      if (decision.status === 'terminated') {
+        await this.periods.undoComingOfAge(membershipId, decision.startsOn, decisionId);
+      }
       await this.plans.settleSpecialRegular(membershipId, decisionId);
     } else {
       const { category, startsOn } = decision;
@@ -231,7 +236,10 @@ export class Decisions {
   }
 }
 
-type Said = Omit<typeof decisionTable.$inferSelect, 'id' | 'membershipId' | 'recordedAt'>;
+type Said = Omit<
+  typeof decisionTable.$inferSelect,
+  'id' | 'membershipId' | 'recordedAt' | 'recordedBy'
+>;
 
 /** The decision in the columns of its row. */
 const contentsOf = (decision: StatusDecision | CategoryDecision): Said => ({
