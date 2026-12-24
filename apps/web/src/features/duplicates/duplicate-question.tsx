@@ -10,7 +10,7 @@ import { Table } from '../../ui/table.tsx';
 import { useAccess } from '../identity/session.ts';
 import { useSectionNames } from '../people/people.ts';
 import styles from './duplicates.module.css';
-import { duplicatesQuery, type Newcomer, recordSamePerson } from './duplicates.ts';
+import { duplicatesQuery, isOnlyRelative, type Newcomer, recordSamePerson } from './duplicates.ts';
 
 interface Props {
   title: string;
@@ -23,8 +23,11 @@ interface Props {
   busy: boolean;
   /** Everyone who is alike is somebody else. */
   onNotDuplicate: (ids: string[]) => void;
-  /** The new person is this one. For a guardian, who is not on record, there is nobody to open. */
-  onSamePerson: (id: string) => void;
+  /**
+   * The new person is this one, and those decided about before are somebody else. For a guardian, who
+   * is not on record, there is nobody to open.
+   */
+  onSamePerson: (person: PossibleDuplicate, notDuplicateOf: string[]) => void;
   onBack: () => void;
 }
 
@@ -44,20 +47,25 @@ export function DuplicateQuestion({
   const [others, setOthers] = useState(newcomer.notDuplicateOf);
   const { data, error, isFetching, refetch } = useQuery(duplicatesQuery(newcomer.search, asked));
   const same = useMutation({
-    mutationFn: async (id: string) => {
+    mutationFn: async ({ id }: PossibleDuplicate) => {
       if (!aboutGuardian) await recordSamePerson(id, newcomer.search.as);
     },
-    onSuccess: (_, id) => onSamePerson(id),
+    onSuccess: (_, person) => onSamePerson(person, others),
   });
   // The question takes the place of the form.
   useEffect(() => heading.current?.focus(), []);
 
   const items = data && (aboutGuardian ? guardianIn(newcomer, data) : data.items);
-  const hint = aboutGuardian ? 'ownGuardian' : newcomer.search.as;
   const decide = (id: string) => {
     const decided = [...others, id];
     setOthers(decided);
     if (items!.every((item) => decided.includes(item.id))) onNotDuplicate(decided);
+  };
+  /** What becomes of someone on record who is the same person. */
+  const hintFor = (item: PossibleDuplicate) => {
+    if (aboutGuardian) return 'ownGuardian';
+    const { as } = newcomer.search;
+    return as === 'learner' && isOnlyRelative(item) ? 'onRecord' : as;
   };
   const isBusy = busy || same.isPending;
 
@@ -69,7 +77,7 @@ export function DuplicateQuestion({
       <p>{t(`duplicates:${aboutGuardian ? 'explanationGuardian' : 'explanation'}`)}</p>
       {error && <Failure error={error} onRetry={() => void refetch()} />}
       {same.error && <Failure error={same.error} />}
-      <p role="status">{isFetching && t('app:loading')}</p>
+      <p role="status">{(isFetching || busy) && t('app:loading')}</p>
       {!isBusy && items?.every(({ id }) => others.includes(id)) && (
         <>
           <p>{t('duplicates:nobodyLeft')}</p>
@@ -96,12 +104,12 @@ export function DuplicateQuestion({
                 ))}
               </ul>
             </div>
-            <p>{t(`duplicates:samePersonHint.${hint}`)}</p>
+            <p>{t(`duplicates:samePersonHint.${hintFor(item)}`)}</p>
             <div className={styles.answers}>
               <Button
                 busy={isBusy}
                 aria-label={t('duplicates:samePersonName', { name: fullName(item) })}
-                onClick={() => same.mutate(item.id)}
+                onClick={() => same.mutate(item)}
               >
                 {t('duplicates:samePerson')}
               </Button>

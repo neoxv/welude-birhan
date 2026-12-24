@@ -21,7 +21,8 @@ import { AuditTrail, changesBetween } from '../audit/index.ts';
 import { Lists } from '../settings/index.ts';
 import { knownColumns, missingDetails } from './completeness.ts';
 import { Duplicates, type Reach } from './duplicates.ts';
-import { byName, nameBegins, OFFERED, People } from './people.ts';
+import { NameSearch } from './name-search.ts';
+import { byName, OFFERED, People } from './people.ts';
 import { birthDateOf, changesOf, columnsOfRelative } from './person-details.ts';
 import { covers } from './section-periods.ts';
 import { consent, familyTie, person, sectionPeriod } from './tables.ts';
@@ -41,6 +42,7 @@ export class Family {
     @Inject(Lists) private readonly lists: Lists,
     @Inject(People) private readonly people: People,
     @Inject(Duplicates) private readonly duplicates: Duplicates,
+    @Inject(NameSearch) private readonly names: NameSearch,
   ) {}
 
   /**
@@ -135,27 +137,32 @@ export class Family {
   }
 
   /**
-   * People with this name whom the user may choose as a relative, ordered by name. Showing the phone
-   * of a child's guardian is logged, like any view of one.
+   * People with this name whom the user may choose as a relative, the best matches first. Of the
+   * parents and guardians outside the user's Sections it tells only names and phones, as a family
+   * does. Showing the phone of a child's guardian is logged, like any view of one.
    */
   async candidates(name: string, access: Access): Promise<Relatives> {
     const day = this.clock.today();
+    const named = await this.names.find(name);
+    if (!named) return { items: [] };
     const found = await this.database.connection
       .select({ id: person.id, phones: person.phones })
       .from(person)
       .leftJoin(sectionPeriod, and(eq(sectionPeriod.personId, person.id), covers(day)))
-      .where(and(nameBegins(name), await this.#withinReach(access)))
-      .orderBy(...byName)
+      .where(and(named.matches, await this.#withinReach(access)))
+      .orderBy(named.distance, ...byName)
       .limit(OFFERED);
     const people = await this.people.byIds(found.map(({ id }) => id));
     const items = found.map(({ id, phones }) => {
-      const summary = people.get(id)!;
-      return { ...summary, phones: isMinor(summary.birthDate, day) ? [] : phones };
+      const { givenName, fatherName, grandfatherName, sectionId, birthDate } = people.get(id)!;
+      return {
+        ...{ id, givenName, fatherName, grandfatherName },
+        sectionId: access.may('basic_details.view', { sectionId }) ? sectionId : null,
+        phones: isMinor(birthDate, day) ? [] : phones,
+      };
     });
-    for (const item of items) {
-      if (item.phones.length > 0 && access.may('personal_details.view', item)) {
-        await this.recordGuardianView(item.id, 'as guardian');
-      }
+    for (const { id, phones: shown } of items) {
+      if (shown.length > 0) await this.recordGuardianView(id, 'as guardian');
     }
     return { items };
   }
@@ -340,6 +347,29 @@ export class Family {
         [{ path: 'contact.phones.0', message: 'must be there' }],
       );
     }
+  }
+
+  /**
+   * Refuses the request if someone looks after others and is not an adult. Call it in the transaction
+   * that records a birth date for someone who had none, once the person is locked.
+   */
+  async requireAdultIfResponsible(personId: string): Promise<void> {
+    const { responsible } = await this.#relationships();
+    const { birthDate } = await this.people.require(personId);
+    if (!isMinor(birthDate, this.clock.today())) return;
+    const ties = await this.#tiesOf(personId);
+    const looksAfter = ties.some(
+      (tie) =>
+        tie.relativeId === personId &&
+        (tie.isPrimaryGuardian || responsible.includes(tie.relationshipId)),
+    );
+    if (!looksAfter) return;
+    throw new ApiError(
+      HttpStatus.BAD_REQUEST,
+      'family.guardian_too_young',
+      'The person is a parent or guardian, who must be 18 or older',
+      [{ path: 'personal.birthDate', message: 'must be that of an adult' }],
+    );
   }
 
   /** Connects two people and gives the id of the relative, who may be new. */

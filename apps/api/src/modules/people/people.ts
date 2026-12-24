@@ -20,6 +20,7 @@ import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
 import { isIncomplete, knownColumns, missingDetails } from './completeness.ts';
+import { NameSearch } from './name-search.ts';
 import { birthDateOf, detailsOf } from './person-details.ts';
 import { covers } from './section-periods.ts';
 import { standing, Standings } from './standings.ts';
@@ -29,6 +30,13 @@ import { person, sectionPeriod } from './tables.ts';
 export interface PersonOnDay extends PersonSummary {
   /** Null only for someone who is on record for another person, such as a guardian. */
   birthDate: RecordedDate | null;
+}
+
+/** Whom to read, as they are on a day: conditions on `person`, `sectionPeriod` and `standing`. */
+interface Wanted {
+  where: SQL | undefined;
+  order: SQL[];
+  day: IsoDate;
 }
 
 const PAGE_SIZE = 50;
@@ -43,6 +51,7 @@ export class People {
     @Inject(Database) private readonly database: Database,
     @Inject(Clock) private readonly clock: Clock,
     @Inject(Standings) private readonly standings: Standings,
+    @Inject(NameSearch) private readonly names: NameSearch,
   ) {}
 
   /**
@@ -71,37 +80,40 @@ export class People {
     return found.map(personOnDay);
   }
 
-  /** The first few people with this name, ordered by it. Everyone on record, whether registered or not. */
+  /**
+   * The first few people with this name, or a part of it, in any spelling; the best matches first.
+   * Everyone on record, whether registered or not.
+   */
   async named(name: string): Promise<PersonOnDay[]> {
+    const named = await this.names.find(name);
+    if (!named) return [];
     const found = await this.#onDay(this.clock.today())
-      .where(nameBegins(name))
-      .orderBy(...byName)
+      .where(named.matches)
+      .orderBy(named.distance, ...byName)
       .limit(OFFERED);
     return found.map(personOnDay);
   }
 
   /**
-   * The first Learners and Members whose name contains every one of these words, ordered by name.
-   * Leaves out people who are on record only for another person.
+   * The first Learners and Members with this name, or a part of it, in any spelling; the best matches
+   * first. Leaves out people who are on record only for another person.
    */
   async withName(
-    words: string,
+    name: string,
     { day, sections, limit }: { day: IsoDate; sections: 'all' | readonly string[]; limit: number },
   ): Promise<PersonOnDay[]> {
-    const name = sql`lower(concat_ws(' ', ${person.givenName}, ${person.fatherName}, ${person.grandfatherName}))`;
+    const named = await this.names.find(name);
+    if (!named) return [];
     const found = await this.#onDay(day)
       .where(
         and(
-          ...words
-            .toLowerCase()
-            .split(/\s+/)
-            .map((word) => sql`strpos(${name}, ${word}) > 0`),
+          named.matches,
           sections === 'all'
             ? or(isNotNull(person.learnerFrom), isNotNull(sectionPeriod.sectionId))
             : inArray(sectionPeriod.sectionId, [...sections]),
         ),
       )
-      .orderBy(...byName)
+      .orderBy(named.distance, ...byName)
       .limit(limit);
     return found.map(personOnDay);
   }
@@ -153,21 +165,25 @@ export class People {
     });
   }
 
-  /** One page of the register, of the whole school or of some Sections. */
-  async page(sections: 'all' | readonly string[], page: number): Promise<PeoplePage> {
-    const day = this.clock.today();
-    const within = sections === 'all' ? undefined : inArray(sectionPeriod.sectionId, [...sections]);
+  /** One page of everyone of whom `where` holds. For `PeopleFinder`, which knows who may see whom. */
+  async page({ where, order, page, day }: Wanted & { page: number }): Promise<PeoplePage> {
     const items = await this.#onDay(day, { isIncomplete: isIncomplete(day) })
-      .where(within)
-      .orderBy(...byName)
+      .where(where)
+      .orderBy(...order)
       .limit(PAGE_SIZE)
       .offset((page - 1) * PAGE_SIZE);
     const [counted] = await this.database.connection
       .select({ total: count() })
-      .from(person)
-      .leftJoin(sectionPeriod, and(eq(sectionPeriod.personId, person.id), covers(day)))
-      .where(within);
+      .from(this.#onDay(day).where(where).as('wanted'));
     return { items: items.map(personOnDay), total: counted!.total, pageSize: PAGE_SIZE };
+  }
+
+  /** Everyone of whom `where` holds. For `PeopleFinder` too. */
+  async all({ where, order, day }: Wanted): Promise<PersonOnDay[]> {
+    const found = await this.#onDay(day)
+      .where(where)
+      .orderBy(...order);
+    return found.map(personOnDay);
   }
 
   /** Everything that is recorded about a person, for a route that leaves out restricted fields. */
@@ -203,16 +219,6 @@ export class People {
       .leftJoin(this.standings.on(day), sql`standing.person_id = ${person.id}`);
   }
 }
-
-/** That each word begins one of the three names. */
-export const nameBegins = (typed: string): SQL | undefined =>
-  and(
-    ...typed.split(/\s+/).map(
-      (word) => sql`(starts_with(lower(${person.givenName}), lower(${word}))
-        OR starts_with(lower(${person.fatherName}), lower(${word}))
-        OR starts_with(lower(${person.grandfatherName}), lower(${word})))`,
-    ),
-  );
 
 export const byName = [
   asc(person.givenName),

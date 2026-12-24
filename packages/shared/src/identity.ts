@@ -85,8 +85,8 @@ export type LinkedPerson = z.infer<typeof LinkedPerson>;
 export const PersonLink = z.object({ personId: z.uuid().nullable() });
 export type PersonLink = z.infer<typeof PersonLink>;
 
-export const LinkablePeopleQuery = z.object({ name: TypedText.min(2).max(100) });
-export type LinkablePeopleQuery = z.infer<typeof LinkablePeopleQuery>;
+export const LinkablePeopleSearch = z.object({ name: TypedText.min(2).max(100) });
+export type LinkablePeopleSearch = z.infer<typeof LinkablePeopleSearch>;
 
 /** The first few people with this name, with basic details only. */
 export const LinkablePeople = z.object({ items: z.array(PersonSummary) });

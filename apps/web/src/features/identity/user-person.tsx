@@ -74,7 +74,7 @@ export function UserPerson({ user, onBegin, onDone }: Props) {
         >
           <PersonSearch
             name="personId"
-            path="/linkable-people"
+            path="/linkable-people/search"
             answer={LinkablePeople}
             isWrong={isWrong('personId')}
           />

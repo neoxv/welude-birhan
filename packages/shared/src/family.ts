@@ -1,7 +1,6 @@
 import { z } from 'zod';
-import { inFieldGroup } from './access.ts';
 import { IsoDate } from './calendar.ts';
-import { ConsentMethod, Names, NewConsent, PersonSummary, Relative } from './people.ts';
+import { ConsentMethod, Names, NewConsent, Relative } from './people.ts';
 import { TypedText } from './text.ts';
 
 /** What one person is to another. */
@@ -49,15 +48,18 @@ export type NewFamilyTie = z.infer<typeof NewFamilyTie>;
 export const GivenConsent = NewConsent.extend({ tieId: z.uuid() });
 export type GivenConsent = z.infer<typeof GivenConsent>;
 
-export const RelativesQuery = z.object({ name: TypedText.min(2).max(100) });
-export type RelativesQuery = z.infer<typeof RelativesQuery>;
+export const RelativesSearch = z.object({ name: TypedText.min(2).max(100) });
+export type RelativesSearch = z.infer<typeof RelativesSearch>;
 
 /** The first few people with this name, to choose a relative from. */
 export const Relatives = z.object({
   items: z.array(
-    PersonSummary.extend({
+    Names.extend({
+      id: z.uuid(),
+      /** Null also for someone outside the Sections of the user, who learns no more than this. */
+      sectionId: z.uuid().nullable(),
       /** To tell people of the same name apart. Empty for someone under 18. */
-      phones: inFieldGroup('personal_details', z.array(z.string())),
+      phones: z.array(z.string()),
     }),
   ),
 });

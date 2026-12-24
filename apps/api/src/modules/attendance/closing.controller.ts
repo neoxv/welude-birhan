@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpStatus, Inject, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpStatus, Inject, Param, Post } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { Access } from '@wbssms/shared/access';
 import {
@@ -67,16 +67,16 @@ export class ClosingController {
     return this.corrections.correct(id, correction, { user, access });
   }
 
-  /** Finds people by name, to add someone who came to a closed Session and was not checked in. */
+  /** Finds people by name, to add someone who came to a closed Session and was not checked in. A POST, as no name belongs in an address. */
   @AllowInSection('attendance.correct')
-  @Get('sessions/:id/corrections/name-search')
+  @Post('sessions/:id/corrections/name-search')
   @Returns(FoundPeople)
   @Refuses(HttpStatus.NOT_FOUND, 'There is no such Session')
   @Refuses(HttpStatus.CONFLICT, 'The Session is not closed, or is locked')
   search(
     @CurrentAccess() access: Access,
     @Param({ schema: SessionPath }) { id }: SessionPath,
-    @Query({ schema: NameSearch }) { name }: NameSearch,
+    @Body({ schema: NameSearch }) { name }: NameSearch,
   ) {
     return this.corrections.search(id, name, access);
   }

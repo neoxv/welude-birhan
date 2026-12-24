@@ -53,6 +53,21 @@ test('someone on record only for a child has no card', async () => {
   expect(await cardOf(officer, guardian)).toEqual({ canPrint: false, code: null });
 });
 
+test('a guardian who is registered later has a working code from then on', async () => {
+  const names = { givenName: 'Sara', fatherName: 'Girma', grandfatherName: 'Wolde' };
+  const details = { ...bornOn(YONAS, '1985-01-01'), ...names, contact: { phones: [] } };
+  const { guardian } = await registerWithGuardian(officer, HANA);
+
+  await register(officer, { ...details, onRecordAs: guardian });
+
+  const { canPrint, code } = await cardOf(officer, guardian);
+  expect([canPrint, code.cancelledAt]).toEqual([true, null]);
+  const [text] = await codesOf(officer, guardian);
+  expect(await scan(officer, text!)).toEqual({ personId: guardian, isCancelled: false });
+  // Printing gave no other one.
+  expect((await cardOf(officer, guardian)).code.id).toBe(code.id);
+});
+
 test('whoever was registered before there were cards gets a code with a Form or a card', async () => {
   const learner = await register(officer, YONAS);
   const member = await register(officer, YONAS);

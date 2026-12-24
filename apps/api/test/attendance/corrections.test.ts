@@ -245,9 +245,9 @@ describe('someone who came and was not checked in', () => {
     await record(head, left, await termination(head, '2026-12-20'));
     const [guardian] = (await familyOf(officer, hana)).relatives;
 
-    const { status, body } = await officer.get(
-      `${SESSIONS}/${id}/corrections/name-search?name=hana`,
-    );
+    const { status, body } = await officer.post(`${SESSIONS}/${id}/corrections/name-search`, {
+      name: 'hana',
+    });
     expect([status, body.items]).toMatchObject([200, [{ id: hana, sectionId: CHILDREN }]]);
     expect((await auditEntries(system, 'attendance.people_searched')).at(-1)).toMatchObject({
       ...{ record_id: id, details: { results: 1 } },
@@ -278,7 +278,7 @@ describe('who may correct', () => {
   const noAccess = [403, 'app.no_access'];
   const attempts = async (browser: TestClient, id: string, personId: string) => [
     refusal(await correct(browser, id, personId, 'present')),
-    refusal(await browser.get(`${SESSIONS}/${id}/corrections/name-search?name=yonas`)),
+    refusal(await browser.post(`${SESSIONS}/${id}/corrections/name-search`, { name: 'yonas' })),
   ];
 
   test('no other role does, nor finds people by it', async ({ system }) => {
@@ -292,7 +292,7 @@ describe('who may correct', () => {
     expect(await attempts(head, id, yonas)).toEqual([noAccess, noAccess]);
     for (const { status } of [
       await correct(system.client(), id, yonas, 'present'),
-      await system.client().get(`${SESSIONS}/${id}/corrections/name-search?name=yonas`),
+      await system.client().post(`${SESSIONS}/${id}/corrections/name-search`, { name: 'yonas' }),
     ]) {
       expect(status).toBe(401);
     }
@@ -336,7 +336,9 @@ describe('who may correct', () => {
     for (const personId of [hana, crypto.randomUUID()]) {
       expect(refusal(await correct(limited, id, personId, 'late'))).toEqual(noAccess);
     }
-    const search = await limited.get(`${SESSIONS}/${id}/corrections/name-search?name=hana`);
+    const search = await limited.post(`${SESSIONS}/${id}/corrections/name-search`, {
+      name: 'hana',
+    });
     expect(search.body.items).toEqual([]);
     expect(await peopleAt(limited, id)).toMatchObject({ items: { length: 2 }, withheld: 1 });
     expect(refusal(await correct(limited, crypto.randomUUID(), yonas, 'present'))).toEqual(
@@ -351,7 +353,9 @@ test('only a closed Session is corrected', async ({ system }) => {
   const open = await openSession(operator, programId, { time: '11:00' });
 
   for (const id of [scheduled, open]) {
-    const search = await officer.get(`${SESSIONS}/${id}/corrections/name-search?name=yonas`);
+    const search = await officer.post(`${SESSIONS}/${id}/corrections/name-search`, {
+      name: 'yonas',
+    });
     for (const answer of [await correct(officer, id, yonas, 'present'), search]) {
       expect(refusal(answer)).toEqual([409, 'attendance.session_not_closed']);
     }
@@ -444,7 +448,9 @@ describe('locking', () => {
       409,
       'attendance.session_not_open',
     ]);
-    const search = await officer.get(`${SESSIONS}/${id}/corrections/name-search?name=yonas`);
+    const search = await officer.post(`${SESSIONS}/${id}/corrections/name-search`, {
+      name: 'yonas',
+    });
     expect(refusal(search)).toEqual(locked);
     expect((await itemOf(officer, id, yonas))!.corrections!.made).toHaveLength(1);
   });
