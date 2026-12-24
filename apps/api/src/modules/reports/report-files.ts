@@ -11,6 +11,7 @@ import type { ReportFormat } from '@wbssms/shared/reports';
 import { NoAccess, requireAccess, type User } from '../../platform/access.ts';
 import { Clock } from '../../platform/clock.ts';
 import { CSV, type FileType, fileToSave, XLSX } from '../../platform/contract.ts';
+import { CurrentRequest } from '../../platform/current-request.ts';
 import { textsIn } from '../../platform/texts.ts';
 import { AuditTrail, type Json, SENSITIVE } from '../audit/index.ts';
 import { People, PersonalViews, type PersonOnDay } from '../people/index.ts';
@@ -48,6 +49,7 @@ export class ReportFiles {
 
   constructor(
     @Inject(Clock) private readonly clock: Clock,
+    @Inject(CurrentRequest) private readonly request: CurrentRequest,
     @Inject(AuditTrail) private readonly audit: AuditTrail,
     @Inject(People) private readonly people: People,
     @Inject(PersonalViews) private readonly views: PersonalViews,
@@ -64,6 +66,7 @@ export class ReportFiles {
       throw new NoAccess(['reports.view', 'reports.view_totals']);
     }
     return this.#turns.take(async () => {
+      await this.#requireStill(access);
       const t = textsIn(language);
       const writer: Writer = { t, showDate: (value) => formatDate(value, calendar, t) };
       const content = await contentOf(writer);
@@ -81,6 +84,7 @@ export class ReportFiles {
       const sheet = sheetOf({ ...content, about }, t, now);
       const file = await made(wanted.format, sheet, madeAt);
 
+      await this.#requireStill(access);
       if (detailed.length > 0) await this.views.record(...detailed);
       await this.audit.recordEvent({
         action: 'reports.exported',
@@ -94,6 +98,16 @@ export class ReportFiles {
       const name = `${wanted.report.replaceAll('_', '-')}-${wanted.day}.${wanted.format}`;
       return fileToSave(file, fileTypes[wanted.format], name);
     });
+  }
+
+  /**
+   * Refuses if the user lost anything that they could do when they asked, whether it matters to this
+   * report or not: they may ask again, and then get what they may see now. So a report can go by the
+   * access that it began with, also in what is only counted.
+   */
+  async #requireStill(access: Access): Promise<void> {
+    const lost = (await this.request.admitAgain()).lostSince(access);
+    if (lost.length > 0) throw new NoAccess(lost);
   }
 
   /**
