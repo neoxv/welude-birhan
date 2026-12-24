@@ -249,7 +249,11 @@ interface UnlikeCategoryProps {
 function UnlikeCategory({ birthDate, busy, onConfirm }: UnlikeCategoryProps) {
   const { t } = useTranslation();
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus(), [birthDate]);
+  useEffect(() => {
+    heading.current?.focus();
+    // The focus brings only the heading into view, and not what there is to read and to press.
+    heading.current?.parentElement?.scrollIntoView({ block: 'nearest' });
+  }, [birthDate]);
   return (
     <section className={styles.warning}>
       <h3 ref={heading} tabIndex={-1}>

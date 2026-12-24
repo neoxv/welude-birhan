@@ -164,6 +164,7 @@ test('a birth date that does not fit the Category is saved once the officer has 
   const warning = page.getByRole('heading', { name: 'The new age does not fit the Category' });
   const confirm = page.getByRole('button', { name: 'The birth date is right, save it' });
   await expect(warning).toBeFocused();
+  await expect(confirm).toBeInViewport({ ratio: 1 });
   await expectAccessible(page);
   // It was asked about 2003, not about whatever is typed afterwards.
   await year.fill('2004');
