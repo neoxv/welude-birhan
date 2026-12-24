@@ -1,7 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { ImportColumn, ImportProblem } from '@wbssms/shared/import';
 import { Clock } from '../../platform/clock.ts';
-import { checkExistingMember, type ExistingMember } from '../membership/index.ts';
+import { LinkedPeople } from '../identity/index.ts';
+import { checkExistingMember, neededDecision } from '../membership/index.ts';
 import { MassRegistration } from '../people/index.ts';
 import { Lists, Sections } from '../settings/index.ts';
 import type { Rules } from './commit-plan.ts';
@@ -18,9 +19,12 @@ export class CommitRules {
     @Inject(Lists) private readonly lists: Lists,
     @Inject(Sections) private readonly sections: Sections,
     @Inject(MassRegistration) private readonly registration: MassRegistration,
+    @Inject(LinkedPeople) private readonly linkedPeople: LinkedPeople,
   ) {}
 
-  async prepare(): Promise<Rules> {
+  /** `userId` is who commits. */
+  async prepare(userId: string): Promise<Rules> {
+    const own = await this.linkedPeople.everyPersonOf(userId);
     const today = this.clock.today();
     const check = await this.registration.prepare();
     const lists = await this.lists.all();
@@ -34,6 +38,7 @@ export class CommitRules {
       id && !from.has(id) ? [{ column, code: 'import.not_in_list' }] : [];
 
     return {
+      isOwn: (personId) => own.has(personId),
       newcomer: (person, guardian, onRecord) => {
         const checked = check(person, guardian, onRecord);
         const { sectionId, work, family } = person;
@@ -61,16 +66,11 @@ export class CommitRules {
           ],
         };
       },
-      learner: (member) =>
-        isUpToForms(member) ? [] : [{ column: 'status', code: 'import.needs_decision' }],
+      learner: (member, birthDate) =>
+        // Once someone is registered, only the HR Head records decisions about them.
+        neededDecision(member, birthDate, today)
+          ? [{ column: 'status', code: 'import.needs_decision' }]
+          : [],
     };
   }
 }
-
-/**
- * Whether the standing follows from Forms, which a Records Officer may file. Once someone is
- * registered, anything else about their standing is for the HR Head to record.
- */
-const isUpToForms = ({ category, status, statusDecision }: ExistingMember): boolean =>
-  category !== 'special_regular' &&
-  (status === 'active' || (status === 'probation' && statusDecision === null));

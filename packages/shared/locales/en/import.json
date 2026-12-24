@@ -105,7 +105,8 @@
     "not_verified": "Completion not verified.",
     "like_member_number": "The old paper ID is written like a Member Number, but nobody on record has this number.",
     "hidden_row": "This row is hidden in the spreadsheet.",
-    "more_duplicates": "Only the most alike people are listed. There are more."
+    "more_duplicates": "Only the most alike people are listed. There are more.",
+    "family_not_taken": "The guardian or consent in this row was not taken over, because another row of the same person has a different one. If it is right too, add it under Family in the profile."
   },
   "missing": "The profile will be incomplete: {{details}}.",
   "duplicate": {
@@ -180,7 +181,7 @@
     "hint": {
       "learner": "If it is the same person, nobody is added and nothing on record changes. Only a Learner who is a Member on paper becomes one, if no decision of the HR Head is needed for it.",
       "relative": "If it is the same person, they are registered on the record that is there. What is on record stays, and what the row has beyond it is added.",
-      "row": "If it is the same person, they are added once, with the details of the row that enters first.",
+      "row": "If it is the same person, they are added once. The details come from the row that says how they are a Member, or else from the first of the rows. Only a guardian and consent are taken over from another row, if these have none. Rows that say different things about the Membership are sent back.",
       "guardian": "If it is the same person, they are the guardian, and nobody is added."
     },
     "ownGuardian": "Nobody can be their own guardian. If the names are right, they are two people.",
@@ -245,6 +246,10 @@
     "guardian_named": "Named as a guardian by an import",
     "row_decided": "Possible duplicates of a row decided",
     "row_left_out": "Row of an import left out",
+    "same_person": "Recognised in a row of an import",
+    "same_person_taken_back": "No longer taken for the person in a row of an import",
+    "same_guardian": "Recognised as the guardian in a row of an import",
+    "same_guardian_taken_back": "No longer taken for the guardian in a row of an import",
     "row_compared": "Row of an import compared with similar people",
     "person_compared": "Compared with a row of an import"
   },
@@ -293,6 +298,8 @@
     "not_for_status": "This does not go with the Status. Correct one of them.",
     "answers_disagree": "The answers about who is the same person do not go together. Look at them again.",
     "needs_decision": "This person is a Learner on record already. Only the HR Head can record this Status or Category for them. Leave the row out, file the Form in the profile, and let the HR Head record the rest.",
+    "own_record": "This row is about you: your account is or was linked to this person. Another Records Officer has to save and commit it.",
+    "rows_disagree": "Another row of the same person says something else here, or nothing. Leave out the row that is wrong, then save the other one again.",
     "already_committed": "This row is in the register already, so nothing about it can change here.",
     "row_wrong": "This row has errors. Correct it in the spreadsheet and upload it again.",
     "row_not_found": "There is no such row in this file.",

@@ -117,6 +117,11 @@ export const ImportNotice = z.enum([
   'hidden_row',
   /** So many people resemble this one that only the most alike are listed. */
   'more_duplicates',
+  /**
+   * Once it is committed: the person is in another row too, from which the guardian and the consent
+   * were taken. This row names another guardian, or another consent.
+   */
+  'family_not_taken',
 ]);
 export type ImportNotice = z.infer<typeof ImportNotice>;
 

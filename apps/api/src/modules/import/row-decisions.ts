@@ -77,6 +77,7 @@ export class RowDecisions {
           .set(answer ? { ...answered, answer } : nobody)
           .where(eq(possibleDuplicate.id, id));
       }
+      await this.#logSame(batchId, number, isChanged, answerOf);
       const isOpen = questions.some(({ id }) => !answerOf.has(id));
       const state: ImportRowState = leaveOut ? 'left_out' : isOpen ? 'duplicate' : 'ready';
       if (state === found.state && isChanged.length === 0) return;
@@ -88,6 +89,31 @@ export class RowDecisions {
         details: { row: number },
       });
     });
+  }
+
+  /**
+   * As by hand, whoever is said to be on record already has an entry of their own, and so does taking
+   * that back. Who is somebody else is logged by the commit, once both are on record.
+   */
+  async #logSame(
+    batchId: string,
+    number: number,
+    changed: readonly Question[],
+    answerOf: ReadonlyMap<string, SameOrOther>,
+  ): Promise<void> {
+    const entries = sameQuestions(changed).flatMap(([question]) => {
+      const { id, about, personId, answer: before } = question!;
+      const isSame = answerOf.get(id) === 'same';
+      if (!personId || (!isSame && before !== 'same')) return [];
+      const action = `import.same_${about}${isSame ? '' : '_taken_back'}` as const;
+      return [
+        {
+          ...{ action, recordType: 'people.person' as const, recordId: personId, personId },
+          details: { import: batchId, row: number },
+        },
+      ];
+    });
+    await this.audit.recordChanges(entries);
   }
 
   /** A row beside everyone whom it resembles. The view is logged, for each person on record too. */

@@ -19,6 +19,9 @@ export type NumberSource = SQL;
 /** Whether someone's Category today is one that people of this birth date have. */
 export type AgeRule = (personId: string, birthDate: RecordedDate) => Promise<boolean>;
 
+/** The day on which each of these people died, of those who are recorded as dead. */
+export type Deaths = (personIds: readonly string[]) => Promise<Map<string, IsoDate>>;
+
 /**
  * What a Membership says about people. It belongs to the membership module, which depends on this one
  * and so cannot be asked: it registers a source and a rule here instead. The people module does not
@@ -30,13 +33,15 @@ export class Standings {
   #source: StandingSource | undefined;
   #numbers: NumberSource | undefined;
   #ageRule: AgeRule | undefined;
+  #deaths: Deaths | undefined;
 
   /** Called once, in the constructor of a service of the membership module. */
-  register(source: StandingSource, numbers: NumberSource, ageRule: AgeRule): void {
+  register(source: StandingSource, numbers: NumberSource, ageRule: AgeRule, deaths: Deaths): void {
     if (this.#source) throw new Error('The standing of people is registered twice');
     this.#source = source;
     this.#numbers = numbers;
     this.#ageRule = ageRule;
+    this.#deaths = deaths;
   }
 
   /** To join as `standing`, on `standing.person_id`. */
@@ -59,6 +64,12 @@ export class Standings {
   async fitsCategory(personId: string, birthDate: RecordedDate): Promise<boolean> {
     if (!this.#ageRule) throw new Error('No module has registered the standing of people');
     return this.#ageRule(personId, birthDate);
+  }
+
+  /** When these people died, as far as anyone recorded it. Leaves out everyone else. */
+  async deathsOf(personIds: readonly string[]): Promise<Map<string, IsoDate>> {
+    if (!this.#deaths) throw new Error('No module has registered the standing of people');
+    return this.#deaths(personIds);
   }
 }
 
