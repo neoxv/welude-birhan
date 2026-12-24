@@ -62,6 +62,15 @@ function Session({ session }: { session: SessionDetails }) {
     onSettled: () => queryClient.invalidateQueries({ queryKey: sessionsKey }),
   });
 
+  /** Excused and Absent, or one number for whoever may not know which. */
+  const notHere = ({ didNotCome, excused }: NonNullable<SessionDetails['closing']>) =>
+    excused === null
+      ? [{ label: t('attendance:closing.didNotCome'), count: didNotCome }]
+      : [
+          { label: t('attendance:statuses.excused'), count: excused },
+          { label: t('attendance:statuses.absent'), count: didNotCome - excused },
+        ];
+
   return (
     <>
       <div className={styles.facts}>
@@ -107,10 +116,7 @@ function Session({ session }: { session: SessionDetails }) {
           ...(session.closing
             ? // At an open Program nobody can be either.
               session.program.sectionIds
-              ? [
-                  { label: t('attendance:statuses.excused'), count: session.closing.excused },
-                  { label: t('attendance:statuses.absent'), count: session.closing.absent },
-                ]
+              ? notHere(session.closing)
               : []
             : [{ label: t('attendance:session.missing'), count: session.missing }]),
         ].map(

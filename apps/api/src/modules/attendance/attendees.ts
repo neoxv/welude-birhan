@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Access, Permission } from '@wbssms/shared/access';
 import type {
+  AttendanceStatus,
   Correction,
   FoundPeople,
   NotHere,
@@ -39,6 +40,8 @@ export function ifMissing(
   return person.status === 'on_leave' ? 'excused' : 'absent';
 }
 
+const hasCome = (status: AttendanceStatus): boolean => status === 'present' || status === 'late';
+
 /** Someone who is expected at a Session or on record there. */
 interface PersonAt {
   person: PersonOnDay;
@@ -62,7 +65,7 @@ export class Attendees {
   ) {}
 
   /** The Session, with how many on its Roster have no record, or how it closed. */
-  async details(session: FoundSession): Promise<SessionDetails> {
+  async details(session: FoundSession, access: Access): Promise<SessionDetails> {
     if (!session.closing) {
       const missing = (await this.everyoneAt(session)).filter(
         ({ isExpected, record }) => isExpected && !record,
@@ -73,13 +76,42 @@ export class Attendees {
         closing: null,
       };
     }
-    const records = [...(await this.records.of(session.id)).values()];
-    const count = (wanted: NotHere) => records.filter(({ status }) => status === wanted).length;
+    const notHere = await this.#notHere(session, access);
     return {
       ...session,
       missing: session.program.sectionIds && 0,
-      closing: { ...session.closing, excused: count('excused'), absent: count('absent') },
+      closing: {
+        ...session.closing,
+        didNotCome: notHere.length,
+        // Who is On Leave is not for operators, and with few people a number is enough to tell.
+        excused: coversProgram(access, 'basic_details.view', session.program)
+          ? notHere.filter(({ status }) => status === 'excused').length
+          : null,
+      },
     };
+  }
+
+  /**
+   * The records of those who did not come to a closed Session. Someone who may see only a Section
+   * gets those of whom `at` tells them, so that no difference points to a person who has moved since.
+   */
+  async #notHere(session: FoundSession, access: Access): Promise<KeptRecord[]> {
+    const records = await this.records.of(session.id);
+    const notHere = [...records.values()].filter(({ status }) => status && !hasCome(status));
+    if (
+      access.may('basic_details.view') ||
+      !coversProgram(access, 'basic_details.view', session.program)
+    ) {
+      return notHere;
+    }
+    const people = await this.people.byIds(
+      notHere.map(({ personId }) => personId),
+      dayOf(session),
+    );
+    return notHere.filter(({ personId }) => {
+      const person = people.get(personId);
+      return person && access.may('basic_details.view', person);
+    });
   }
 
   /**
@@ -145,6 +177,12 @@ export class Attendees {
         )
       : await this.everyoneAt(session);
     const visible = everyone.filter(({ person }) => mayName(person));
+    // To whoever may see the Section, someone hidden belongs to another one now. If they came, they
+    // count as any guest does. That they did not is no longer about this Section.
+    const isLeftOut = ({ record }: PersonAt) =>
+      session.closing !== null &&
+      coversProgram(access, 'basic_details.view', session.program) &&
+      !(record?.status && hasCome(record.status));
     return {
       items: visible.map(({ person, isExpected, record, corrections = [] }) => ({
         ...{ person, isExpected },
@@ -153,7 +191,7 @@ export class Attendees {
           corrections: { ifMissing: ifMissing(person, session.program), made: corrections },
         }),
       })),
-      withheld: everyone.length - visible.length,
+      withheld: everyone.filter((one) => !mayName(one.person) && !isLeftOut(one)).length,
     };
   }
 

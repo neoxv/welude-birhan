@@ -1,4 +1,4 @@
-import type { SessionPeople } from '@wbssms/shared/attendance';
+import type { SessionDetails, SessionPeople } from '@wbssms/shared/attendance';
 import type { Role } from '@wbssms/shared/identity';
 import { describe, expect } from 'vitest';
 import {
@@ -86,7 +86,7 @@ test('a correction changes the record and keeps the old value, reason, user and 
     },
   });
   expect((await officer.get(`${SESSIONS}/${id}`)).body).toMatchObject({
-    ...{ present: 0, late: 2, closing: { excused: 0, absent: 0 } },
+    ...{ present: 0, late: 2, closing: { didNotCome: 0, excused: 0 } },
   });
 });
 
@@ -388,6 +388,21 @@ test('corrections at the same moment follow each other', async ({ system }) => {
   }
 });
 
+test('the history follows the order in which corrections were made, not the clock', async ({
+  system,
+}) => {
+  const { officer, id, yonas } = await lesson(system);
+  system.clock.advance({ hours: 1 });
+  await correct(officer, id, yonas, 'present', 'First');
+  // Two in the same moment, and one after the clock of the server was put right.
+  await correct(officer, id, yonas, 'late', 'Second');
+  system.clock.advance({ minutes: -1 });
+  await correct(officer, id, yonas, 'present', 'Third');
+
+  const { corrections } = (await itemOf(officer, id, yonas))!;
+  expect(corrections!.made.map(({ reason }) => reason)).toEqual(['First', 'Second', 'Third']);
+});
+
 test('the database lets the application neither change nor delete a correction', async ({
   system,
 }) => {
@@ -502,14 +517,76 @@ describe('locking', () => {
   });
 });
 
-test('whom a Section Head meets at a closed Session follows the Section known now', async ({
-  system,
-}) => {
-  const { id, abel } = await lesson(system);
-  await moveToSection(system, abel, JUNIORS, '2026-12-20');
-  const head = await signInWith(system, { role: 'section_head', sectionId: YOUTH });
+describe('what a closed Session tells whoever may not see everyone', () => {
+  const detailsAt = async (browser: TestClient, id: string) =>
+    (await browser.get(`${SESSIONS}/${id}`)).body as SessionDetails;
 
-  const { items, withheld } = await peopleAt(head, id);
+  test('an operator is not told how many were On Leave, whichever way they ask', async ({
+    system,
+  }) => {
+    const { officer, id, programId, yonas } = await lesson(system);
+    await record(await signInAsHrHead(system), yonas, leave('2026-12-20'));
+    await correct(officer, id, yonas, 'excused', 'On leave');
+    const operator = await signInWith(system, { role: 'attendance_operator' });
+    const other = await openSession(operator, programId, { time: '10:00' });
 
-  expect([items.map(({ person }) => person.givenName), withheld]).toEqual([['Yonas'], 1]);
+    const answers = [
+      await detailsAt(operator, id),
+      await closeSession(operator, other),
+      await operator.get(`${SESSIONS}?from=2026-12-20&to=2026-12-20`),
+      await peopleAt(operator, id),
+    ];
+
+    // Yonas is the only one missing at the first, so one Excused would tell it all.
+    expect(answers.slice(0, 2)).toMatchObject([
+      { closing: { didNotCome: 1, excused: null } },
+      { closing: { didNotCome: 2, excused: null } },
+    ]);
+    expect(JSON.stringify(answers)).not.toMatch(/"excused":[^n]|absent/);
+    expect((await detailsAt(officer, id)).closing).toMatchObject({ didNotCome: 1, excused: 1 });
+  });
+
+  test('a Section Head who runs other Programs too is told only about the own Section', async ({
+    system,
+  }) => {
+    const { officer, id } = await lesson(system);
+    const children = await openSession(officer, await createProgram(system, 'Stories', [CHILDREN]));
+    await register(officer, HANA);
+    await closeSession(officer, children);
+    const both = await signInWith(
+      system,
+      { role: 'section_head', sectionId: YOUTH },
+      { role: 'attendance_operator' },
+    );
+
+    expect((await detailsAt(both, id)).closing).toMatchObject({ didNotCome: 1, excused: 0 });
+    expect((await detailsAt(both, children)).closing).toMatchObject({
+      ...{ didNotCome: 1, excused: null },
+    });
+  });
+
+  test('a Section Head does not see that somebody who has moved since was missing', async ({
+    system,
+  }) => {
+    const { officer, id, abel, yonas } = await lesson(system);
+    const guest = await register(officer, HANA);
+    await correct(officer, id, guest, 'present');
+    const head = await signInWith(system, { role: 'section_head', sectionId: YOUTH });
+    const limited = await signInWith(system, { role: 'hr_officer', sectionId: YOUTH });
+    expect((await detailsAt(head, id)).closing).toMatchObject({ didNotCome: 1, excused: 0 });
+
+    // By the Section known now, neither belonged to Youth that day. Abel came, and Yonas did not.
+    for (const personId of [abel, yonas]) {
+      await moveToSection(system, personId, JUNIORS, '2026-12-20');
+    }
+
+    for (const browser of [head, limited]) {
+      const details = await detailsAt(browser, id);
+      expect(details).toMatchObject({ present: 1, late: 1 });
+      expect(details.closing).toMatchObject({ didNotCome: 0, excused: 0 });
+      // Abel is counted like any guest of another Section.
+      expect(await peopleAt(browser, id)).toEqual({ items: [], withheld: 2 });
+    }
+    expect((await detailsAt(officer, id)).closing).toMatchObject({ didNotCome: 1, excused: 0 });
+  });
 });
