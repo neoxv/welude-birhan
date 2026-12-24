@@ -7,12 +7,13 @@ import { Clock } from '../../platform/clock.ts';
 import { forChunks, inChunks } from '../../platform/database/chunks.ts';
 import { Database } from '../../platform/database/database.ts';
 import { AuditTrail, type Changes } from '../audit/index.ts';
-import { MembersOnPaper } from '../membership/index.ts';
+import { Memberships, MembersOnPaper } from '../membership/index.ts';
 import { Duplicates, MassRegistration } from '../people/index.ts';
 import { type CommitPlan, CommitPlanner, type RowToCommit } from './commit-plan.ts';
 import { CommitRules } from './commit-rules.ts';
 import { Identities, party } from './identities.ts';
 import { commitShown, Imports } from './imports.ts';
+import { Papers } from './papers.ts';
 import { inOrder, pauses } from './row-checks.ts';
 import { commit, possibleDuplicate, row } from './tables.ts';
 
@@ -27,6 +28,7 @@ export class Commits {
     @Inject(Duplicates) private readonly duplicates: Duplicates,
     @Inject(MassRegistration) private readonly registration: MassRegistration,
     @Inject(MembersOnPaper) private readonly members: MembersOnPaper,
+    @Inject(Memberships) private readonly memberships: Memberships,
     @Inject(CommitRules) private readonly rules: CommitRules,
   ) {}
 
@@ -127,7 +129,8 @@ export class Commits {
     );
     const locked = await this.registration.lock([...new Set(onRecord)].sort());
     const rules = await this.rules.prepare();
-    return new CommitPlanner(identities, locked, known, rules, pauses()).plan(rows);
+    const papers = new Papers(await this.memberships.papers());
+    return new CommitPlanner(identities, locked, known, papers, rules, pauses()).plan(rows);
   }
 
   async #save(batchId: string, plan: CommitPlan, user: User) {

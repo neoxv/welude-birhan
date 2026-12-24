@@ -2,6 +2,7 @@
 export { PeopleModule as default } from './people.module.ts';
 export { People, type PersonOnDay } from './people.ts';
 export { type CheckedNewcomer, NewcomerChecks } from './newcomer-checks.ts';
+export { couldBeParent } from './newcomer-rules.ts';
 export { PeopleFinder } from './people-finder.ts';
 export { PersonalViews } from './personal-views.ts';
 export { Newcomers } from './newcomers.ts';

@@ -46,7 +46,8 @@
     "heading": {
       "unknown": "Column {{column}} has a heading that is not in the template, or none.",
       "twice": "Column {{column}} has the same heading as another one.",
-      "missing": "The column “{{column}}” is not in the file."
+      "missing": "The column “{{column}}” is not in the file.",
+      "more": "There are more columns like these."
     }
   },
   "batches": {
@@ -64,6 +65,7 @@
     "unchangedGood": "Nothing has entered the register yet.",
     "examples_one": "Row {{rows}} is the example of the template and was left out.",
     "examples_other": "Rows {{rows}} are the example of the template and were left out.",
+    "manyExamples": "The first rows with the example of the template, {{rows}}, and the others like them were left out.",
     "absent": "These columns are not in the file: {{columns}}."
   },
   "rows": {
@@ -90,8 +92,13 @@
     "duplicate": "Possible duplicate"
   },
   "problem": "{{column}}: {{problem}}",
+  "dates": {
+    "understood": "{{ethiopian}}, which is {{gregorian}}",
+    "onlyGregorian": "This date makes sense only in the Gregorian calendar, as {{gregorian}}. If that is meant, write {{ethiopian}}."
+  },
   "notices": {
     "not_verified": "Completion not verified.",
+    "like_member_number": "The old paper ID is written like a Member Number, but nobody on record has this number.",
     "hidden_row": "This row is hidden in the spreadsheet.",
     "more_duplicates": "Only the most alike people are listed. There are more."
   },
@@ -108,10 +115,14 @@
       "guardian": "The guardian may be {{name}}, the guardian in row {{row}} ({{reasons}})."
     }
   },
+  "reasons": {
+    "old_paper_id": "The same old paper ID",
+    "member_number": "The old paper ID that was typed is their Member Number"
+  },
   "same": {
-    "register": "The guardian is <who>{{name}}</who>, who is in the register.",
-    "person": "The guardian is {{name}} in row {{row}}.",
-    "guardian": "The guardian is the same as in row {{row}}: {{name}}."
+    "register": "The guardian was taken to be <who>{{name}}</who>, who is in the register.",
+    "person": "The guardian was taken to be {{name}} in row {{row}}.",
+    "guardian": "The guardian was taken to be the same as in row {{row}}: {{name}}."
   },
   "fields": {
     "rows": "Rows",
@@ -186,6 +197,7 @@
     "missing": "This is needed.",
     "formula": "There is a formula in the cell. Write the value itself.",
     "cell_error": "The spreadsheet shows an error in this cell. Write the value again.",
+    "cell_damaged": "This cell is damaged. Write the value again.",
     "changed_to_date": "The spreadsheet turned this into a date of its own. Set the cell to text and write it again.",
     "changed_number": "The number is so long that the spreadsheet changed it. Set the cell to text and write it again.",
     "merged": "The cell is merged with others. Separate them and fill in each one.",
@@ -198,11 +210,13 @@
     "not_yes_or_no": "Write Yes or No.",
     "date_wrong": "Write the date like 14/05/2011, 05/2011 or 2011.",
     "full_date_wrong": "Write the full day, like 14/05/2011.",
+    "gregorian_date": "This makes sense only in the Gregorian calendar. Write it in the Ethiopian calendar.",
     "no_such_day": "The Ethiopian calendar has no such day.",
     "no_such_month": "There is no such month. The order is day, month, year.",
     "year_out_of_range": "The year cannot be right. Write all four digits.",
     "age_wrong": "Write the age as a whole number from 0 to 120.",
     "date_and_age": "Fill in the birth date or the estimated age, not both.",
+    "guardians_of_each_other": "This person and the guardian are named as the guardian of each other. Leave the guardian out in one of the two rows.",
     "only_for_members": "This is only for Members. Choose a Category or leave this empty.",
     "not_for_category": "This does not go with the Category. Correct one of them.",
     "not_for_status": "This does not go with the Status. Correct one of them.",

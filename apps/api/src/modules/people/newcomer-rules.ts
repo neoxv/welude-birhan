@@ -1,5 +1,13 @@
 import { HttpStatus } from '@nestjs/common';
-import { ageOn, type IsoDate, recordBirth, type RecordedDate } from '@wbssms/shared/calendar';
+import {
+  ageOn,
+  type IsoDate,
+  isMinor,
+  recordBirth,
+  type RecordedDate,
+  spanOf,
+  yearsBefore,
+} from '@wbssms/shared/calendar';
 import type { NewFamily } from '@wbssms/shared/people';
 import { type Section, sectionForAge } from '@wbssms/shared/settings';
 import { ApiError } from '../../platform/api-error.ts';
@@ -66,6 +74,23 @@ export function requireGivenBy(today: IsoDate, givenOn: IsoDate): void {
     'Consent cannot be given after today',
     [{ path: 'family.consent.givenOn', message: 'must not be in the future' }],
   );
+}
+
+/** A parent is at least so many years older. */
+const PARENT_YEARS = 15;
+
+/**
+ * Whether someone with the names and phone of a child's guardian may be taken for them: an adult who
+ * could be the parent by age. Someone on record without a birth date is an adult, see `isMinor`.
+ */
+export function couldBeParent(
+  birthDate: RecordedDate | null,
+  child: RecordedDate | null,
+  today: IsoDate,
+): boolean {
+  if (isMinor(birthDate, today)) return false;
+  if (!birthDate || !child) return true;
+  return spanOf(birthDate).first <= yearsBefore(spanOf(child).last, PARENT_YEARS);
 }
 
 /** What is essential and still lacking: a guardian under 18, and one phone. */

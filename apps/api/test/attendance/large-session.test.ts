@@ -55,7 +55,7 @@ test('everyone has one record, whether they were checked in before or refused af
   const { body } = await operator.get(`/api/attendance/sessions/${id}`);
   expect(body).toMatchObject({
     ...{ late: accepted + 1, missing: 0 },
-    closing: { absent: ROSTER - accepted - 1, excused: 0 },
+    closing: { didNotCome: ROSTER - accepted - 1 },
   });
   console.info(`Closing with ${ROSTER} on the Roster took ${took} ms, with ${accepted} let in`);
   expect(took).toBeLessThan(TARGET_MS);

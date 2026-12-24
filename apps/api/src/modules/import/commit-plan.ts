@@ -7,14 +7,13 @@ import type {
   CheckedNewcomer,
   GuardianToBe,
   KnownPeople,
-  Match,
   NewcomerToRecord,
   NewRelative,
   PersonOnRecord,
   Someone,
 } from '../people/index.ts';
 import { type Identities, isInFile, type Party, party } from './identities.ts';
-import { MOST_ALIKE } from './row-checks.ts';
+import { type Match, MOST_ALIKE, type Papers, together } from './papers.ts';
 import type { PersonToImport } from './tables.ts';
 
 export interface RowToCommit {
@@ -76,6 +75,8 @@ interface Newcomer {
 interface Guardian extends GuardianToBe {
   id: string;
   isNew: boolean;
+  /** How `Identities` knows them. */
+  known: string;
 }
 
 /**
@@ -87,6 +88,7 @@ export class CommitPlanner {
   readonly #identities: Identities;
   readonly #onRecord: ReadonlyMap<string, PersonOnRecord>;
   readonly #known: KnownPeople;
+  readonly #papers: Papers;
   readonly #rules: Rules;
   /** Lets other requests be answered in between. */
   readonly #pause: () => Promise<void>;
@@ -105,12 +107,14 @@ export class CommitPlanner {
     identities: Identities,
     onRecord: ReadonlyMap<string, PersonOnRecord>,
     known: KnownPeople,
+    papers: Papers,
     rules: Rules,
     pause: () => Promise<void>,
   ) {
     this.#identities = identities;
     this.#onRecord = onRecord;
     this.#known = known;
+    this.#papers = papers;
     this.#rules = rules;
     this.#pause = pause;
   }
@@ -152,8 +156,9 @@ export class CommitPlanner {
 
     const onRecord = found?.isRegistered ? undefined : found;
     const someone = this.#someoneIn(row, onRecord);
+    const paper = row.record.member?.oldPaperId ?? undefined;
     const { open, others } = this.#compare(self, someone, {
-      onRecord,
+      ...{ onRecord, paper },
       // A guardian who was registered since is asked about, like anyone else who is alike.
       doubtful: found?.isRegistered ? found.row.id : undefined,
       isThere: (other) => this.#newcomerIn(other) !== undefined,
@@ -164,7 +169,9 @@ export class CommitPlanner {
     }
     const id = onRecord?.row.id ?? randomUUID();
     this.#newcomers.set(group, { row, id, someone, onRecord, others });
-    this.#known.add(onRecord?.row.id ?? self, someone);
+    const known = onRecord?.row.id ?? self;
+    this.#known.add(known, someone);
+    if (paper) this.#papers.add(paper, known, 'old_paper_id');
   }
 
   /** Everything that duplicates are found by. What is on record already counts for more. */
@@ -192,16 +199,19 @@ export class CommitPlanner {
     someone: Someone,
     options: {
       onRecord?: PersonOnRecord | undefined;
+      /** Their old paper ID. */
+      paper?: string | undefined;
       /** They seem to be the same, but nobody said so. */
       doubtful?: string | undefined;
       isThere: (other: Party) => boolean;
     },
   ): { open: Match[]; others: string[] } {
-    const { onRecord, doubtful, isThere } = options;
+    const { onRecord, paper, doubtful, isThere } = options;
+    const holders = this.#papers.holdersOf(paper);
     const open: Match[] = [];
     const others: string[] = [];
     const group = this.#identities.groupOf(self);
-    for (const match of this.#known.matchesOf(someone)) {
+    for (const match of together(this.#known.matchesOf(someone), holders)) {
       const { id } = match;
       if (id !== doubtful && this.#identities.groupOf(id) === group) continue;
       if (isInFile(id) && !isThere(id)) continue;
@@ -238,7 +248,7 @@ export class CommitPlanner {
       const joining = member && this.#rules.member(member, checked);
       problems.push(...(joining?.problems ?? []));
       const asked =
-        problems.length === 0 && guardian?.isNew ? this.#askAbout(row, guardians) : undefined;
+        problems.length === 0 && guardian ? this.#askAbout(row, guardian, guardians) : undefined;
       if (problems.length > 0 || asked?.open.length) {
         if (problems.length > 0) this.#plan.wrong.push({ row, problems });
         else this.#sendBackOpen(row, 'guardian', asked!.open);
@@ -276,29 +286,37 @@ export class CommitPlanner {
     const group = this.#identities.groupOf(self);
     // They may be registered in this commit as well, with a birth date that was not known.
     const newcomer = this.#newcomers.get(group);
-    if (newcomer) return { ...newcomer.someone, id: newcomer.id, isNew: false };
+    if (newcomer) {
+      const known = party('person', newcomer.row.id);
+      return { ...newcomer.someone, id: newcomer.id, isNew: false, known };
+    }
     const personId = this.#identities.onRecord(self);
     const found = personId && this.#onRecord.get(personId);
     if (found) {
       const { person, phones } = found;
-      return { id: person.id, phones, birthDate: person.birthDate, isNew: false };
+      return { id: person.id, phones, birthDate: person.birthDate, isNew: false, known: person.id };
     }
     return guardians.for(group, self, relative.phones);
   }
 
-  /** Whether a guardian who would be recorded with this row resembles anyone. */
-  #askAbout(row: RowToCommit, guardians: NewGuardians) {
+  /**
+   * Whom the guardian of a row resembles, if they are new or taken for someone only by their names
+   * and phone. Another person who is alike may have been registered since.
+   */
+  #askAbout(row: RowToCommit, guardian: Guardian, guardians: NewGuardians) {
     const self = party('guardian', row.id);
     const { givenName, fatherName, grandfatherName, phones } = relativeIn(row)!;
     const someone = {
       ...{ givenName, fatherName, grandfatherName, phones },
       ...{ birthDate: null, guardianPhones: [] },
     };
+    const isFirst = guardians.recordedWith(self) !== undefined;
     // Whoever is named by another row as well has been compared there.
-    if (!guardians.recordedWith(self)) return { open: [], others: [], isFirst: false };
-    if (!this.#known.get(self)) this.#known.add(self, someone);
+    const isClear = guardian.isNew ? !isFirst : this.#identities.isAssured(self, guardian.known);
+    if (isClear) return { open: [], others: [], isFirst };
+    if (isFirst && !this.#known.get(self)) this.#known.add(self, someone);
     const isThere = (other: Party) => this.#idOf(other, guardians) !== undefined;
-    return { ...this.#compare(self, someone, { isThere }), isFirst: true };
+    return { ...this.#compare(self, someone, { isThere }), isFirst };
   }
 
   /** Those who were in the register, and rows of someone who is in another row. */
@@ -362,7 +380,7 @@ class NewGuardians {
   for(group: string, named: Party, phones: string[]): Guardian {
     const known = this.#byGroup.get(group);
     if (known) return known;
-    const guardian = { id: randomUUID(), isNew: true, phones, birthDate: null };
+    const guardian = { id: randomUUID(), isNew: true, phones, birthDate: null, known: named };
     this.#byGroup.set(group, guardian);
     this.#byRow.set(named, guardian);
     return guardian;

@@ -7,6 +7,8 @@ import { Standing } from './standing.ts';
 /** The largest file that is taken, and the most people in it. */
 export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 export const MAX_IMPORT_ROWS = 5_000;
+/** So many rows with the example of the template are named at most. */
+export const MOST_EXAMPLES = 20;
 
 /**
  * The columns of the template, in order. The heading of each is the English text at
@@ -69,6 +71,7 @@ export const ImportProblemReason = z.enum([
   'missing',
   'formula',
   'cell_error',
+  'cell_damaged',
   'changed_to_date',
   'changed_number',
   'merged',
@@ -81,11 +84,13 @@ export const ImportProblemReason = z.enum([
   'not_yes_or_no',
   'date_wrong',
   'full_date_wrong',
+  'gregorian_date',
   'no_such_day',
   'no_such_month',
   'year_out_of_range',
   'age_wrong',
   'date_and_age',
+  'guardians_of_each_other',
   'only_for_members',
   'not_for_category',
   'not_for_status',
@@ -107,6 +112,8 @@ export type ImportProblem = z.infer<typeof ImportProblem>;
 export const ImportNotice = z.enum([
   /** A completion that the Form needs was not proven. */
   'not_verified',
+  /** The old paper ID is written like a Member Number, but nobody on record has it. */
+  'like_member_number',
   /** Nobody sees the row in the spreadsheet, so it may be there by mistake. */
   'hidden_row',
   /** So many people resemble this one that only the most alike are listed. */
@@ -122,6 +129,16 @@ export type ImportNotice = z.infer<typeof ImportNotice>;
 export const ImportRowState = z.enum(['error', 'duplicate', 'ready', 'left_out', 'committed']);
 export type ImportRowState = z.infer<typeof ImportRowState>;
 
+/** Why two people may be the same. Papers are compared only here, for they are typed all at once. */
+export const ImportDuplicateReason = z.enum([
+  ...DuplicateReason.options,
+  /** The same old paper ID, however it is written. */
+  'old_paper_id',
+  /** What was typed as the old paper ID is the Member Number of the other. */
+  'member_number',
+]);
+export type ImportDuplicateReason = z.infer<typeof ImportDuplicateReason>;
+
 const About = z.enum(['person', 'guardian']);
 
 /** Whether two people who resemble each other are the same. */
@@ -132,13 +149,14 @@ export const ImportDuplicate = z.object({
   id: z.uuid(),
   /** Whom in this row it is about. */
   about: About,
-  reasons: z.array(DuplicateReason),
+  reasons: z.array(ImportDuplicateReason),
   /**
-   * The guardian has the very names and a phone of the other, and is taken for the same person
-   * without a question, so that brothers and sisters share one guardian.
+   * The guardian is taken for this person without a question, so that brothers and sisters share one:
+   * they have the very names and a phone in common, nobody else is alike, their row has no error, and
+   * they could be the parent by age.
    */
   isSame: z.boolean(),
-  /** Whom they resemble: someone in the register, or else in an earlier row of the file. */
+  /** Whom they resemble: someone in the register, or else in another row of the file. */
   person: PersonSummary.nullable(),
   row: z.object({ number: z.int(), as: About, name: z.string() }).nullable(),
   /** What an officer decided. Null as long as nobody did, and where there is no question. */
@@ -151,6 +169,16 @@ export type ImportDuplicate = z.infer<typeof ImportDuplicate>;
 /** Whether a commit registered the person of a row, or they were on record already. */
 export const ImportOutcome = z.enum(['registered', 'on_record']);
 export type ImportOutcome = z.infer<typeof ImportOutcome>;
+
+/** A date in a row. All are to be typed in the Ethiopian calendar. */
+export const ImportDate = z.object({
+  column: ImportColumn,
+  /** As it was understood. Null if the Ethiopian calendar has no such date. */
+  date: RecordedDate.nullable(),
+  /** The same digits as a Gregorian date, if they make sense only so. Null otherwise. */
+  asGregorian: RecordedDate.nullable(),
+});
+export type ImportDate = z.infer<typeof ImportDate>;
 
 export const ImportRow = z.object({
   id: z.uuid(),
@@ -166,6 +194,7 @@ export const ImportRow = z.object({
   duplicates: z.array(ImportDuplicate),
   /** Who it is in the register, once it is committed, and whether that registered them. */
   committed: z.object({ personId: z.uuid(), outcome: ImportOutcome }).nullable(),
+  dates: z.array(ImportDate),
 });
 export type ImportRow = z.infer<typeof ImportRow>;
 
@@ -200,7 +229,7 @@ export const ImportBatch = z.object({
   }),
   /** The latest first. */
   commits: z.array(ImportCommit),
-  /** Rows with the example of the template, which were left out. */
+  /** Rows with the example of the template, which were left out: at most `MOST_EXAMPLES` of them. */
   exampleRows: z.array(z.int()),
   /** Columns that are not in the file, and so count as empty. */
   absentColumns: z.array(ImportColumn),
@@ -251,7 +280,7 @@ export const ImportCommitted = z.object({
   before: z.int(),
   /**
    * Rows that did not enter the register, by their number, with their state now. A row that is still
-   * `ready` is the same person as another row, which has to be committed first or together with it.
+   * `ready` is the same person as another row, which was sent back.
    */
   waiting: z.array(z.object({ number: z.int(), state: ImportRowState })),
 });
@@ -292,6 +321,9 @@ export const ImportOrigins = z.object({
 });
 export type ImportOrigins = z.infer<typeof ImportOrigins>;
 
-/** What is wrong with a heading. In a refusal, `path` is the letter of the column or its id. */
-export const HeadingProblem = z.enum(['unknown', 'twice', 'missing']);
+/**
+ * What is wrong with a heading. In a refusal, `path` is the letter of the column or its id. The last
+ * is `more`, without a path, if there are more than are listed.
+ */
+export const HeadingProblem = z.enum(['unknown', 'twice', 'missing', 'more']);
 export type HeadingProblem = z.infer<typeof HeadingProblem>;

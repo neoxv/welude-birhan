@@ -95,8 +95,10 @@ export const SessionDetails = Session.extend({
       closedAt: z.iso.datetime(),
       /** The last day on which it can be corrected. After that day it is locked. */
       lastDayToCorrect: IsoDate,
-      excused: z.int(),
-      absent: z.int(),
+      /** How many were expected and did not come, of those whom the user may know about. */
+      didNotCome: z.int(),
+      /** How many of them were Excused, and so not Absent. Null for whoever may not see Statuses. */
+      excused: z.int().nullable(),
     })
     .nullable(),
 });
@@ -171,7 +173,10 @@ export const SessionPeople = z.object({
         .optional(),
     }),
   ),
-  /** How many more there are whose names the user may not see, or not at this time. */
+  /**
+   * How many more there are whose names the user may not see, or not at this time. At a closed
+   * Session, a user limited to its Sections is told of those who came and not of the others.
+   */
   withheld: z.int(),
 });
 export type SessionPeople = z.infer<typeof SessionPeople>;

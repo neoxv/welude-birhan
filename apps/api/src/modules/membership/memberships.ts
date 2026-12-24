@@ -132,6 +132,12 @@ export class Memberships {
     return { ...current, statusUntil: present!.endsOn, forms };
   }
 
+  /** By what everyone is known on paper, to compare many people with. For users of the whole school. */
+  papers(): Promise<{ personId: string; memberNumber: string; oldPaperId: string | null }[]> {
+    const { personId, memberNumber, oldPaperId } = membership;
+    return this.database.connection.select({ personId, memberNumber, oldPaperId }).from(membership);
+  }
+
   /** The id of the Membership of this person, if they have one. */
   async idOf(personId: string): Promise<string | undefined> {
     const [found] = await this.database.connection
