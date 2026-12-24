@@ -171,6 +171,10 @@ export function writeMemberNumber(
   return `${letter}${String(year % 100).padStart(2, '0')}${hyphen}${digits}`;
 }
 
+/** Whether a text is written like a Member Number of any format, which need not have been issued. */
+export const isLikeMemberNumber = (text: string): boolean =>
+  /^[A-Z]\d{2}[\s-]?\d{4,6}$/i.test(text.trim());
+
 const SettingValue = z.union([z.string(), z.number(), z.boolean(), z.null()]);
 
 /** One change to the settings. */

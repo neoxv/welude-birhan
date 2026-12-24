@@ -138,6 +138,57 @@ test('a person on record is linked, and all of it is there in Amharic', async ({
   await expectAccessible(page);
 });
 
+test('a row says who the guardian was taken to be, and how its dates were understood', async ({
+  page,
+  system,
+}) => {
+  await system.setClock('2026-12-20T09:00:00Z');
+  await signInAs(page, 'records_officer');
+  const child = uniquePerson('Hana');
+  const guardian = uniquePerson('Sara');
+  const registered = await page.request.post('/api/people', {
+    data: {
+      ...child,
+      personal: { gender: 'female', birthDate: { date: '2016-10-01', precision: 'day' } },
+      contact: { phones: [] },
+      family: { guardian: { relative: { kind: 'new', ...guardian, phones: ['0933000001'] } } },
+    },
+  });
+  expect(registered.status()).toBe(201);
+  const brother = {
+    ...HANA_ROW,
+    ...child,
+    ...{ givenName: 'Samuel', guardianGivenName: guardian.givenName },
+    guardianFatherName: guardian.fatherName,
+    guardianGrandfatherName: guardian.grandfatherName,
+  };
+  await page.goto('/members/import');
+  await choose(
+    page,
+    'family.xlsx',
+    peopleFile(brother, { ...brother, givenName: 'Lidya', birthDate: '12/09/2020' }),
+  );
+  await page.getByRole('button', { name: 'Check the file' }).click();
+
+  const row = (number: number) =>
+    page
+      .getByRole('row')
+      .filter({ has: page.getByRole('rowheader', { name: String(number), exact: true }) });
+  await expect(row(2)).toContainText('Ready');
+  const name = `${guardian.givenName} ${guardian.fatherName} ${guardian.grandfatherName}`;
+  await expect(row(2)).toContainText(
+    `The guardian was taken to be ${name}, who is in the register.`,
+  );
+  await expect(row(2).getByRole('link', { name })).toBeVisible();
+  await expect(row(2)).toContainText(
+    'Birth date (E.C.): 21 Meskerem 2009 E.C., which is 1 October 2016 G.C.',
+  );
+  await expect(row(3)).toContainText(
+    'only as the Gregorian date 12 September 2020 G.C., which is 2 Meskerem 2013 E.C. in the Ethiopian calendar.',
+  );
+  await expectAccessible(page);
+});
+
 test('nobody else sees the import', async ({ page }) => {
   await signInAs(page, 'hr_head');
   await expect((await openMenu(page)).getByRole('link', { name: 'Import people' })).toBeHidden();
