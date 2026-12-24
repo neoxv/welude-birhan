@@ -94,7 +94,7 @@
   "problem": "{{column}}: {{problem}}",
   "dates": {
     "understood": "{{ethiopian}}, which is {{gregorian}}",
-    "onlyGregorian": "This date makes sense only in the Gregorian calendar, as {{gregorian}}. If that is meant, write {{ethiopian}}."
+    "onlyGregorian": "This makes sense only as the Gregorian date {{gregorian}}, which is {{ethiopian}} in the Ethiopian calendar. Write that if it is meant."
   },
   "notices": {
     "not_verified": "Completion not verified.",
