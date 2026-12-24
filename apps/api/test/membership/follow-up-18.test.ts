@@ -4,7 +4,7 @@ import type { TestClient } from '../support/client.ts';
 import { ExampleImportModule } from '../support/example-import.ts';
 import { confirm18, followUp, listed } from '../support/follow-up.ts';
 import { record, signInAsHrHead, termination } from '../support/decisions.ts';
-import { edit } from '../support/editing.ts';
+import { correctBirth } from '../support/editing.ts';
 import {
   CHILD_FORM,
   fileForm,
@@ -160,8 +160,7 @@ test('once the exact birth date is found out, the daily job does the rest', asyn
   goTo('2027-03-01');
   expect(await listed(officer, 'birth-dates')).toEqual([id]);
 
-  const birthDate = { date: '2009-02-10', precision: 'day' };
-  expect((await edit(officer, id, { birthDate })).status).toBe(204);
+  await correctBirth(officer, id, '2009-02-10');
   expect(await listed(officer, 'birth-dates')).toEqual([]);
   expect(await listed(officer, 'turned-18')).toEqual([id]);
   await system.runDailyJobs();

@@ -107,6 +107,46 @@ test('HR sees whose Probation is over and whose Section does not fit', async ({ 
   await expect(page.getByRole('heading', { name: fullNameOf(transferred) })).toBeVisible();
 });
 
+test('a Regular Member who turns out to be 15 is on a list for both who can correct it', async ({
+  page,
+}) => {
+  const yonas = uniquePerson('Yonas');
+  await signInAs(page, 'records_officer');
+  const birthDate = (date: string) => ({ birthDate: { date, precision: 'day' } });
+  const registered = await page.request.post('/api/members', {
+    data: {
+      ...yonas,
+      personal: { gender: 'male', ...birthDate('2007-09-12') },
+      contact: { phones: ['0911 23 45 67'] },
+      family: { guardian: { relative: { kind: 'new', ...uniquePerson('Sara') } } },
+      form: {
+        ...{ type: 'permanent', completionVerified: true },
+        ...{ believerDeclared: true, bylawsAccepted: true },
+      },
+    },
+  });
+  const details = `/api/people/${(await registered.json()).id}/details`;
+  const { version } = await (await page.request.get(details)).json();
+  const change = { version, reason: 'The paper says so', changes: birthDate('2011-10-01') };
+  const saved = await page.request.patch(details, { data: { ...change, ageConfirmed: true } });
+  expect(saved.status()).toBe(204);
+
+  for (const role of ['records_officer', 'hr_officer'] as const) {
+    await page.context().clearCookies();
+    await signInAs(page, role);
+    await page.goto('/');
+    const unlike = page.getByRole('region', { name: 'Age does not fit the Category' });
+    await expect(unlike).toBeVisible();
+    await page.goto('/follow-up/ages');
+    const row = page.getByRole('row', { name: fullNameOf(yonas) });
+    await expect(row).toContainText('Regular');
+    await expect(row).toContainText('Youth');
+    await expectAccessible(page);
+    await row.getByRole('link').click();
+    await expect(page.getByRole('heading', { name: fullNameOf(yonas) })).toBeVisible();
+  }
+});
+
 test('the home page of whoever acts on no list has none', async ({ page }) => {
   await signInAs(page, 'section_head', 'Children');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

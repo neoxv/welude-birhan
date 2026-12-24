@@ -123,3 +123,13 @@ test('whatever is refused anyway is refused first, also if the age is confirmed'
   }
   expect(await recordedBirth(officer, id)).toEqual(YONAS.personal.birthDate);
 });
+
+test('a Candidate who became one by turning 18 is 18', async ({ system }) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const { id } = await registerMember(officer, bornOn(HANA, '2008-12-21'), CHILD_FORM);
+  system.clock.set('2026-12-21T09:00:00Z');
+  await system.runDailyJobs();
+
+  expect(await correct(officer, id, born('2011-10-01'))).toEqual(unlikeCategory);
+  expect(await correct(officer, id, born('2005-10-01'))).toBe(204);
+});

@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Access } from '@wbssms/shared/access';
 import { daysAfter, isApproximate, isMinor, mayBe18BornBy, turns18 } from '@wbssms/shared/calendar';
 import {
+  type AgesUnlikeCategory,
   type BirthDatesToReview,
   type PeopleOutsideSection,
   type PeopleTurned18,
@@ -15,6 +16,8 @@ import { Clock } from '../../platform/clock.ts';
 import { coversDay } from '../../platform/database/covers-day.ts';
 import { Database } from '../../platform/database/database.ts';
 import { People, PeopleByAge, type PersonOnDay } from '../people/index.ts';
+import { fitsCategory, youngBornAfter } from './form-rules.ts';
+import { Memberships } from './memberships.ts';
 import { membership, statusPeriod } from './tables.ts';
 
 const PAGE_SIZE = 50;
@@ -33,6 +36,7 @@ export class FollowUp {
     @Inject(Clock) private readonly clock: Clock,
     @Inject(People) private readonly people: People,
     @Inject(PeopleByAge) private readonly peopleByAge: PeopleByAge,
+    @Inject(Memberships) private readonly memberships: Memberships,
   ) {}
 
   /**
@@ -68,6 +72,20 @@ export class FollowUp {
       .map((person) => ({ ...person, isCertainly18: !isMinor(person.birthDate, day) }))
       .sort((one, other) => Number(other.isCertainly18) - Number(one.isCertainly18));
     return pageOf(unsure, page);
+  }
+
+  /** Members who are too young for their Category. A Child who is too old is on the lists above. */
+  async ages(access: Access, page: number): Promise<AgesUnlikeCategory> {
+    const day = this.clock.today();
+    const young = await this.peopleByAge.membersBornAfter(youngBornAfter(day), {
+      ...{ day, sections: access.sections('follow_up.ages') },
+    });
+    const byAge = await this.memberships.cameByAge(young.map(({ id }) => id));
+    const unlike = young.filter(
+      ({ id, category, birthDate }) =>
+        !fitsCategory({ category: category!, cameByAge: byAge.has(id) }, birthDate!, day),
+    );
+    return pageOf(unlike, page);
   }
 
   /** A Probation without a fixed length, as after the first semester, has no day to be reviewed on. */

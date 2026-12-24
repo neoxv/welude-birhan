@@ -96,12 +96,34 @@ const formFor: Record<Category, FormType> = {
 };
 
 /**
- * Whether people of this birth date are in a Category on a day: whether they are of an age for its
- * Form. A Special Regular Member has to have been so for as long as they must have been Regular.
+ * For a query: whoever is too young for a Category was born after this day. It finds some who are
+ * not, because of approximate birth dates, so ask `fitsCategory` about each.
  */
-export function fitsCategory(category: Category, birthDate: RecordedDate, day: IsoDate): boolean {
-  const filed = category === 'special_regular' ? yearsBefore(day, SPECIAL_REGULAR_YEARS) : day;
-  return !objectionToAge(formFor[category], birthDate, filed);
+export function youngBornAfter(day: IsoDate): Record<Category, IsoDate> {
+  const belowAge = (age: number) => yearsBefore(day, age + 1);
+  return {
+    child: belowAge(MEMBERSHIP_AGE),
+    candidate: belowAge(18),
+    regular: belowAge(18),
+    special_regular: belowAge(18 + SPECIAL_REGULAR_YEARS),
+    honorary: belowAge(MEMBERSHIP_AGE),
+  };
+}
+
+/**
+ * Whether people of this birth date are in a Category on a day: whether they are of an age for its
+ * Form. A Special Regular Member has been Regular for more than so many years, and so was of an
+ * age for that Form before them. A Candidate who became one by age, without a Form, is 18.
+ */
+export function fitsCategory(
+  { category, cameByAge }: { category: Category; cameByAge: boolean },
+  birthDate: RecordedDate,
+  day: IsoDate,
+): boolean {
+  const type = cameByAge ? 'permanent' : formFor[category];
+  const filed =
+    category === 'special_regular' ? daysAfter(yearsBefore(day, SPECIAL_REGULAR_YEARS), -1) : day;
+  return !objectionToAge(type, birthDate, filed);
 }
 
 export const hasLeft = () =>

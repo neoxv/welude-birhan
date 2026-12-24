@@ -3,7 +3,7 @@ import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { Access } from '@wbssms/shared/access';
 import type { IsoDate } from '@wbssms/shared/calendar';
 import { type Form, FormType, type Membership } from '@wbssms/shared/membership';
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { QueryBuilder } from 'drizzle-orm/pg-core';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
@@ -55,7 +55,9 @@ export class Memberships {
   ) {
     standings.register(standingOn, async (personId, birthDate) => {
       const present = await this.current(personId);
-      return !present || fitsCategory(present.category, birthDate, this.clock.today());
+      if (!present) return true;
+      const cameByAge = (await this.cameByAge([personId])).has(personId);
+      return fitsCategory({ ...present, cameByAge }, birthDate, this.clock.today());
     });
     names.register('people.person', {
       namesOf: (ids) => this.#numbersOf(ids),
@@ -165,6 +167,24 @@ export class Memberships {
       .innerJoin(statusPeriod, joinedOnDay(statusPeriod, today))
       .where(eq(membership.personId, personId));
     return found;
+  }
+
+  /** Those of these people who are Candidates today because they turned 18, and not by a Form. */
+  async cameByAge(personIds: string[]): Promise<Set<string>> {
+    if (personIds.length === 0) return new Set();
+    const found = await this.database.connection
+      .select({ personId: membership.personId })
+      .from(membership)
+      .innerJoin(categoryPeriod, joinedOnDay(categoryPeriod, this.clock.today()))
+      .where(
+        and(
+          inArray(membership.personId, personIds),
+          eq(categoryPeriod.category, 'candidate'),
+          isNull(categoryPeriod.formId),
+          isNull(categoryPeriod.decisionId),
+        ),
+      );
+    return new Set(found.map(({ personId }) => personId));
   }
 
   /** The day of a Form that follows another is bound by the same rule as that of a decision. */

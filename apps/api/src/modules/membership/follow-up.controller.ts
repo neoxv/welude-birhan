@@ -2,6 +2,7 @@ import { Controller, Get, HttpStatus, Inject, Param, Post, Query } from '@nestjs
 import { ApiTags } from '@nestjs/swagger';
 import type { Access } from '@wbssms/shared/access';
 import {
+  AgesUnlikeCategory,
   BirthDatesToReview,
   FollowUpQuery,
   PeopleOutsideSection,
@@ -44,6 +45,14 @@ export class FollowUpController {
     @Query({ schema: FollowUpQuery }) { page }: FollowUpQuery,
   ) {
     return this.followUp.birthDates(access, page);
+  }
+
+  /** Lists Members who are too young for their Category. */
+  @AllowInSection('follow_up.ages')
+  @Get('follow-up/ages')
+  @Returns(AgesUnlikeCategory)
+  ages(@CurrentAccess() access: Access, @Query({ schema: FollowUpQuery }) { page }: FollowUpQuery) {
+    return this.followUp.ages(access, page);
   }
 
   /** Lists Members whose Probation ends within 14 days or should have ended. */
