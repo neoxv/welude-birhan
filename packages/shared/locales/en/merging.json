@@ -1,4 +1,83 @@
 {
+  "title": "Duplicates",
+  "explanation": "These people may be on record twice. Compare two records, and join them if they are of one person.",
+  "open": "Open the profile",
+  "joined": "The two records are joined.",
+  "pairs": {
+    "title": "People who may be the same",
+    "none": "Nobody seems to be on record twice.",
+    "pair": "{{one}} and {{other}}",
+    "needsStanding": "An HR Head decides first"
+  },
+  "other": {
+    "title": "Compare two other people",
+    "one": "First person",
+    "other": "Second person",
+    "submit": "Compare",
+    "same": "Choose two different people"
+  },
+  "compare": {
+    "title": "Comparison",
+    "choose": "Choose a pair to compare the two records.",
+    "table": "The two records side by side",
+    "detail": "Detail",
+    "record": "Record {{number}}",
+    "differs": "Different",
+    "profile": "Open the profile of record {{number}}",
+    "address": "Address",
+    "learnerFrom": "Registered on",
+    "relative": "{{name}}, {{relationship}}",
+    "card": "Member Card",
+    "hasCard": "Has a card that works",
+    "noCard": "No card that works",
+    "sessions": "Sessions on record"
+  },
+  "blocked": {
+    "own_record": "One of these records is or was linked to your own account. Another Records Officer has to join them.",
+    "role": "A Records Officer can join them."
+  },
+  "notSame": {
+    "explanation": "If they are two people, say so, and they are not listed here again.",
+    "submit": "Not the same person",
+    "done": "{{one}} and {{other}} are remembered as two people.",
+    "already": "An officer decided earlier that these are two people."
+  },
+  "choose": {
+    "explanation": "Choose what to keep wherever the two differ. What only one of them says is kept.",
+    "keep": "{{field}}: keep {{value}}",
+    "keepBoth": "{{field}}: keep both",
+    "both": "Keep both",
+    "missing": "Choose one",
+    "section": "Whose Sections are right?",
+    "guardian": "Who is the primary guardian?",
+    "guardianHint": "The other one stays a family member.",
+    "record": "Which record goes on?",
+    "recordHint": "Links, cards and numbers of the other one lead to it.",
+    "reason": "How you know that they are one person",
+    "reasonHint": "In English, such as “Same phone, and the mother confirmed it”.",
+    "reasonWrong": "Write it in English, in at most 300 letters",
+    "next": "Continue"
+  },
+  "summary": {
+    "title": "What will be kept",
+    "explanation": "Look at it once more. Joining two records cannot be undone.",
+    "everything": "Family, history, cards and attendance of both go on together, and so does anything that you may not see here.",
+    "history": "Nothing is deleted. What you did not choose stays in the change history.",
+    "otherNumber": "The Member Number {{memberNumber}} still finds this person, and nobody else gets it.",
+    "endedTie": "{{name}} is connected to both, so one of the two connections ends.",
+    "cards": "Both Member Cards go on working. If one is lost, cancelling stops both.",
+    "sessions_one": "At {{count}} Session both are on record. One record is kept there.",
+    "sessions_other": "At {{count}} Sessions both are on record. One record is kept at each.",
+    "change": "Change it",
+    "submit": "Join the records for good"
+  },
+  "standing": {
+    "title": "Which Category and Status are right?",
+    "explanation": "The two Memberships do not agree. Say which one is right on the days on which both have a Category and a Status. A Records Officer can join the records after that.",
+    "which": "Right are those of",
+    "settled": "An HR Head decided that the Category and Status of record {{number}} are right.",
+    "done": "The decision is recorded."
+  },
   "audit": {
     "kept": "Joined with another record of the same person",
     "merged": "Joined with another record, which was kept"

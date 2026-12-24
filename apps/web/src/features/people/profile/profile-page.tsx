@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { fullName, type PersonProfile } from '@wbssms/shared/people';
 import { useTranslation } from 'react-i18next';
-import { Link, NavLink, useLocation, useParams } from 'react-router';
+import { Link, Navigate, NavLink, useLocation, useParams } from 'react-router';
 import { profileTabs } from '../../../app/features.ts';
 import { NotFoundPage } from '../../../app/not-found-page.tsx';
 import { Failure } from '../../../ui/failure.tsx';
@@ -22,9 +22,13 @@ export const justRegistered = (memberNumber?: string) => ({
 /** One person. The tabs come from the features that know something about people. */
 export function ProfilePage() {
   const { t } = useTranslation();
-  const { id = '' } = useParams();
+  const { id = '', tab } = useParams();
   const { data: person, error, refetch } = useQuery(personQuery(id));
 
+  // It was asked for by the id of another record, which was joined with this one.
+  if (person && person.id !== id) {
+    return <Navigate to={`/members/${person.id}${tab ? `/${tab}` : ''}`} replace />;
+  }
   if (person) return <Profile person={person} />;
   return (
     <Page title={t('people:profile.title')}>
