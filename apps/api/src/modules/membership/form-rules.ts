@@ -32,7 +32,7 @@ export function objectionTo(
     );
   }
   if (category) {
-    if (status === 'terminated') return terminated();
+    if (status === 'terminated') return hasLeft();
     if (type !== 'permanent') {
       return new ApiError(HttpStatus.CONFLICT, 'membership.already_member', 'Already a Member');
     }
@@ -68,7 +68,7 @@ export function objectionTo(
   return undefined;
 }
 
-export const terminated = () =>
+export const hasLeft = () =>
   new ApiError(
     HttpStatus.CONFLICT,
     'membership.terminated',
@@ -103,7 +103,7 @@ export function statusesFrom(form: FormToFile, startsOn: IsoDate): NewStatuses {
       if (!form.clergy) return [{ status: 'active', startsOn }];
       const endsOn = lastDayOf(startsOn, CLERGY_MONTHS);
       return [
-        { status: 'probation', startsOn, endsOn, probationEndsOn: endsOn },
+        { status: 'probation', startsOn, probationEndsOn: endsOn },
         { status: 'active', startsOn: daysAfter(endsOn, 1) },
       ];
     }
@@ -116,13 +116,11 @@ export function statusesFrom(form: FormToFile, startsOn: IsoDate): NewStatuses {
 /** The same for a Child or Candidate who files a Permanent Form. Undefined if nothing changes. */
 export function statusesAfterPermanentForm(
   form: Extract<FormToFile, { type: 'permanent' }>,
-  present: { status: Status; endsOn: IsoDate | null; probationEndsOn: IsoDate | null },
+  present: { status: Status; probationEndsOn: IsoDate | null },
   day: IsoDate,
 ): NewStatuses | undefined {
   // Only a Probation ends with it. Whoever is Active stays so, and a leave goes on.
   if (present.status !== 'probation') return undefined;
-  // It is to become something else on a day that is known, such as Terminated.
-  if (present.endsOn) return undefined;
   if (form.clergy) return statusesFrom(form, day);
   const { probationEndsOn } = present;
   const isOver = !probationEndsOn || probationEndsOn < day;

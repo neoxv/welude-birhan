@@ -10,6 +10,7 @@ import {
 } from '@wbssms/shared/follow-up';
 import type { Category } from '@wbssms/shared/standing';
 import { and, eq, inArray, lte, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { Clock } from '../../platform/clock.ts';
 import { coversDay } from '../../platform/database/covers-day.ts';
 import { Database } from '../../platform/database/database.ts';
@@ -72,32 +73,40 @@ export class FollowUp {
   /** A Probation without a fixed length, as after the first semester, has no day to be reviewed on. */
   async probations(access: Access, page: number): Promise<ProbationsEnding> {
     const day = this.clock.today();
-    const endsOn = sql<string>`coalesce(${statusPeriod.probationEndsOn}, ${statusPeriod.endsOn})`;
+    const following = alias(statusPeriod, 'following');
     const ending = await this.database.connection
       .select({
         personId: membership.personId,
-        probationEndsOn: endsOn,
-        endsByItself: sql<boolean>`${statusPeriod.endsOn} IS NOT NULL`,
+        probationEndsOn: statusPeriod.probationEndsOn,
+        next: following.status,
       })
       .from(statusPeriod)
       .innerJoin(membership, eq(membership.id, statusPeriod.membershipId))
+      .leftJoin(
+        following,
+        and(
+          eq(following.membershipId, statusPeriod.membershipId),
+          coversDay(following, sql`${statusPeriod.endsOn} + 1`),
+        ),
+      )
       .where(
         and(
           eq(statusPeriod.status, 'probation'),
           coversDay(statusPeriod, day),
-          lte(endsOn, daysAfter(day, PROBATION_NOTICE_DAYS)),
+          lte(statusPeriod.probationEndsOn, daysAfter(day, PROBATION_NOTICE_DAYS)),
         ),
       )
-      .orderBy(endsOn, membership.memberNumber);
+      .orderBy(statusPeriod.probationEndsOn, membership.memberNumber);
     const people = await this.people.byIds(
       ending.map(({ personId }) => personId),
       day,
     );
-    const visible = ending.flatMap(({ personId, probationEndsOn, endsByItself }) => {
+    const visible = ending.flatMap(({ personId, next: status, ...ending }) => {
       const person = people.get(personId)!;
       if (!access.may('follow_up.probations', person)) return [];
-      // Only a Candidate's has no end of its own.
-      const next = endsByItself ? 'active' : 'permanent_form';
+      const probationEndsOn = ending.probationEndsOn!;
+      // Only a Candidate's goes on until something ends it.
+      const next = !status ? 'permanent_form' : status === 'active' ? 'active' : 'planned';
       return { ...person, probationEndsOn, isOverdue: probationEndsOn < day, next } as const;
     });
     return pageOf(visible, page);

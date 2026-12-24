@@ -9,7 +9,7 @@ import { Database } from '../../platform/database/database.ts';
 import { SafeLogger } from '../../platform/safe-log.ts';
 import { AuditTrail, changesBetween } from '../audit/index.ts';
 import { People, PeopleByAge } from '../people/index.ts';
-import { terminated } from './form-rules.ts';
+import { hasLeft } from './form-rules.ts';
 import { Memberships } from './memberships.ts';
 import { Periods } from './periods.ts';
 import { statusPeriod } from './tables.ts';
@@ -85,7 +85,7 @@ export class ComingOfAge {
           'Only a Member with the Category Child becomes a Candidate by turning 18',
         );
       }
-      if (present.status === 'terminated') throw terminated();
+      if (present.status === 'terminated') throw hasLeft();
       if (isMinor(birthDate, this.clock.today())) {
         throw new ApiError(
           HttpStatus.CONFLICT,
@@ -101,7 +101,7 @@ export class ComingOfAge {
     present: { id: string; personId: string; categorySince: IsoDate },
     startsOn: IsoDate,
   ): Promise<void> {
-    await this.periods.setCategory(present.id, { category: 'candidate', startsOn });
+    await this.periods.setCategory(present.id, { category: 'candidate', startsOn }, 'age');
     await this.audit.recordChange({
       action: 'membership.category_changed',
       recordType: 'membership.membership',

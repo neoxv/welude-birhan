@@ -11,7 +11,12 @@ import type { FormType } from '@wbssms/shared/membership';
 import type { Category, Status } from '@wbssms/shared/standing';
 import { ApiError } from '../../platform/api-error.ts';
 import { placeFor } from '../../platform/database/periods.ts';
-import { objectionToRegularTime, refusedDate } from './decision-rules.ts';
+import {
+  categoryChangedLater,
+  objectionToLateEnd,
+  objectionToRegularTime,
+  refusedDate,
+} from './decision-rules.ts';
 import { objectionTo, sectionNeeded } from './form-rules.ts';
 
 /** A Membership that began on paper, as the papers tell it. What they do not tell is null. */
@@ -136,12 +141,15 @@ function checkCategory(
   object: Objecting,
 ): void {
   if (isRegular(member)) {
-    const { regularSince, joinedOn } = member;
+    const { regularSince, joinedOn, status, statusSince } = member;
+    // Nobody becomes Regular after they have left. Both may lie in the same year.
+    const left = status === 'terminated' && statusSince ? spanOf(statusSince).last : today;
     // The last day that it can have been, so that nobody becomes Special Regular too early.
     const since = regularSince
       ? checkLaterDay('regularSince', [spanOf(regularSince).last], {
           ...{ member, today, object },
           rule: firstForm('permanent', birthDate),
+          ...(left >= spanOf(regularSince).first && { until: left }),
         })
       : joinedOn.date;
     if (member.category === 'special_regular' && since) {
@@ -178,11 +186,20 @@ function checkStatus(
     checkLaterDay(
       'statusSince',
       [statusSince.date, spanOf(statusSince).last, spanOf(statusSince).first],
-      { member, today, object },
+      {
+        ...{ member, today, object },
+        rule: (day) => {
+          const { regularSince } = member;
+          return status === 'terminated' && regularSince && day < regularSince.date
+            ? categoryChangedLater()
+            : undefined;
+        },
+      },
     );
   if (statusUntil && statusUntil < today) {
     object('statusUntil', refuse('membership.status_ended', 'Another Status has followed since'));
   }
+  if (statusUntil) object('statusUntil', objectionToLateEnd(statusUntil, today));
   // A Child becomes a Candidate at 18 and keeps the Status. Everyone else begins on Probation.
   const mayHaveBeenChild = !birthDate || isMinor(birthDate, spanOf(member.joinedOn).first);
   if (
@@ -239,7 +256,14 @@ function checkLaterDay(
     today,
     object,
     rule = () => undefined,
-  }: { member: ExistingMember; today: IsoDate; object: Objecting; rule?: Rule },
+    until = today,
+  }: {
+    member: ExistingMember;
+    today: IsoDate;
+    object: Objecting;
+    rule?: Rule;
+    until?: IsoDate;
+  },
 ): IsoDate | undefined {
   const recorded = member[field]!;
   const { first } = spanOf(recorded);
@@ -248,12 +272,20 @@ function checkLaterDay(
     return undefined;
   }
   // The rule for the days of all Forms and decisions, for a Membership of which nothing else is known.
-  const beginning = { startsOn: member.joinedOn.date, endsOn: null, changeId: 'joining' };
+  const { date } = member.joinedOn;
+  const beginning = {
+    ...{ id: 'joining', changeId: 'joining', startsOn: date, changedOn: date },
+    ...{ endsOn: null, replacedBy: null },
+  };
   const placed: Rule = (day) => {
     const { problem } = placeFor([beginning], day, today);
     return problem ? refusedDate(problem) : rule(day);
   };
-  const { day, objection } = chosenDay(days, { from: first, until: today }, placed);
+  const { day, objection } = chosenDay(
+    days,
+    { from: first, until: until < today ? until : today },
+    placed,
+  );
   object(field, objection);
   if (objection) return undefined;
   member[field] = { ...recorded, date: day };

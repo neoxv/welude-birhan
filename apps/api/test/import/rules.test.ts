@@ -153,6 +153,13 @@ test.each<[string, TypedPerson]>([
     { ...REGULAR_ROW, status: 'Terminated', statusSince: '2018', terminationReason: 'Death' },
   ],
   [
+    'someone who left in the year in which they became Regular',
+    {
+      ...{ ...REGULAR_ROW, regularSince: '2016' },
+      ...{ status: 'Terminated', statusSince: '2016', terminationReason: 'Death' },
+    },
+  ],
+  [
     'someone who left for another school',
     {
       ...REGULAR_ROW,
@@ -270,6 +277,19 @@ test.each<[string, TypedPerson, string[]]>([
     'a leave that is over',
     { ...child, status: 'On Leave', statusSince: '2018', statusUntil: '01/01/2019' },
     ['statusUntil membership.status_ended'],
+  ],
+  [
+    'a leave until a day that is most likely a slip',
+    { ...child, status: 'On Leave', statusSince: '2018', statusUntil: '01/01/2025' },
+    ['statusUntil membership.ends_too_late'],
+  ],
+  [
+    'Terminated before becoming Regular',
+    {
+      ...{ ...REGULAR_ROW, regularSince: '2018' },
+      ...{ status: 'Terminated', statusSince: '2016', terminationReason: 'Death' },
+    },
+    ['statusSince membership.category_changed_later'],
   ],
   [
     'a suspension without anything',

@@ -33,7 +33,8 @@
     "next": "የሚከተለው",
     "after": {
       "active": "በራሱ ንቁ ይሆናል",
-      "permanent_form": "ቋሚ ቅጽ ያስፈልገዋል"
+      "permanent_form": "ቋሚ ቅጽ ያስፈልገዋል",
+      "planned": "ውሳኔ አስቀድሞ ተመዝግቧል"
     }
   },
   "sections": {

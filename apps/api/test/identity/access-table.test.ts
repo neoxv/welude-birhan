@@ -35,6 +35,8 @@ const table = {
   'cards.manage': '            -  x  x  -  -  -  -',
   'programs.manage': '         -  -  x  -  -  -  -',
   'sessions.run': '            -  -  x  -  x  s  -',
+  // Story 98: whoever takes attendance does not also correct it afterwards.
+  'attendance.correct': '      -  -  x  -  -  -  -',
   'reports.view': '            -  x  x  x  -  s  -',
   'reports.view_totals': '     -  x  x  x  -  s  x',
   'audit_log.view': '          -  -  -  -  -  -  x',

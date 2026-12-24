@@ -30,6 +30,8 @@ export const Permission = z.enum([
   'programs.manage',
   /** Set up, open, run and close Sessions, and check people in. */
   'sessions.run',
+  /** Correct what is recorded about a closed Session, and see what was corrected and why. */
+  'attendance.correct',
   /** Reports that name people. */
   'reports.view',
   /** Reports that only count them. */
@@ -83,6 +85,7 @@ export const permissionsOf: Record<Role, readonly Permission[]> = {
     'cards.manage',
     'programs.manage',
     'sessions.run',
+    'attendance.correct',
     'reports.view',
     'reports.view_totals',
   ],

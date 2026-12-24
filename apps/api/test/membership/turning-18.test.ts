@@ -182,6 +182,19 @@ test('a leave goes on, but nobody else is touched', async ({ system }) => {
   expect(await auditEntries(system, 'membership.category_changed')).toHaveLength(1);
 });
 
+test('what is planned for a later day stays planned', async ({ system }) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const head = await signInAsHrHead(system);
+  const { id } = await registerMember(officer, NEARLY_18, CHILD_FORM);
+  await record(head, id, leave('2027-01-10'));
+  goTo(system, BIRTHDAY);
+
+  await system.runDailyJobs();
+
+  expect(await on(system, officer, id, '2027-01-09')).toBe('candidate active');
+  expect(await on(system, officer, id, '2027-01-10')).toBe('candidate on_leave');
+});
+
 test('someone who had left the school by then is a Candidate from the day of coming back', async ({
   system,
 }) => {

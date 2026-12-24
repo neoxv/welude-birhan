@@ -189,7 +189,9 @@
     "two_step_reset": "ባለ ሁለት ደረጃ መግቢያ በአስተዳዳሪ ጠፍቷል",
     "recovery_codes_renewed": "አዲስ የመጠባበቂያ ኮዶች ወጥተዋል",
     "person_linked": "ተጠቃሚው ከአንድ ሰው መዝገብ ጋር ተያይዟል",
-    "person_unlinked": "ተጠቃሚው ከሰው መዝገብ ጋር መያያዙ ቀርቷል"
+    "person_unlinked": "ተጠቃሚው ከሰው መዝገብ ጋር መያያዙ ቀርቷል",
+    "hr_head_linked": "የሰው ኃይል ኃላፊ ከአንድ ሰው መዝገብ ጋር ተያይዟል",
+    "hr_head_unlinked": "የሰው ኃይል ኃላፊ ከሰው መዝገብ ጋር መያያዙ ቀርቷል"
   },
   "records": {
     "account": "ተጠቃሚ"

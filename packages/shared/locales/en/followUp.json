@@ -33,7 +33,8 @@
     "next": "What follows",
     "after": {
       "active": "Becomes Active by itself",
-      "permanent_form": "Needs a Permanent Form"
+      "permanent_form": "Needs a Permanent Form",
+      "planned": "A decision is planned already"
     }
   },
   "sections": {

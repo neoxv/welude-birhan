@@ -44,8 +44,8 @@ export const BirthDatesToReview = listOf({
 });
 export type BirthDatesToReview = z.infer<typeof BirthDatesToReview>;
 
-/** What ends a Probation: the day itself, or a Permanent Form. */
-export const AfterProbation = z.enum(['active', 'permanent_form']);
+/** What ends a Probation: the day itself, a Permanent Form, or a decision that is planned already. */
+export const AfterProbation = z.enum(['active', 'permanent_form', 'planned']);
 export type AfterProbation = z.infer<typeof AfterProbation>;
 
 /** Members whose Probation of fixed length ends soon or should have ended, the earliest first. */

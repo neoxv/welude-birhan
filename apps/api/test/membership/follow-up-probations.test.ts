@@ -94,3 +94,27 @@ test('the earliest end comes first, and whoever left the school is not listed', 
     { id: second, next: 'permanent_form' },
   ]);
 });
+
+test('a decision that is still to come is not taken for the end of the Probation', async ({
+  system,
+}) => {
+  const officer = await signInWith(system, { role: 'hr_officer' });
+  const head = await signInAsHrHead(system);
+  const transfer = await member(officer, TRANSFER);
+  const student = await member(officer, FIRST_SEMESTER);
+  goTo(system, '2027-03-15');
+  for (const id of [transfer, student]) {
+    await record(head, id, await termination(head, '2027-03-25'));
+  }
+
+  // The Probation of the student has no fixed length, whatever is planned.
+  expect((await followUp(officer, 'probations')).items).toMatchObject([
+    { id: transfer, probationEndsOn: '2027-03-19', isOverdue: false, next: 'planned' },
+  ]);
+  goTo(system, '2027-03-24');
+  expect((await followUp(officer, 'probations')).items).toMatchObject([
+    { id: transfer, isOverdue: true, next: 'planned' },
+  ]);
+  goTo(system, '2027-03-25');
+  expect(await listed(officer, 'probations')).toEqual([]);
+});
