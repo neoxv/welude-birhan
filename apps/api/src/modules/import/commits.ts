@@ -55,6 +55,7 @@ export class Commits {
           state: row.state,
           personId: row.personId,
           guardianId: row.guardianId,
+          notices: row.notices,
         })
         .from(row)
         .where(eq(row.batchId, batchId))
@@ -65,7 +66,15 @@ export class Commits {
       const chosen = all.filter(({ number }) => wanted.has(number));
       const ready = chosen.filter(({ state }) => state === 'ready');
       const identities = new Identities(all, await this.#questionsIn(batchId));
-      const plan = await this.#plan(await this.#withRecords(ready), identities, known, user);
+      const groupOf = ({ id }: { id: string }) => identities.groupOf(party('person', id));
+      const groups = new Set(ready.map(groupOf));
+      const earlier = all.filter(
+        (each) =>
+          each.state === 'committed' &&
+          !each.notices.includes('membership_not_taken') &&
+          groups.has(groupOf(each)),
+      );
+      const plan = await this.#plan(ready, earlier, { identities, known, user });
       const saved = plan.settled.length > 0 ? await this.#save(batchId, plan, user) : null;
       await this.#sendBack(plan);
 
@@ -124,18 +133,28 @@ export class Commits {
   }
 
   async #plan(
-    rows: readonly RowToCommit[],
-    identities: Identities,
-    known: Awaited<ReturnType<Duplicates['known']>>,
-    user: User,
+    ready: readonly { id: string; number: number }[],
+    earlier: readonly { id: string; number: number }[],
+    {
+      identities,
+      known,
+      user,
+    }: {
+      identities: Identities;
+      known: Awaited<ReturnType<Duplicates['known']>>;
+      user: User;
+    },
   ): Promise<CommitPlan> {
+    const rows = await this.#withRecords(ready);
+    const before = (await this.#withRecords(earlier)).filter(({ record }) => record.member);
     const onRecord = rows.flatMap(({ id }) =>
       [party('person', id), party('guardian', id)].flatMap((who) => identities.onRecord(who) ?? []),
     );
     const locked = await this.registration.lock([...new Set(onRecord)].sort());
     const rules = await this.rules.prepare(user.id);
     const papers = new Papers(await this.memberships.papers());
-    return new CommitPlanner(identities, locked, known, papers, rules, pauses()).plan(rows);
+    const planner = new CommitPlanner(identities, locked, known, papers, rules, pauses());
+    return planner.plan(rows, before);
   }
 
   async #save(batchId: string, plan: CommitPlan, user: User) {
@@ -161,18 +180,21 @@ export class Commits {
         ) entered (row_id, person_id, guardian_id, outcome)
         WHERE ${row}.id = entered.row_id`),
     );
-    const leftOut = settled.filter(({ isFamilyLeftOut }) => isFamilyLeftOut);
-    await forChunks(leftOut, (some) =>
-      connection
-        .update(row)
-        .set({ notices: sql`array_append(${row.notices}, 'family_not_taken')` })
-        .where(
-          inArray(
-            row.id,
-            some.map((each) => each.row.id),
+    const withNotices = settled.filter(({ notices }) => notices.length > 0);
+    for (const alike of Map.groupBy(withNotices, ({ notices }) => notices.join(' ')).values()) {
+      const added = sql.param(alike[0]!.notices);
+      await forChunks(alike, (some) =>
+        connection
+          .update(row)
+          .set({ notices: sql`${row.notices} || ${added}::text[]` })
+          .where(
+            inArray(
+              row.id,
+              some.map((each) => each.row.id),
+            ),
           ),
-        ),
-    );
+      );
+    }
     const details = await this.registration.record({ newcomers, relatives, others });
     const standing = await this.members.record(members);
     await this.#log(batchId, plan, details, standing);

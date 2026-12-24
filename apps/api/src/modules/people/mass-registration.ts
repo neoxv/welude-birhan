@@ -22,10 +22,10 @@ import { consent, familyTie, notDuplicate, person, sectionPeriod } from './table
 export type NewRelative = Extract<Relative, { kind: 'new' }>;
 
 /**
- * What someone on record is to another: their primary guardian, their parent or guardian, or related
- * in some other way, such as their child or sister.
+ * What someone on record is to another: their primary guardian, their parent or guardian, someone
+ * whose parent or guardian they are, or related in some other way, such as their sister.
  */
-export type Relation = 'primary_guardian' | 'guardian' | 'other';
+export type Relation = 'primary_guardian' | 'guardian' | 'dependant' | 'other';
 
 /** Someone on record who has a part in a mass registration. Nobody else can change them meanwhile. */
 export interface PersonOnRecord {
@@ -39,6 +39,8 @@ export interface PersonOnRecord {
   diedOn: IsoDate | undefined;
   /** Everyone to whom they are related, and what these are to them. */
   relatives: ReadonlyMap<string, Relation>;
+  /** Given for them. */
+  consents: readonly Pick<typeof consent.$inferSelect, 'givenBy' | 'method' | 'givenOn'>[];
   /** Everyone who resembles them and was found to be somebody else. */
   others: ReadonlySet<string>;
   row: typeof person.$inferSelect;
@@ -126,7 +128,7 @@ export class MassRegistration {
           relativeId,
           isPrimaryGuardian ? 'primary_guardian' : isResponsible ? 'guardian' : 'other',
         );
-      relatives.get(relativeId)?.set(personId, 'other');
+      relatives.get(relativeId)?.set(personId, isResponsible ? 'dependant' : 'other');
       if (isResponsible) guardians.add(relativeId);
     }
     const pairs = await inChunks(found, (some) =>
@@ -139,6 +141,12 @@ export class MassRegistration {
       others.get(personId)?.add(otherId);
       others.get(otherId)?.add(personId);
     }
+    const consents = Map.groupBy(
+      await inChunks(found, (some) =>
+        connection.select().from(consent).where(inArray(consent.personId, some)),
+      ),
+      ({ personId }) => personId,
+    );
     return new Map(
       rows.map((row) => [
         row.id,
@@ -150,6 +158,7 @@ export class MassRegistration {
           isResponsible: guardians.has(row.id),
           diedOn: deaths.get(row.id),
           relatives: relatives.get(row.id)!,
+          consents: consents.get(row.id) ?? [],
           others: others.get(row.id)!,
         },
       ]),

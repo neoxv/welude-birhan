@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { IsoDate, RecordedDate } from '@wbssms/shared/calendar';
-import type { ImportProblem } from '@wbssms/shared/import';
+import type { ImportNotice, ImportProblem } from '@wbssms/shared/import';
 import type { NewPerson } from '@wbssms/shared/people';
 import type { ExistingMember, MemberToRecord } from '../membership/index.ts';
 import type {
@@ -13,7 +13,14 @@ import type {
   Someone,
 } from '../people/index.ts';
 import { type Identities, isInFile, type Party, party } from './identities.ts';
-import { disagreements, familyIn, type FamilyInRows, relativeIn } from './one-person.ts';
+import {
+  disagreements,
+  familyIn,
+  type FamilyInRows,
+  familyNotTaken,
+  relativeIn,
+  tellsMore,
+} from './one-person.ts';
 import { type Match, MOST_ALIKE, type Papers, together } from './papers.ts';
 import type { PersonToImport } from './tables.ts';
 
@@ -62,8 +69,8 @@ export interface CommitPlan {
     personId: string;
     guardianId: string | null;
     outcome: 'registered' | 'on_record';
-    /** The guardian or the consent of the row was not taken over: another row says something else. */
-    isFamilyLeftOut: boolean;
+    /** What became of the row that the officer would not expect, such as a guardian left out. */
+    notices: ImportNotice[];
   }[];
   /** Rows that no longer fit. */
   wrong: { row: RowToCommit; problems: ImportProblem[] }[];
@@ -115,8 +122,14 @@ export class CommitPlanner {
   readonly #pause: () => Promise<void>;
   /** Those who are still to be registered, by the group of all who are this person. */
   readonly #newcomers = new Map<string, Newcomer>();
+  /** By group, rows that entered before, from which a Membership was recorded. */
+  #earlier: ReadonlyMap<string, RowToCommit[]> = new Map();
   /** Rows of people who are registered already. */
-  readonly #recognised: { row: RowToCommit; onRecord: PersonOnRecord }[] = [];
+  readonly #recognised: {
+    row: RowToCommit;
+    onRecord: PersonOnRecord;
+    earlier: readonly RowToCommit[];
+  }[] = [];
   readonly #plan: CommitPlan = {
     ...{ newcomers: [], relatives: [], members: [], others: [] },
     ...{ settled: [], wrong: [], open: [], following: [] },
@@ -138,7 +151,11 @@ export class CommitPlanner {
     this.#pause = pause;
   }
 
-  async plan(rows: readonly RowToCommit[]): Promise<CommitPlan> {
+  async plan(
+    rows: readonly RowToCommit[],
+    earlier: readonly RowToCommit[] = [],
+  ): Promise<CommitPlan> {
+    this.#earlier = Map.groupBy(earlier, ({ id }) => this.#identities.groupOf(party('person', id)));
     // Of two rows with the same person, one is registered: the one that says how they are a Member.
     const isMember = ({ record: { member } }: RowToCommit) => Number(member !== null);
     const people = Map.groupBy(
@@ -174,14 +191,21 @@ export class CommitPlanner {
       return;
     }
     const found = personId ? this.#onRecord.get(personId) : undefined;
-    // The standing of a Member stays as it is on record, whatever the rows say.
-    const differing = found?.person.memberNumber ? new Map() : disagreements(rows);
+    // The standing of a Member stays as it is on record, so their rows are not compared with each
+    // other, but each with those that entered before.
+    const isMember = found?.person.memberNumber != null;
+    const differing = disagreements(isMember ? [] : rows);
     if (differing.size > 0) {
       this.#sendBack(rows, differing);
       return;
     }
     if (found?.isRegistered && this.#identities.isAssured(self, found.row.id)) {
-      this.#recognised.push(...rows.map((each) => ({ row: each, onRecord: found })));
+      const earlier = this.#earlier.get(group) ?? [];
+      for (const each of rows) {
+        const problems = isMember && disagreements([each, ...earlier]).get(each);
+        if (problems) this.#plan.wrong.push({ row: each, problems });
+        else this.#recognised.push({ row: each, onRecord: found, earlier });
+      }
       return;
     }
 
@@ -280,8 +304,10 @@ export class CommitPlanner {
       } else if (guardian) {
         const tie = [id, guardian.id].sort().join(' ');
         if (guardian.id === id) problems.push(atGuardian('family.own_relative'));
-        else if (ties.has(tie) || onRecord?.relatives.get(guardian.id) === 'other') {
+        else if (ties.has(tie) || onRecord?.relatives.get(guardian.id) === 'dependant') {
           problems.push(atGuardian('family.already_tied'));
+        } else if (onRecord?.relatives.get(guardian.id) === 'other') {
+          problems.push(atGuardian('import.guardian_is_relative'));
         }
         ties.add(tie);
       }
@@ -367,18 +393,27 @@ export class CommitPlanner {
   #settleOthers(): void {
     const { newcomers, members, settled, wrong } = this.#plan;
     const guardianIds = new Map(newcomers.map(({ id, guardianId }) => [id, guardianId]));
-    for (const { row, rows, id: personId, inRows } of this.#newcomers.values()) {
+    for (const { row, rows, id: personId, inRows, onRecord } of this.#newcomers.values()) {
+      const guardianId = guardianIds.get(personId)!;
+      const isReplaced = [...(onRecord?.relatives ?? [])].some(
+        ([id, relation]) => guardianId && relation === 'primary_guardian' && id !== guardianId,
+      );
       for (const each of rows) {
+        const isNaming = inRows.naming.has(each);
         settled.push({
           ...{ row: each, personId },
-          guardianId: inRows.naming.has(each) ? guardianIds.get(personId)! : null,
+          guardianId: isNaming ? guardianId : null,
           outcome: each === row ? 'registered' : 'on_record',
-          isFamilyLeftOut: inRows.notTaken.has(each),
+          notices: [
+            ...inRows.notTaken.get(each)!,
+            ...membershipNotTaken(each, [row]),
+            ...(isNaming && isReplaced ? ['guardian_replaced' as const] : []),
+          ],
         });
       }
     }
-    const joined = new Set<string>();
-    for (const { row, onRecord } of this.#recognised) {
+    const joined = new Map<string, RowToCommit>();
+    for (const { row, onRecord, earlier } of this.#recognised) {
       const { id: personId, memberNumber, birthDate, sectionId } = onRecord.person;
       const { member } = row.record;
       // Nothing about them changes, except that a Learner can become the Member they are on paper.
@@ -400,11 +435,16 @@ export class CommitPlanner {
           this.#sendBackOpen(row, [row], 'person', open);
           continue;
         }
-        joined.add(personId);
+        joined.set(personId, row);
         members.push({ personId, member: checked.member, birthDate: birthDate!, sectionId, row });
       }
+      const from = joined.get(personId);
       settled.push({
-        ...{ row, personId, guardianId: null, outcome: 'on_record', isFamilyLeftOut: false },
+        ...{ row, personId, guardianId: null, outcome: 'on_record' },
+        notices: [
+          ...familyNotTaken(row, onRecord, this.#identities),
+          ...membershipNotTaken(row, from ? [from] : earlier),
+        ],
       });
     }
   }
@@ -482,6 +522,15 @@ class NewGuardians {
     return this.#byRow.get(named);
   }
 }
+
+/** Unless one of these rows, from which the Membership was recorded, says all that this one does. */
+const membershipNotTaken = (
+  { record: { member } }: RowToCommit,
+  recorded: readonly RowToCommit[],
+): ImportNotice[] =>
+  !member || recorded.some(({ record }) => record.member && !tellsMore(member, record.member))
+    ? []
+    : ['membership_not_taken'];
 
 /** The day on which the person of a row died, if it says so. */
 const deathIn = ({ record: { member } }: RowToCommit): IsoDate | undefined =>
