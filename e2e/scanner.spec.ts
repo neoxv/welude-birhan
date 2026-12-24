@@ -427,6 +427,49 @@ function damaged({ data, width, height }: Picture): Picture {
   return { data: picture, width, height };
 }
 
+test('a result can be seen even if the next card is there before the answer', async ({ page }) => {
+  await installCamera(page);
+  await signInAs(page, 'hr_officer');
+  const [hana, abel] = [await withCard(page, 'Hana'), await withCard(page, 'Abel')];
+  const { id } = await openSession(page);
+  await startScanning(page, id);
+  // A slow phone draws less often than the camera is asked what it sees.
+  const phone = await page.context().newCDPSession(page);
+  await phone.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+  let answerNow = () => {};
+  const isTime = new Promise<void>((resolve) => (answerNow = resolve));
+  await page.route('**/scans', async (route) => (await isTime, route.continue()), { times: 1 });
+  // Whatever was drawn, and when. It stays on the screen until something else is drawn.
+  await page.evaluate(() => {
+    const drawn: { text: string; at: number }[] = [];
+    Object.assign(window, { drawn });
+    const look = () => {
+      const text = document.querySelector('[aria-live=assertive]')?.textContent ?? '';
+      if (text !== drawn.at(-1)?.text) drawn.push({ text, at: performance.now() });
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+
+  await hold(page, hana.card);
+  await expect(page.getByText('Checking…')).toBeVisible();
+  await hold(page, abel.card);
+  await page.waitForTimeout(500);
+  answerNow();
+  const readDrawn = () =>
+    page.evaluate(() => (window as unknown as { drawn: { text: string; at: number }[] }).drawn);
+  // The page can say it before it is drawn.
+  await expect.poll(async () => (await readDrawn()).at(-1)?.text).toContain(abel.name);
+
+  const drawn = await readDrawn();
+  const shown = drawn.findIndex(({ text }) => text.includes(hana.name));
+  expect(drawn[shown]?.text).toContain('Present, 08:50');
+  // Her department may be added a moment later, so it is her name that has to go.
+  const gone = drawn.findIndex(({ text }, place) => place > shown && !text.includes(hana.name));
+  // Long enough to see the colour and a name.
+  expect(drawn[gone]!.at - drawn[shown]!.at).toBeGreaterThan(700);
+});
+
 test('the old card of someone who is recorded already says so', async ({ page }) => {
   await installCamera(page);
   await signInAs(page, 'hr_officer');

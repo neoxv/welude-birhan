@@ -14,6 +14,11 @@ const AWAY_MS = 1_500;
 const AWAY_AFTER_FAILURE_MS = 500;
 
 /**
+ * A result stays for at least this long, also if the next card is there already. That happens only
+ * after a slow answer: people who come one after the other take longer to hold up a card.
+ */
+const SHOWN_AT_LEAST_MS = 800;
+/**
  * A result goes when its card has been out of sight for this long, so that nobody takes it for that
  * of the next person. The next card that can be read never waits for this.
  */
@@ -52,7 +57,8 @@ export function useScans(sessionId: string, isConnected: boolean) {
   const { queryKey } = sessionQuery(sessionId);
   const card = useRef<{ text: string; seenAt: number }>(undefined);
   const isWaiting = useRef(false);
-  const answeredAt = useRef(0);
+  /** When the last result was put on the page. */
+  const shownAt = useRef(-SHOWN_AT_LEAST_MS);
   const [sight, setSight] = useState<Sight>();
   const lastRead = useRef(0);
   const unread = useRef<{ since: number; seenAt: number }>(undefined);
@@ -92,17 +98,20 @@ export function useScans(sessionId: string, isConnected: boolean) {
       // The Session may just have closed.
       void queryClient.invalidateQueries({ queryKey: sessionsKey });
     },
-    onSettled: () => {
-      isWaiting.current = false;
-      answeredAt.current = performance.now();
-    },
   });
 
   const { data: result, error, submittedAt, reset } = scan;
+  // Only now the page has the result. On a slow phone that is a while after the answer came, and the
+  // next scan would remove a result that nobody has seen.
+  useEffect(() => {
+    if (!result && !error) return;
+    isWaiting.current = false;
+    shownAt.current = performance.now();
+  }, [result, error]);
   useEffect(() => {
     if (!result && !error) return;
     const timer = setInterval(() => {
-      const shownUntil = Math.max(card.current?.seenAt ?? 0, answeredAt.current);
+      const shownUntil = Math.max(card.current?.seenAt ?? 0, shownAt.current);
       // What is held up now is something else.
       const wait = sight === 'unread' ? UNREAD_AFTER_MS : CLEAR_AFTER_MS;
       if (!isWaiting.current && performance.now() - shownUntil > wait) reset();
@@ -111,8 +120,9 @@ export function useScans(sessionId: string, isConnected: boolean) {
   }, [result, error, sight, reset]);
 
   // A failure stays, because that is how the operator learns that the card was not confirmed.
+  // A scan that has just begun removes the result itself, and its own answer must still be shown.
   const onDisconnected = useEffectEvent(() => {
-    if (result) reset();
+    if (result && !isWaiting.current) reset();
   });
   useEffect(() => {
     if (!isConnected) onDisconnected();
@@ -143,6 +153,7 @@ export function useScans(sessionId: string, isConnected: boolean) {
     }
     const [text] = codes;
     if (text === undefined || codes.length > 1 || isWaiting.current) return;
+    if (now - shownAt.current < SHOWN_AT_LEAST_MS) return;
     card.current = { text, seenAt: now };
     isWaiting.current = true;
     scan.mutate(text);

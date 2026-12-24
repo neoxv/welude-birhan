@@ -534,7 +534,7 @@ The attendance module owns Programs, Sessions and the records of who came. Its p
 - `zxing-wasm` brings only its own licence. Those of zxing-cpp and whatever else is compiled into the `.wasm` file are in `third-party/`; look there after a large update.
 - The proxy allows the camera with `Permissions-Policy`. A Content-Security-Policy, if one is added, needs `script-src 'self' 'wasm-unsafe-eval'`.
 - Browser tests: `installCamera(page)` in `e2e/support/camera.ts` gives a page a camera, `hold(page, picture)` holds a card to it, `pictureOfCard(pdf)` makes the picture from a printed card, and `heard(page)` has the tones. One test uses Chromium's own camera with a film.
-- A result goes 4 seconds after its card was last in sight, or 2 if a code that cannot be read is there instead, and at once when the connection is lost. A failed scan stays then, because it says so itself. The next card that can be read replaces a result at once, so none of this holds up a queue.
+- A result goes 4 seconds after its card was last in sight, or 2 if a code that cannot be read is there instead, and at once when the connection is lost. A failed scan stays then, because it says so itself. The next card that can be read replaces a result, but not before it has been on the page for 0.8 seconds, or the answer to a slow scan would never be seen. Someone who holds up a card later than that waits for nothing.
 - `npm run test:speed -- busy-door` measures scans with 5,000 people and 20 staff at work.
 - `docs/scanner-trial.md` says how to try it with a real phone.
 
