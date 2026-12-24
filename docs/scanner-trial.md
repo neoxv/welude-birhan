@@ -123,6 +123,7 @@ Also look at these:
 - Can you reach the buttons at the bottom with the thumb of the hand that holds the phone?
 - Can you tell the results apart by the sound alone, and in bright sunlight?
 - Is four seconds enough to read a result?
+- If the next card is already there while the page says "Checking…", can you still see the first result before the second one comes? It stays for at least 0.8 seconds.
 - Does a worn or bent card, or one in a plastic cover, scan? From how far away?
 - Does the phone become hot or slow after ten minutes?
 
