@@ -12,7 +12,7 @@ import { NoAccess, requireAccess, type User } from '../../platform/access.ts';
 import { Clock } from '../../platform/clock.ts';
 import { CSV, type FileType, fileToSave, XLSX } from '../../platform/contract.ts';
 import { textsIn } from '../../platform/texts.ts';
-import { AuditTrail, type Json } from '../audit/index.ts';
+import { AuditTrail, type Json, SENSITIVE } from '../audit/index.ts';
 import { People, PersonalViews, type PersonOnDay } from '../people/index.ts';
 import { makeCsv } from './csv.ts';
 import { type ReportContent, type Sheet, sheetOf, type Writer } from './report-content.ts';
@@ -26,7 +26,7 @@ export interface WantedFile {
   format: ReportFormat;
   /** The last day that the report is about. */
   day: IsoDate;
-  /** What the user searched for. A typed text is logged only as having been there. */
+  /** What the user searched for. The log has the filters, but not each value; see `forLog`. */
   search?: PeopleSearch;
   /** Other choices, for the log. Each needs a text at `reports:fields`. Never a typed text. */
   filters?: Record<string, Json>;
@@ -88,8 +88,7 @@ export class ReportFiles {
           ...{ report: wanted.report, format: wanted.format, day: wanted.day },
           rows: sheet.tables.reduce((sum, { rows }) => sum + rows.length, 0),
           ...(detailed.length > 0 && { withPersonalDetails: true }),
-          ...withoutText(wanted.search ?? {}),
-          ...wanted.filters,
+          ...forLog({ ...wanted.search, ...wanted.filters }),
         },
       });
       const name = `${wanted.report.replaceAll('_', '-')}-${wanted.day}.${wanted.format}`;
@@ -120,7 +119,15 @@ function made(format: ReportFormat, sheet: Sheet, madeAt: string): Buffer | Prom
   return format === 'xlsx' ? makeWorkbook(sheet) : makeCsv(sheet);
 }
 
-/** The filters for the log. A typed text may be a name or a phone, so only that there was one. */
-function withoutText({ text, ...filters }: PeopleSearch): Record<string, Json> {
-  return { ...filters, ...(text !== undefined && { searchedText: true }) };
+/**
+ * The filters for the log. A typed text may be a name or a phone, so only that there was one. Someone's
+ * Category and Status are personal, so an Auditor sees that such a filter was used, and not which.
+ */
+function forLog({ text, category, status, ...filters }: PeopleSearch & Record<string, Json>) {
+  return {
+    ...filters,
+    ...(category !== undefined && { category: SENSITIVE }),
+    ...(status !== undefined && { status: SENSITIVE }),
+    ...(text !== undefined && { searchedText: true }),
+  };
 }

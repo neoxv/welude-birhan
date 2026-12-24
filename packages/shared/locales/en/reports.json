@@ -100,8 +100,6 @@
     "report": "$t(reports:names.{{value}})",
     "format": "$t(reports:formats.{{value}})",
     "kind": "$t(reports:kinds.{{value}})",
-    "category": "$t(membership:categories.{{value}})",
-    "status": "$t(membership:statuses.{{value}})",
     "gender": "$t(people:genders.{{value}})",
     "profile": "$t(reports:profiles.{{value}})"
   },
