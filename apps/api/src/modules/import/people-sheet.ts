@@ -1,6 +1,13 @@
-import type { HeadingProblem, ImportColumn } from '@wbssms/shared/import';
+import { type HeadingProblem, type ImportColumn, MOST_EXAMPLES } from '@wbssms/shared/import';
 import { plain } from './plain.ts';
-import { type Cell, lettersOf, type Row, type Sheet, UnusableFile } from './workbook.ts';
+import {
+  type Cell,
+  lettersOf,
+  type Range,
+  type Row,
+  type Sheet,
+  UnusableFile,
+} from './workbook.ts';
 
 /** What the rest of the import needs to know of a file. */
 export interface PeopleSheet {
@@ -25,6 +32,9 @@ export interface Template {
   example: Pick<Record<ImportColumn, string>, 'fatherName' | 'grandfatherName'>;
   maxRows: number;
 }
+
+/** Of those that are wrong, so many are listed. */
+const MOST_HEADINGS = 20;
 
 /** People put a title above the headings. */
 const ROWS_ABOVE = 20;
@@ -54,8 +64,12 @@ export function findPeople(sheets: Sheet[], template: Template): PeopleSheet {
   const filled = read.filter(({ rows }) => rows.length > 0);
   if (filled.length > 1) throw new UnusableFile('several_sheets');
   const [people = read[0]!] = filled;
-  if (people.headingProblems.length > 0) {
-    throw new UnusableFile('headings_wrong', people.headingProblems);
+  const { headingProblems } = people;
+  if (headingProblems.length > 0) {
+    throw new UnusableFile('headings_wrong', [
+      ...headingProblems.slice(0, MOST_HEADINGS),
+      ...(headingProblems.length > MOST_HEADINGS ? [{ path: '', message: 'more' }] : []),
+    ]);
   }
   if (people.isTooLong) throw new UnusableFile('too_many_rows');
   if (people.rows.length === 0) throw new UnusableFile('no_rows');
@@ -103,7 +117,7 @@ function readPeople(
       return typeof cell === 'string' && plain(cell) === plain(example[name]);
     });
     if (isExample) {
-      exampleRows.push(number);
+      if (exampleRows.length < MOST_EXAMPLES) exampleRows.push(number);
       continue;
     }
     // Whatever stands in a column without a known heading would be lost without a word.
@@ -124,7 +138,7 @@ function readPeople(
 }
 
 /** Of merged cells, only the first has the value. Nobody can tell which rows it was meant for. */
-function markMerged(rows: PeopleRow[], places: Map<number, ImportColumn>, merges: Sheet['merges']) {
+function markMerged(rows: PeopleRow[], places: Map<number, ImportColumn>, merges: Range[]) {
   for (const { fromRow, toRow, fromColumn, toColumn } of merges) {
     const columns = [...places].filter(([place]) => place >= fromColumn && place <= toColumn);
     if (columns.length === 0) continue;

@@ -1,5 +1,10 @@
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
-import { type ImportBatch, ImportRowsQuery, type ImportRowState } from '@wbssms/shared/import';
+import {
+  type ImportBatch,
+  ImportRowsQuery,
+  type ImportRowState,
+  MOST_EXAMPLES,
+} from '@wbssms/shared/import';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { saveFile } from '../../api.ts';
@@ -62,7 +67,12 @@ function Summary({ batch }: { batch: ImportBatch }) {
       <p>{t(`import:batch.${counts.error > 0 ? 'unchanged' : 'unchangedGood'}`)}</p>
       {exampleRows.length > 0 && (
         <p>
-          {t('import:batch.examples', { count: exampleRows.length, rows: exampleRows.join(', ') })}
+          {exampleRows.length < MOST_EXAMPLES
+            ? t('import:batch.examples', {
+                count: exampleRows.length,
+                rows: exampleRows.join(', '),
+              })
+            : t('import:batch.manyExamples', { rows: exampleRows.join(', ') })}
         </p>
       )}
       {absentColumns.length > 0 && (

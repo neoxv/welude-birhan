@@ -1,6 +1,6 @@
-import type { IsoDate, RecordedDate } from '@wbssms/shared/calendar';
-import { Explanation } from '@wbssms/shared/decisions';
-import type { ImportColumn } from '@wbssms/shared/import';
+import { type IsoDate, monthsAfter, type RecordedDate } from '@wbssms/shared/calendar';
+import { Explanation, YEARS_UNTIL_END } from '@wbssms/shared/decisions';
+import type { ImportColumn, ImportDate } from '@wbssms/shared/import';
 import { Reference } from '@wbssms/shared/membership';
 import { type Names, NewPerson, PersonName, PhoneNumber } from '@wbssms/shared/people';
 import { EnglishText } from '@wbssms/shared/text';
@@ -190,6 +190,34 @@ function readMember(cells: Cells, offers: Offers): ExistingMember | undefined {
   refuseOthers(cells, onlyForCategories, category, 'not_for_category');
   refuseOthers(cells, onlyForStatuses, present, 'not_for_status');
   return { ...typed, category, joinedOn, status: present };
+}
+
+const DATES = [
+  'birthDate',
+  'estimatedAge',
+  'consentDate',
+  'yearJoined',
+  'regularSince',
+  'statusSince',
+  'statusUntil',
+] as const satisfies ImportColumn[];
+
+/** A Status ends some time from now. Everything else has happened. */
+const latestFor = (column: ImportColumn, today: IsoDate): IsoDate | undefined =>
+  column === 'statusUntil' ? monthsAfter(today, YEARS_UNTIL_END * 12) : undefined;
+
+/** The dates in a row as `readRow` understood them on that day, right or wrong. */
+export function datesIn(row: PeopleRow['cells'], day: IsoDate): ImportDate[] {
+  const cells = new Cells(row, day);
+  return DATES.flatMap((column) => {
+    const isAge = column === 'estimatedAge';
+    const date = (isAge ? cells.age(column) : cells.date(column)) ?? null;
+    const asGregorian = isAge
+      ? null
+      : (cells.gregorianDate(column, latestFor(column, day)) ?? null);
+    const isReadable = date || asGregorian || !cells.hasReason(column, 'date_wrong');
+    return cells.typed(column) !== undefined && isReadable ? [{ column, date, asGregorian }] : [];
+  });
 }
 
 function refuseOthers(

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { dateInAddisAbaba } from '@wbssms/shared/calendar';
 import {
   type ImportBatch,
   ImportColumn,
@@ -17,6 +18,7 @@ import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
 import { AuditTrail } from '../audit/index.ts';
 import { People } from '../people/index.ts';
+import { datesIn } from './read-row.ts';
 import { FileReader } from './file-reader.ts';
 import type { PeopleRow } from './people-sheet.ts';
 import { RowChecks } from './row-checks.ts';
@@ -26,6 +28,8 @@ import { EXAMPLE, headingOf } from './template.ts';
 const PAGE_SIZE = 50;
 const LATEST = 100;
 const ROWS_AT_ONCE = 500;
+/** What is shown of a name. One that is longer is wrong anyway. */
+const MOST_OF_NAME = 60;
 
 /** A file of which one of these columns is missing altogether cannot be meant for this. */
 const NEEDED: ImportColumn[][] = [
@@ -111,7 +115,8 @@ export class Imports {
 
   /** One page of rows, with what is wrong and whom they resemble. The view is logged. */
   async rows(batchId: string, { state, page }: ImportRowsQuery): Promise<ImportRows> {
-    await this.batch(batchId);
+    const { uploadedAt } = await this.batch(batchId);
+    const day = dateInAddisAbaba(new Date(uploadedAt));
     const chosen = and(eq(row.batchId, batchId), state && eq(row.state, state));
     const { connection } = this.database;
     const [counted] = await connection.select({ total: count() }).from(row).where(chosen);
@@ -136,6 +141,7 @@ export class Imports {
       ...rest,
       name: nameIn(cells, 'person'),
       duplicates: duplicates.get(rest.id) ?? [],
+      dates: datesIn(cells, day),
     }));
     return { items, total: counted!.total, pageSize: PAGE_SIZE };
   }
@@ -241,6 +247,7 @@ function nameIn(cells: PeopleRow['cells'], of: 'person' | 'guardian'): string {
   return columns
     .map((column) => cells[column])
     .filter((cell) => typeof cell === 'string')
+    .map((name) => (name.length > MOST_OF_NAME ? `${name.slice(0, MOST_OF_NAME)}…` : name))
     .join(' ');
 }
 
