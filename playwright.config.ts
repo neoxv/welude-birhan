@@ -14,6 +14,13 @@ export default defineConfig({
   projects: [
     { name: 'computer', use: { ...devices['Desktop Chrome'], ...channel } },
     { name: 'phone', use: { ...devices['Pixel 7'], ...channel } },
-    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+    {
+      name: 'firefox',
+      use: {
+        ...devices['Desktop Firefox'],
+        // The scanner plays sounds. Chromium is silent without a window, Firefox is not.
+        launchOptions: { firefoxUserPrefs: { 'media.volume_scale': '0.0' } },
+      },
+    },
   ],
 });
