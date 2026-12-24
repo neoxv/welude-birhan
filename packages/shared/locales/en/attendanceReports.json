@@ -85,7 +85,7 @@
   },
   "school": {
     "title": "Attendance of the school",
-    "about": "How often people came, by month, without names. Only Locked Sessions of months that are over are counted, because those numbers no longer change.",
+    "about": "How often people came, by month, without names. A month is shown once it is over and all its closed Sessions are Locked. Its numbers then stay as they are: whatever is corrected, merged or closed later is not included.",
     "counted": "What is counted",
     "month": "Month",
     "year": "Year",
@@ -94,6 +94,8 @@
     "didNotCome": "Did not come",
     "few": "Too few people",
     "none": "No month of this year is over yet.",
+    "waiting": "Not shown yet",
+    "waitsFor": "These months are over but not shown yet, because a Session can still be closed or corrected. One that is still open 30 days after its month is left out:",
     "together": "Did not come is one number, because telling Absent from Excused would tell who was On Leave. With fewer than 10 people expected in a month, it is left out, also from the total. So no attendance rate is shown here."
   },
   "errors": {

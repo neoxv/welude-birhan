@@ -115,6 +115,7 @@ test(
       'one month': () => peopleOf(officer, { from: '2026-11-10', to: '2026-12-09' }),
       'people of one Section': () => peopleOf(head, PERIOD),
       'summary of one Section': () => summaryOf(head, PERIOD),
+      'the nights in which the months of the school are stored': () => system.runDailyJobs(),
       'the school': () => officer.get('/api/reports/school/attendance?year=2018'),
       'one person': () => historyOf(officer, 'b0000000-0000-4000-8000-000000000007', PERIOD),
     };

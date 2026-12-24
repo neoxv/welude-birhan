@@ -166,15 +166,21 @@ export class AttendanceFiles {
       user,
       access,
       async ({ t, showDate }) => {
-        const { months } = await this.reports.school({ year });
+        const { months, waiting } = await this.reports.school({ year });
         const total = sumOfMonths(months);
         const column = (label: string) => ({ label, width: 28 });
         const few = t('attendanceReports:school.few', {});
+        const days = ({ from, to }: { from: IsoDate; to: IsoDate }) =>
+          t('attendanceReports:period.days', { from: showDate(from), to: showDate(to) });
         return {
           title: t('attendanceReports:school.title', {}),
           about: [
             [t('reports:fields.year', {}), t('calendar:ethiopian.year', { year })],
             [t('attendanceReports:school.counted', {}), t('attendanceReports:school.about', {})],
+            ...waiting.map((month): ReportContent['about'][number] => [
+              t('attendanceReports:school.waiting', {}),
+              days(month),
+            ]),
           ],
           empty: t('attendanceReports:school.none', {}),
           tables: [
@@ -187,8 +193,8 @@ export class AttendanceFiles {
                 column(t('attendanceReports:school.didNotCome', {})),
                 column(t('attendanceReports:numbers.visits', {})),
               ],
-              rows: months.map(({ from, to, sessions, came, didNotCome, visits }) => [
-                t('attendanceReports:period.days', { from: showDate(from), to: showDate(to) }),
+              rows: months.map(({ sessions, came, didNotCome, visits, ...month }) => [
+                days(month),
                 ...[sessions, came, didNotCome ?? few, visits],
               ]),
               total: [

@@ -16,6 +16,7 @@ import { Programs } from './programs.ts';
 import { ProgramsController } from './programs.controller.ts';
 import { Records } from './records.ts';
 import { Sessions } from './sessions.ts';
+import { SchoolMonths } from './school-months.ts';
 import { SessionsController } from './sessions.controller.ts';
 
 @Module({
@@ -38,7 +39,8 @@ import { SessionsController } from './sessions.controller.ts';
     Corrections,
     AttendanceMerge,
     AttendanceFigures,
+    SchoolMonths,
   ],
-  exports: [AttendanceMerge, AttendanceFigures],
+  exports: [AttendanceMerge, AttendanceFigures, SchoolMonths],
 })
 export class AttendanceModule {}
