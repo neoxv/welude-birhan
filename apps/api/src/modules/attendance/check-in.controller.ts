@@ -1,7 +1,14 @@
-import { Body, Controller, Get, HttpStatus, Inject, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, HttpStatus, Inject, Param, Post } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { Access } from '@wbssms/shared/access';
-import { CheckedIn, CheckInByName, FoundPeople, NameSearch } from '@wbssms/shared/attendance';
+import {
+  CardScan,
+  CheckedIn,
+  CheckInByName,
+  FoundPeople,
+  NameSearch,
+  ScanResult,
+} from '@wbssms/shared/attendance';
 import { z } from 'zod';
 import { AllowInSection, CurrentAccess, CurrentUser, type User } from '../../platform/access.ts';
 import { Refuses, Returns } from '../../platform/contract.ts';
@@ -23,15 +30,15 @@ export class CheckInController {
     @Inject(CheckIn) private readonly checkIn: CheckIn,
   ) {}
 
-  /** Finds people by name, to check them in. */
-  @Get('name-search')
+  /** Finds people by name, to check them in. The name is in the body, so no log of addresses has it. */
+  @Post('name-search')
   @Returns(FoundPeople)
   @Refuses(HttpStatus.NOT_FOUND, 'There is no such Session')
   @Refuses(HttpStatus.CONFLICT, 'The Session is not open, or it is too early or late')
   search(
     @CurrentAccess() access: Access,
     @Param({ schema: SessionPath }) { id }: SessionPath,
-    @Query({ schema: NameSearch }) { name }: NameSearch,
+    @Body({ schema: NameSearch }) { name }: NameSearch,
   ) {
     return this.sessions.whileOpen(id, access, (session) =>
       this.attendees.search(name, session, access),
@@ -47,8 +54,22 @@ export class CheckInController {
     @CurrentUser() user: User,
     @CurrentAccess() access: Access,
     @Param({ schema: SessionPath }) { id }: SessionPath,
-    @Body({ schema: CheckInByName }) { personId, reason }: CheckInByName,
+    @Body({ schema: CheckInByName }) chosen: CheckInByName,
   ) {
-    return this.checkIn.checkIn(id, { personId, method: 'name', reason }, { user, access });
+    return this.checkIn.byName(id, chosen, { user, access });
+  }
+
+  /** Checks in the owner of the Member Card that was scanned, or says why the card is refused. */
+  @Post('scans')
+  @Returns(ScanResult)
+  @Refuses(HttpStatus.NOT_FOUND, 'There is no such Session')
+  @Refuses(HttpStatus.CONFLICT, 'The Session is not open, or it is too early or late')
+  byCard(
+    @CurrentUser() user: User,
+    @CurrentAccess() access: Access,
+    @Param({ schema: SessionPath }) { id }: SessionPath,
+    @Body({ schema: CardScan }) { text }: CardScan,
+  ) {
+    return this.checkIn.byCard(id, text, { user, access });
   }
 }

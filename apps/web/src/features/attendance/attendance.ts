@@ -49,11 +49,7 @@ export const sessionPeopleQuery = (id: string) =>
   });
 
 export const searchByName = (sessionId: string, name: string) =>
-  request(
-    FoundPeople,
-    'GET',
-    `/attendance/sessions/${sessionId}/name-search?${new URLSearchParams({ name })}`,
-  );
+  request(FoundPeople, 'POST', `/attendance/sessions/${sessionId}/name-search`, { name });
 
 /** Says for whom a Program is: everyone, or the names of its Sections. */
 export function useAudience(): (program: Pick<Program, 'sectionIds'>) => string {

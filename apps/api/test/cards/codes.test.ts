@@ -138,6 +138,23 @@ test('two officers who reissue lost cards at once cancel once and print the same
   }
 });
 
+test('no card is printed with a code that is being cancelled', async () => {
+  const yonas = await register(officer, YONAS);
+  const { code } = await cardOf(officer, yonas);
+
+  const [cancelled, sheet] = await whileChangesWait(system, 2, (waiting) => [
+    cancel(officer, yonas, code.id),
+    waiting(1).then(() => print(officer, [yonas])),
+  ]);
+
+  expect(cancelled!.status).toBe(204);
+  expect([sheet!.status, sheet!.body.code]).toEqual([409, 'cards.code_changed']);
+  expect(await auditEntries(system, 'cards.printed')).toEqual([]);
+  // Printing again gives the new code.
+  const [next] = await codesOf(officer, yonas);
+  expect(await scan(officer, next!)).toEqual({ personId: yonas, isCancelled: false });
+});
+
 test('the database keeps one working code for each person, and never revives a cancelled one', async () => {
   const yonas = await register(officer, YONAS);
   const { code } = await cardOf(officer, yonas);

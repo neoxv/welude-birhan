@@ -49,6 +49,9 @@ export async function openSession(
   return id;
 }
 
+export const findByName = (operator: TestClient, sessionId: string, name: string) =>
+  operator.post(`/api/attendance/sessions/${sessionId}/name-search`, { name });
+
 /** Checks someone in by name, because their card is at home, and gives the answer. */
 export async function checkIn(operator: TestClient, sessionId: string, personId: string) {
   const { status, body } = await operator.post(`/api/attendance/sessions/${sessionId}/check-ins`, {

@@ -95,7 +95,8 @@
     "absent": "Absent"
   },
   "methods": {
-    "name": "By name"
+    "name": "By name",
+    "card": "By card"
   },
   "reasons": {
     "forgotten": "Forgot the card",

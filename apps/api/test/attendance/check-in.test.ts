@@ -7,6 +7,7 @@ import {
   closeSession,
   createProgram,
   createSession,
+  findByName,
   openSession,
 } from '../support/attendance.ts';
 import { record, signInAsHrHead, termination } from '../support/decisions.ts';
@@ -59,6 +60,7 @@ test('someone is checked in by name with a reason, and who did it is kept', asyn
       },
       record,
       isRepeat: false,
+      isSuspended: false,
     },
   ]);
   expect((await operator.get(`${SESSIONS}/${id}/people`)).body.items).toEqual([
@@ -230,7 +232,7 @@ describe('a Terminated Member', () => {
     const hrHead = await signInAsHrHead(system);
     await record(hrHead, yonas, await termination(hrHead, '2026-12-20'));
 
-    const { items } = (await operator.get(`${SESSIONS}/${id}/name-search?name=yonas`)).body;
+    const { items } = (await findByName(operator, id, 'yonas')).body;
     expect(items).toMatchObject([{ id: yonas }]);
     const attempt = await operator.post(`${SESSIONS}/${id}/check-ins`, {
       personId: yonas,
@@ -289,14 +291,12 @@ describe('the name search', () => {
     await register(officer, { ...HANA, givenName: 'Gebre', fatherName: 'G/Mariam' });
     const memberNumber = await fileForm(officer, hana, CHILD_FORM);
     const search = async (name: string) => {
-      const { status, body } = await operator.get(
-        `${SESSIONS}/${id}/name-search?${new URLSearchParams({ name })}`,
-      );
+      const { status, body } = await findByName(operator, id, name);
       expect(status).toBe(200);
       return body.items.map(({ givenName }: { givenName: string }) => givenName);
     };
 
-    expect((await operator.get(`${SESSIONS}/${id}/name-search?name=hana`)).body).toEqual({
+    expect((await findByName(operator, id, 'hana')).body).toEqual({
       items: [
         {
           id: hana,
@@ -319,8 +319,8 @@ describe('the name search', () => {
     for (const sign of ['%%', '__', '\\\\']) expect(await search(sign)).toEqual([]);
     // Single letters narrow a search down, but alone they would list nearly everyone.
     expect(await search('h alemu')).toEqual(['Hana']);
-    for (const wrong of ['', ' ', 'h ', 'a a', 'h d a', 'hana%00']) {
-      const { status } = await operator.get(`${SESSIONS}/${id}/name-search?name=${wrong}`);
+    for (const wrong of ['', ' ', 'h ', 'a a', 'h d a', 'hana\u0000']) {
+      const { status } = await findByName(operator, id, wrong);
       expect(status).toBe(400);
     }
   });
@@ -333,7 +333,7 @@ describe('the name search', () => {
       await register(officer, { ...HANA, givenName });
     }
 
-    const { body } = await operator.get(`${SESSIONS}/${id}/name-search?name=abel`);
+    const { body } = await findByName(operator, id, 'abel');
 
     expect(body.hasMore).toBe(true);
     const names = body.items.map(({ givenName }: { givenName: string }) => givenName);
@@ -348,8 +348,8 @@ test('each name search is logged with how many it found, and not with the name',
   const { operator, id } = await openedSession(system);
   const { user } = (await operator.get('/api/session')).body;
 
-  await operator.get(`${SESSIONS}/${id}/name-search?name=hana`);
-  await operator.get(`${SESSIONS}/${id}/name-search?name=nobody`);
+  await findByName(operator, id, 'hana');
+  await findByName(operator, id, 'nobody');
 
   const entries = await auditEntries(system, 'attendance.people_searched');
   expect(entries).toMatchObject([
@@ -371,7 +371,7 @@ describe('only while the Session is open', () => {
 
     for (const sessionId of [scheduled, id]) {
       for (const { status, body } of [
-        await operator.get(`${SESSIONS}/${sessionId}/name-search?name=hana`),
+        await findByName(operator, sessionId, 'hana'),
         await operator.post(`${SESSIONS}/${sessionId}/check-ins`, {
           personId: hana,
           reason: 'lost',
@@ -391,7 +391,7 @@ describe('only while the Session is open', () => {
     await owner.connect();
     try {
       await owner.query(`BEGIN; ${CLOSE} '${id}'`);
-      const search = operator.get(`${SESSIONS}/${id}/name-search?name=hana`);
+      const search = findByName(operator, id, 'hana');
       const check = operator.post(`${SESSIONS}/${id}/check-ins`, {
         personId: hana,
         reason: 'lost',

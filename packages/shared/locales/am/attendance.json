@@ -95,7 +95,8 @@
     "absent": "ቀርቷል"
   },
   "methods": {
-    "name": "በስም"
+    "name": "በስም",
+    "card": "በካርድ"
   },
   "reasons": {
     "forgotten": "ካርዱን ረስቷል",
