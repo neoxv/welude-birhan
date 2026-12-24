@@ -105,8 +105,8 @@ export class PeopleMerge {
   }
 
   /**
-   * Joins the records. Call it last of all modules, within `whileJoining`, once it is clear that both
-   * are to be joined: from then on, the merged record is no longer found. It refuses answers that
+   * Joins the records. Call it within `whileJoining`, after every module but attendance has done its
+   * part: from then on, the merged record is no longer found. It refuses answers that
    * leave something open, or that would leave someone without what everyone needs.
    */
   async join(answers: Answers): Promise<void> {
