@@ -21,8 +21,11 @@ interface Block {
   draw: (top: number) => void;
 }
 
-/** An A4 file. A table goes on over as many pages as it needs, with its headings on each. */
-export function makeReportPdf(sheet: Sheet, madeAt: string): Promise<Buffer> {
+/**
+ * An A4 file. A table goes on over as many pages as it needs, with its headings on each. Stops if
+ * `signal` is aborted, and throws its reason.
+ */
+export function makeReportPdf(sheet: Sheet, madeAt: string, signal: AbortSignal): Promise<Buffer> {
   const { title, about, tables, nobody, t } = sheet;
   const widest = Math.max(
     ...tables.map(({ columns }) => columns.reduce((sum, { width }) => sum + width, 0)),
@@ -36,7 +39,7 @@ export function makeReportPdf(sheet: Sheet, madeAt: string): Promise<Buffer> {
   const width = page.width - 2 * left;
   const bottom = page.height - mm(MARGIN + FOOTER);
 
-  return makePdf({ title, createdAt: sheet.madeAt, layout }, async (doc, rest) => {
+  return makePdf({ title, createdAt: sheet.madeAt, layout, signal }, async (doc, rest) => {
     const pen = new Pen(doc);
     const pages: Block[][] = [[]];
     let used = mm(MARGIN);

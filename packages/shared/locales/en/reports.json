@@ -75,7 +75,8 @@
     "incomplete": "Incomplete"
   },
   "audit": {
-    "exported": "Report saved as a file"
+    "exported": "Report saved as a file",
+    "export_stopped": "Report left before its file was ready"
   },
   "fields": {
     "report": "Report",
@@ -104,6 +105,7 @@
     "profile": "$t(reports:profiles.{{value}})"
   },
   "errors": {
-    "day_in_future": "A report is about today or a day in the past. Check the day."
+    "day_in_future": "A report is about today or a day in the past. Check the day.",
+    "too_many_files": "You already have several files on the way. Wait until one of them is ready, and try again."
   }
 }

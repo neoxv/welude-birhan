@@ -23,6 +23,8 @@ import { MemberFiles } from './member-files.ts';
 import { MemberReports } from './member-reports.ts';
 
 const InFuture = () => Refuses(HttpStatus.BAD_REQUEST, 'The day is in the future');
+const TooMany = () =>
+  Refuses(HttpStatus.TOO_MANY_REQUESTS, 'The user already has as many files on the way as allowed');
 
 /** The reports with a search are POSTs, so that no name or phone is in an address. */
 @ApiTags('Reports')
@@ -65,6 +67,7 @@ export class MemberReportsController {
   @Post('members/list/file')
   @ReturnsFile(XLSX, 'application/pdf', CSV)
   @InFuture()
+  @TooMany()
   saveList(
     @Body({ schema: MemberListFile }) asked: MemberListFile,
     @CurrentUser() user: User,
@@ -78,6 +81,7 @@ export class MemberReportsController {
   @Post('members/summary/file')
   @ReturnsFile(XLSX, 'application/pdf')
   @InFuture()
+  @TooMany()
   saveSummary(
     @Body({ schema: MemberSummaryFile }) asked: MemberSummaryFile,
     @CurrentUser() user: User,
@@ -91,6 +95,7 @@ export class MemberReportsController {
   @Post('school/totals/file')
   @ReturnsFile(XLSX, 'application/pdf')
   @InFuture()
+  @TooMany()
   saveSchoolTotals(
     @Body({ schema: SchoolTotalsFile }) asked: SchoolTotalsFile,
     @CurrentUser() user: User,

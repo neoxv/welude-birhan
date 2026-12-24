@@ -80,8 +80,8 @@ function held(): number {
   return (heapUsed + external) / 2 ** 20;
 }
 
-const everything = (format: string) =>
-  saved(officer, 'members/list', { format, withPersonalDetails: true });
+const everything = (format: string, browser = officer) =>
+  saved(browser, 'members/list', { format, withPersonalDetails: true });
 
 test.each(['csv', 'xlsx', 'pdf'])(
   'the whole school as %s is made in time, while others are served',
@@ -116,14 +116,21 @@ test(
   { timeout: 60_000 },
   async () => {
     const formats = [...Array<string>(8).fill('pdf'), 'xlsx', 'csv'];
+    // One user has one file made at a time, and may not ask for ten.
+    const users = [officer];
+    while (users.length < 3) {
+      const another = await signInWith(system, { role: 'hr_officer' });
+      await another.patch('/api/preferences', { language: 'am' });
+      users.push(another);
+    }
     const times: number[] = [];
     const before = held();
     let [most, lookedAt] = [0, 0];
     const started = performance.now();
     const { longestWait } = await meanwhile(
       Promise.all(
-        formats.map(async (format) => {
-          await everything(format);
+        formats.map(async (format, index) => {
+          await everything(format, users[index % users.length]);
           times.push(performance.now() - started);
         }),
       ),

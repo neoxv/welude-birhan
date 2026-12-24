@@ -1,4 +1,4 @@
-import { Inject, Injectable, type StreamableFile } from '@nestjs/common';
+import { HttpException, HttpStatus, Inject, Injectable, type StreamableFile } from '@nestjs/common';
 import type { Access } from '@wbssms/shared/access';
 import {
   dateInAddisAbaba,
@@ -9,6 +9,7 @@ import {
 import type { PeopleSearch } from '@wbssms/shared/people-search';
 import type { ReportFormat } from '@wbssms/shared/reports';
 import { NoAccess, requireAccess, type User } from '../../platform/access.ts';
+import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { CSV, type FileType, fileToSave, XLSX } from '../../platform/contract.ts';
 import { CurrentRequest } from '../../platform/current-request.ts';
@@ -35,6 +36,11 @@ export interface WantedFile {
 
 /** So many files are made at once. The others wait, without holding any people in memory. */
 const AT_ONCE = 2;
+/** So many files one user can have on the way: one that is being made, and the others waiting. */
+const EACH = 4;
+
+/** What web servers write in their logs when nobody is there to read an answer. */
+const CLIENT_CLOSED_REQUEST = 499;
 
 const fileTypes: Record<ReportFormat, FileType> = { pdf: 'application/pdf', xlsx: XLSX, csv: CSV };
 
@@ -55,49 +61,71 @@ export class ReportFiles {
     @Inject(PersonalViews) private readonly views: PersonalViews,
   ) {}
 
-  /** `contentOf` reads what is in the report. It is called once it is this file's turn. */
+  /**
+   * Call it while answering a request. `contentOf` reads what is in the report, once it is this file's
+   * turn. If the user loses access or leaves before the file is given out, nobody gets it: the log
+   * then has the refusal, or `reports.export_stopped` without a number of rows.
+   */
   async make(
     wanted: WantedFile,
-    { preferences: { language, calendar } }: User,
+    { id, preferences: { language, calendar } }: User,
     access: Access,
     contentOf: (writer: Writer) => Promise<ReportContent>,
   ): Promise<StreamableFile> {
     if (!access.mayAnywhere('reports.view') && !access.may('reports.view_totals')) {
       throw new NoAccess(['reports.view', 'reports.view_totals']);
     }
-    return this.#turns.take(async () => {
-      await this.#requireStill(access);
-      const t = textsIn(language);
-      const writer: Writer = { t, showDate: (value) => formatDate(value, calendar, t) };
-      const content = await contentOf(writer);
-      const { detailed } = await this.#requireAccessTo(content, access);
+    if (this.#turns.countOf(id) >= EACH) {
+      throw new ApiError(
+        HttpStatus.TOO_MANY_REQUESTS,
+        'reports.too_many_files',
+        `The user already has ${EACH} files on the way`,
+      );
+    }
+    const { report, format, day, search, filters } = wanted;
+    const details = { report, format, day, ...forLog({ ...search, ...filters }) };
+    const { left } = this.request;
+    try {
+      return await this.#turns.take(id, left, async () => {
+        await this.#requireStill(access);
+        const t = textsIn(language);
+        const writer: Writer = { t, showDate: (value) => formatDate(value, calendar, t) };
+        const content = await contentOf(writer);
+        const { detailed } = await this.#requireAccessTo(content, access);
+        left.throwIfAborted();
 
-      const now = this.clock.now();
-      const madeAt = t('calendar:moment', {
-        date: writer.showDate(dateInAddisAbaba(now)),
-        time: timeInAddisAbaba(now),
-      });
-      const about: ReportContent['about'] = [
-        ...content.about,
-        [t('reports:file.made', {}), madeAt],
-      ];
-      const sheet = sheetOf({ ...content, about }, t, now);
-      const file = await made(wanted.format, sheet, madeAt);
+        const now = this.clock.now();
+        const madeAt = t('calendar:moment', {
+          date: writer.showDate(dateInAddisAbaba(now)),
+          time: timeInAddisAbaba(now),
+        });
+        const about: ReportContent['about'] = [
+          ...content.about,
+          [t('reports:file.made', {}), madeAt],
+        ];
+        const sheet = sheetOf({ ...content, about }, t, now);
+        const file = await made(format, sheet, madeAt, left);
 
-      await this.#requireStill(access);
-      if (detailed.length > 0) await this.views.record(...detailed);
-      await this.audit.recordEvent({
-        action: 'reports.exported',
-        details: {
-          ...{ report: wanted.report, format: wanted.format, day: wanted.day },
-          rows: sheet.tables.reduce((sum, { rows }) => sum + rows.length, 0),
-          ...(detailed.length > 0 && { withPersonalDetails: true }),
-          ...forLog({ ...wanted.search, ...wanted.filters }),
-        },
+        // From here on the file is given out, whatever happens.
+        await this.#requireStill(access);
+        left.throwIfAborted();
+        if (detailed.length > 0) await this.views.record(...detailed);
+        await this.audit.recordEvent({
+          action: 'reports.exported',
+          details: {
+            ...details,
+            rows: sheet.tables.reduce((sum, { rows }) => sum + rows.length, 0),
+            ...(detailed.length > 0 && { withPersonalDetails: true }),
+          },
+        });
+        const name = `${report.replaceAll('_', '-')}-${day}.${format}`;
+        return fileToSave(file, fileTypes[format], name);
       });
-      const name = `${wanted.report.replaceAll('_', '-')}-${wanted.day}.${wanted.format}`;
-      return fileToSave(file, fileTypes[wanted.format], name);
-    });
+    } catch (error) {
+      if (error !== left.reason) throw error;
+      await this.audit.recordEvent({ action: 'reports.export_stopped', details });
+      throw new HttpException('The user left before the file was ready', CLIENT_CLOSED_REQUEST);
+    }
   }
 
   /**
@@ -128,8 +156,13 @@ export class ReportFiles {
   }
 }
 
-function made(format: ReportFormat, sheet: Sheet, madeAt: string): Buffer | Promise<Buffer> {
-  if (format === 'pdf') return makeReportPdf(sheet, madeAt);
+function made(
+  format: ReportFormat,
+  sheet: Sheet,
+  madeAt: string,
+  left: AbortSignal,
+): Buffer | Promise<Buffer> {
+  if (format === 'pdf') return makeReportPdf(sheet, madeAt, left);
   return format === 'xlsx' ? makeWorkbook(sheet) : makeCsv(sheet);
 }
 

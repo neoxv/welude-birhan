@@ -37,6 +37,17 @@ const isOfLeaver = ({ actor_username }: { actor_username: string | null }) =>
 const LIST = { format: 'csv' };
 const listAsFile = (browser: TestClient) => save(browser, 'members/list', LIST);
 
+/** Asks for a list with a filter and a text. `leave` does what closing the page does. */
+function askAndLeave(browser: TestClient) {
+  const leaving = new AbortController();
+  const asked = { ...LIST, search: { kind: 'member', status: 'active', text: 'Hana' } };
+  const answer = browser
+    .post('/api/reports/members/list/file', asked, leaving.signal)
+    .then(({ status }) => status)
+    .catch(() => 'left');
+  return { answer, leave: () => leaving.abort() };
+}
+
 /**
  * Keeps every file that is being made from reading the people until `meanwhile` is over. `begun`
  * waits until so many files are held up like this.
@@ -134,4 +145,80 @@ describe('someone who loses access while a file is on its way', () => {
     expect(await losing('waiting', begin)).toEqual([200, undefined]);
     system.clock.set('2026-12-20T09:00:00Z');
   });
+});
+
+describe('someone who leaves before the file is ready', () => {
+  /** What the log has instead of an export: that it was asked for, and that nobody got it. */
+  const stopped = {
+    action: 'reports.export_stopped',
+    details: {
+      ...{ report: 'member_list', format: 'csv', day: '2026-12-20' },
+      ...{ kind: 'member', status: { sensitive: true }, searchedText: true },
+    },
+  };
+
+  test('makes nobody wait for it, and it is not logged as exported', async () => {
+    const leaver = await signInWith(system, { role: 'hr_officer' });
+    const before = await whileFilesAreMade(async (begun) => {
+      const files = others.map(listAsFile);
+      await begun(2);
+      const waiting = askAndLeave(leaver);
+      await arrive();
+      waiting.leave();
+      expect(await waiting.answer).toBe('left');
+      // It has left the line although no other file is ready.
+      await expect.poll(logged).toMatchObject([stopped]);
+      return { files };
+    });
+    for (const { status } of await Promise.all(before.files)) expect(status).toBe(200);
+    const actions = (await logged()).map(({ action }) => action);
+    expect(actions).toEqual([stopped.action, 'reports.exported', 'reports.exported']);
+  });
+
+  test.each(['csv', 'pdf'])('gets a %s that is being made no further', async (format) => {
+    const leaver = await signInWith(system, { role: 'hr_officer' });
+    await whileFilesAreMade(async (begun) => {
+      const leaving = new AbortController();
+      const asked = { format, withPersonalDetails: true };
+      const answer = leaver
+        .post('/api/reports/members/list/file', asked, leaving.signal)
+        .catch(() => 'left');
+      await begun(1);
+      leaving.abort();
+      expect(await answer).toBe('left');
+      await arrive();
+    });
+    await expect.poll(logged).toMatchObject([{ action: stopped.action, details: { format } }]);
+    // Hana is a child, and nobody has seen her details.
+    const all = (await auditEntries(system)).slice(since);
+    expect(all.map(({ action }) => action)).not.toContain('people.child_details_viewed');
+    // The place is free again.
+    expect((await listAsFile(leaver)).status).toBe(200);
+  });
+});
+
+test('one user has one file made at a time, a few more waiting, and is told if it is too many', async () => {
+  const [eager, other] = [await signInWith(system, { role: 'hr_officer' }), others[0]!];
+  const tooMany = [429, 'reports.too_many_files'];
+  const { files } = await whileFilesAreMade(async (begun) => {
+    const files = [1, 2, 3].map(() => listAsFile(eager));
+    const last = askAndLeave(eager);
+    await begun(1);
+    await arrive();
+    const { status, body } = await listAsFile(eager);
+    expect([status, body.code]).toEqual(tooMany);
+
+    // Someone else does not wait behind them.
+    files.push(listAsFile(other));
+    await begun(2);
+    // Whoever leaves makes room for another.
+    last.leave();
+    await expect.poll(logged).toHaveLength(1);
+    files.push(listAsFile(eager));
+    await arrive();
+    expect((await listAsFile(eager)).status).toBe(429);
+    return { files };
+  });
+  for (const { status } of await Promise.all(files)) expect(status).toBe(200);
+  expect((await listAsFile(eager)).status).toBe(200);
 });

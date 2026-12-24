@@ -56,6 +56,7 @@ Copy `identity/session.controller.ts`. In short:
 - Take input with `@Body({ schema })`, `@Query({ schema })` or `@Param({ schema })`. Describe the answer with `@Returns(schema)` or `@ReturnsNothing()`, and refusals with `@Refuses(...)`. This validates, publishes the OpenAPI description, and removes every field that the schema does not have. Answer with an object such as `{ items: [...] }`, not a bare array.
 - For text that a request brings, use `TypedText` or `EnglishText` from `@wbssms/shared/text`, not `z.string()`. They refuse invisible characters, some of which the database cannot take. `IsoDate` refuses years that nobody can mean.
 - Browsers keep no answer: every one says `Cache-Control: no-store`.
+- A route whose answer takes long injects `CurrentRequest` from `platform/current-request.ts`: `left` is aborted once the user has gone, and `admitAgain()` tells what the user may do by now, or refuses. No import into your Nest module is needed.
 - Refuse with `new ApiError(status, 'area.reason', 'for developers')`. The user reads the text at `area:errors.reason`; a missing one fails `test:web`.
 - Inject with an explicit token: `@Inject(Accounts) private readonly accounts: Accounts`. Without it Nest cannot tell what to inject, because no type metadata is emitted.
 
@@ -389,6 +390,9 @@ return this.reportFiles.make(
 
 - **Tables**: a `PeopleTable` takes the person as on the day of the report, and writes the name and Member Number itself. `ReportFiles` requires `reports.view` in the Section of that day for each person, and `personal_details.view` in the Section of today for each row with `isDetailed`. A `CountTable` is not checked, so **never name a person in it**, nor in `about`. Someone with `reports.view_totals` alone gets only files that name nobody.
 - **Read inside the function**, not before: at most two files are made at once, and the others wait without holding thousands of people in memory.
+- **While a file is on its way**, things may change, so `ReportFiles` looks again when its turn comes and just before it is given out. Someone who is not signed in any more, or lost anything that they could do when they asked, gets no file: a file that is being made at that moment is finished and thrown away. Once it is being sent, it is given out. So `make` needs a request behind it, and the function may go by the `access` with which the request began.
+- **One user** has one file made at a time and at most three more waiting; the next is refused with `reports.too_many_files`. A test that asks for more at once needs several users.
+- **Whoever leaves** before the file is given out, such as by closing the page, leaves the line at once, and a file that is being made is stopped. The log then has `reports.export_stopped` with the report, format, day and filters, and neither an export nor views. A file whose sending has begun stays logged as exported, because nobody can tell how much of it arrived.
 - **The log** has `reports.exported` with the report, its format, day, rows and filters. A typed text is logged only as `searchedText`, because it may be a name or a phone, and a Category or Status as `SENSITIVE`: the entry tells that the filter was used, and its value is stored nowhere. Personal details are logged as a view of each child too. A new report needs a text at `reports:names.<report>`, and a new filter one at `reports:fields`.
 - **Text that a spreadsheet would run as a formula** gets a `'` in front in CSV. In Excel each cell is written as text or as a number, so nothing is needed. Write phones with `shownPhone`.
 
