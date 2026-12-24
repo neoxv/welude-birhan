@@ -254,6 +254,7 @@ The interface is in English by default, with Amharic as an option, and dates use
 - The year in the Member Number, the Probation and the day since when someone is Regular follow from this date. So does turning 18: an adult can file the Child Form of their childhood.
 - The date is never in the future, and not before what is on record for the Membership. The age that a Form needs is the age on that day.
 - A date is old if it lies in an earlier Ethiopian year than the day on which it was entered. Old dates count at once. The HR Head has a list of them: of Forms filed by hand, and of imported rows about someone who was a Learner on record already.
+- A Form with an old date can be filed without proof of the completion, and then has the "not verified" mark, as in an import. A new Form needs the proof.
 - The HR Head marks each one as compared with the paper, or corrects it. Nobody marks their own, and an account that is linked to nobody marks none.
 
 **Attendance entered later.** If a Session was not opened within 12 hours after it began, or was left open, an HR Officer can enter who came from a paper list, with a reason.

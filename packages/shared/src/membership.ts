@@ -1,6 +1,6 @@
 import { z, type ZodType } from 'zod';
 import { inFieldGroup } from './access.ts';
-import { IsoDate } from './calendar.ts';
+import { IsoDate, toEthiopian } from './calendar.ts';
 import { NewPerson } from './people.ts';
 import { Category, Status } from './standing.ts';
 import { EnglishText, TypedText } from './text.ts';
@@ -16,8 +16,18 @@ export const Reference = TypedText.min(1).max(100);
 /** An old paper ID as it is compared: everyone writes the strokes and spaces in one in another way. */
 export const paperIdKey = (typed: string): string => typed.replace(/[\s./_-]/g, '').toLowerCase();
 
-/** That the officer has seen proof, or that the person has declared something. Only yes will do. */
+/** That the person has declared something. Only yes will do. */
 const Confirmed = z.literal(true);
+
+/** Whether the officer has seen proof. Only an old Form may be without it: see `isOldDate`. */
+const Verified = z.boolean();
+
+/**
+ * Whether the date on a paper is old: of an earlier Ethiopian year. An HR Head compares such a date
+ * with the paper afterwards. Its proof may be long lost, and then the Form is marked as not verified.
+ */
+export const isOldDate = (filedOn: IsoDate, today: IsoDate): boolean =>
+  toEthiopian(filedOn).year < toEthiopian(today).year;
 
 export const FormType = z.enum(['child', 'temporary', 'permanent', 'honorary']);
 export type FormType = z.infer<typeof FormType>;
@@ -36,7 +46,7 @@ export const TemporaryForm = z.discriminatedUnion('basis', [
   z.object({
     type: z.literal('temporary'),
     basis: z.literal('first_semester'),
-    completionVerified: Confirmed,
+    completionVerified: Verified,
     ...base,
   }),
   z.object({
@@ -51,7 +61,7 @@ export const TemporaryForm = z.discriminatedUnion('basis', [
 export const PermanentForm = z.object({
   type: z.literal('permanent'),
   /** Of Year 2. */
-  completionVerified: Confirmed,
+  completionVerified: Verified,
   believerDeclared: Confirmed,
   bylawsAccepted: Confirmed,
   /** Only for clergy and deacons: what proves their church education. */
@@ -90,7 +100,7 @@ export const FiledForm = z.object({
   id: z.uuid(),
   type: FormType,
   filedOn: IsoDate,
-  /** Of the first semester of Year 1 or of Year 2. False for an import without proof. */
+  /** Of the first semester of Year 1 or of Year 2. False if there was no proof. */
   completionVerified: z.boolean().nullable(),
   formerSchool: z.string().nullable(),
   letterReference: z.string().nullable(),

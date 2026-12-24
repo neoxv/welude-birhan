@@ -131,6 +131,50 @@ describe('the date on the paper', () => {
   });
 });
 
+describe('a Form without proof of the completion', () => {
+  const unproven = (form: object) => ({ ...form, completionVerified: false });
+
+  test.each([
+    { name: 'Temporary', form: FIRST_SEMESTER, category: 'candidate' },
+    { name: 'Permanent', form: PERMANENT_FORM, category: 'regular' },
+  ])('is filed if it is old, as not verified ($name)', async ({ form, category }) => {
+    const id = await register(officer, someone());
+    // The last day of 2018.
+    await fileForm(officer, id, from('2026-09-10', unproven(form)));
+    const newcomer = await registerMember(officer, someone(), from('2026-09-10', unproven(form)));
+
+    for (const one of [id, newcomer.id]) {
+      expect(await membership(one)).toMatchObject({
+        category,
+        forms: [{ completionVerified: false }],
+      });
+      // The HR Head looks at the paper anyway.
+      expect((await followUp(head, 'old-dates')).items).toContainEqual(
+        expect.objectContaining({ id: one }),
+      );
+    }
+  });
+
+  test.each([FIRST_SEMESTER, PERMANENT_FORM])('is refused if it is new (%o)', async (form) => {
+    const id = await register(officer, someone());
+    // Today, and the first day of 2019.
+    for (const paper of [unproven(form), from('2026-09-11', unproven(form))]) {
+      const answers = [
+        [await file(officer, id, paper), 'completionVerified'],
+        [
+          await officer.post('/api/members', { ...someone(), form: paper }),
+          'form.completionVerified',
+        ],
+      ] as const;
+      for (const [{ status, body }, path] of answers) {
+        expect([status, body.code]).toEqual([400, 'membership.proof_needed']);
+        expect(body.fields.map((field: { path: string }) => field.path)).toEqual([path]);
+      }
+    }
+    expect(await membership(id)).toBeNull();
+  });
+});
+
 describe('a date in an earlier Ethiopian year', () => {
   /** The person as they are on the list, if they are on it. */
   const onList = async (browser: TestClient, id: string) =>

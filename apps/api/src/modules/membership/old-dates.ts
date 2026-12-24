@@ -1,6 +1,6 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { Access } from '@wbssms/shared/access';
-import { dateInAddisAbaba, type IsoDate, toEthiopian } from '@wbssms/shared/calendar';
+import { dateInAddisAbaba } from '@wbssms/shared/calendar';
 import type { OldDatesToCheck } from '@wbssms/shared/follow-up';
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import { NoAccess, type User } from '../../platform/access.ts';
@@ -12,10 +12,6 @@ import { AuditTrail } from '../audit/index.ts';
 import { LinkedPeople } from '../identity/index.ts';
 import { People } from '../people/index.ts';
 import { form, membership } from './tables.ts';
-
-/** Whether an HR Head has to compare the date of a Form with the paper: it is of an earlier year. */
-export const isOldDate = (filedOn: IsoDate, today: IsoDate): boolean =>
-  toEthiopian(filedOn).year < toEthiopian(today).year;
 
 /**
  * Old dates that one officer alone put on record. They decide the Member Number and the time as a

@@ -149,7 +149,7 @@ The rows that fit go into the register. A row that no longer fits **comes back**
 For a Learner whose row needs the HR Head:
 
 1. Leave the row out.
-2. File the Form by hand in the profile, under "Membership", with the **date on the paper**. If they joined with one Form and became Regular with a later one, file both, the earlier one first.
+2. File the Form by hand in the profile, under "Membership", with the **date on the paper**. If they joined with one Form and became Regular with a later one, file both, the earlier one first. If the proof of a completion is missing, a Form of an earlier year can say so and is marked as not verified. A Form of this year needs the proof first.
 3. Then the HR Head records the Status or Category in the profile.
 
 A row that is in the register can also say what it did **not** take over. Read these after each import:

@@ -37,7 +37,8 @@ class ExampleImportController {
       const items = [];
       for (const { personId, joinedOn, form } of rows) {
         const complete = { oldPaperId: null, clergy: null, ...form } as unknown as FormToFile;
-        items.push(await this.memberships.file(personId, complete, access, joinedOn));
+        const filed = { filedOn: joinedOn };
+        items.push(await this.memberships.file(personId, complete, access, filed));
       }
       return { items };
     });

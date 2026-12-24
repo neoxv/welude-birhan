@@ -42,7 +42,10 @@ export class MembershipController {
     const { filedOn, ...form } = filed;
     return this.duplicates.recording(async () => {
       const { id } = await this.registration.registerLearner(newcomer, access);
-      return { id, ...(await this.memberships.file(id, form, access, filedOn)) };
+      const { memberNumber } = await this.memberships.file(id, form, access, {
+        ...{ filedOn, path: 'form.' },
+      });
+      return { id, memberNumber };
     });
   }
 
@@ -58,7 +61,7 @@ export class MembershipController {
     @Body({ schema: Form }) { filedOn, ...form }: Form,
     @CurrentAccess() access: Access,
   ): Promise<FormAccepted> {
-    return this.memberships.file(id, form, access, filedOn);
+    return this.memberships.file(id, form, access, { filedOn });
   }
 
   /** Shows someone's Membership and the Forms they may file. */

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { RecordedDate } from '@wbssms/shared/calendar';
+import { isOldDate } from '@wbssms/shared/membership';
 import { forChunks } from '../../platform/database/chunks.ts';
 import { CurrentActor } from '../../platform/current-actor.ts';
 import { Clock } from '../../platform/clock.ts';
@@ -11,7 +12,6 @@ import { evidenceIn } from './evidence.ts';
 import type { ExistingMember } from './existing-members.ts';
 import { sectionNeeded } from './form-rules.ts';
 import { MemberNumbers } from './member-numbers.ts';
-import { isOldDate } from './old-dates.ts';
 import { standingOnPaper } from './standing-on-paper.ts';
 import { categoryPeriod, decision, form, membership, statusPeriod } from './tables.ts';
 
