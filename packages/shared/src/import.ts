@@ -255,7 +255,11 @@ export const OpenedImportBatch = ImportBatch.extend({ readyRows: z.array(z.int()
 export type OpenedImportBatch = z.infer<typeof OpenedImportBatch>;
 
 /** The latest first. */
-export const ImportBatches = z.object({ items: z.array(ImportBatch) });
+export const ImportBatches = z.object({
+  items: z.array(ImportBatch),
+  /** Whether it is known who the user is. If not, a row about themselves does not go back. */
+  isLinked: z.boolean(),
+});
 
 export const ImportRowsQuery = z.object({
   state: ImportRowState.optional(),

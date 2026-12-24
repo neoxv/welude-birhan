@@ -1,5 +1,4 @@
 import type { Program, Session, SessionPeople } from '@wbssms/shared/attendance';
-import type { Role } from '@wbssms/shared/identity';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import {
   checkIn,
@@ -17,7 +16,7 @@ import { HANA, moveToSection, register, YONAS } from '../support/people.ts';
 import { JUNIORS } from '../support/settings.ts';
 import { startTestSystem, type TestSystem } from '../support/system.ts';
 import { test as testAlone } from '../support/test.ts';
-import { CHILDREN, signInWith, YOUTH } from '../support/users.ts';
+import { CHILDREN, signInWith, YOUTH, signInAs } from '../support/users.ts';
 
 /** What each role reaches on the routes of attendance. */
 
@@ -57,9 +56,6 @@ beforeAll(async () => {
 });
 afterAll(() => system.stop());
 
-const signInAs = (role: Role, sectionId?: string) =>
-  signInWith(system, { role, ...(sectionId && { sectionId }) });
-
 let created = 0;
 /** Everything that someone who runs a Session asks for. */
 const running = (browser: TestClient, sessionId: string, programId: string, personId: string) => ({
@@ -95,7 +91,7 @@ test.each([
   { role: 'hr_officer' as const, managesPrograms: true },
   { role: 'attendance_operator' as const, managesPrograms: false },
 ])('$role runs every Session', async ({ role, managesPrograms }) => {
-  const browser = await signInAs(role);
+  const browser = await signInAs(system, role);
 
   for (const [name, sessionId] of Object.entries(open)) {
     const actions = running(browser, sessionId, programs[name as keyof typeof programs], yonas);
@@ -117,7 +113,7 @@ test.each([
 test.each(['system_administrator', 'records_officer', 'hr_head', 'auditor'] as const)(
   '%s reaches nothing',
   async (role) => {
-    const browser = await signInAs(role);
+    const browser = await signInAs(system, role);
 
     for (const action of Object.values(running(browser, open.youth, programs.youth, yonas))) {
       expect(answer(await action())).toEqual(refused);
@@ -141,7 +137,7 @@ test('someone who is not signed in reaches nothing', async () => {
 
 describe('a Section Head', () => {
   test('runs the Sessions of the own Section', async () => {
-    const head = await signInAs('section_head', YOUTH);
+    const head = await signInAs(system, 'section_head', YOUTH);
     const actions = running(head, open.youth, programs.youth, yonas);
 
     for (const action of ['shows', 'people', 'search', 'checksIn', 'scans'] as const) {
@@ -159,7 +155,7 @@ describe('a Section Head', () => {
   test.each(['liturgy', 'children', 'both'] as const)(
     'is refused the Session of another Program: %s',
     async (name) => {
-      const head = await signInAs('section_head', YOUTH);
+      const head = await signInAs(system, 'section_head', YOUTH);
 
       const actions = Object.values(running(head, open[name], programs[name], yonas));
       for (const action of actions) expect(answer(await action())).toEqual(refused);
@@ -185,7 +181,7 @@ describe('a Section Head', () => {
   });
 
   test('cannot find out which other Sessions, Programs and people exist', async () => {
-    const head = await signInAs('section_head', YOUTH);
+    const head = await signInAs(system, 'section_head', YOUTH);
     const unknown = crypto.randomUUID();
     const elsewhere = running(head, open.children, programs.children, yonas);
     const nowhere = running(head, unknown, unknown, yonas);
@@ -203,10 +199,10 @@ describe('a Section Head', () => {
   });
 
   test('does not meet people of another Section, even at the own Session', async () => {
-    const officer = await signInAs('hr_officer');
+    const officer = await signInAs(system, 'hr_officer');
     const id = await openSession(officer, programs.youth, { time: '12:00' });
     await checkIn(officer, id, hana);
-    const head = await signInAs('section_head', YOUTH);
+    const head = await signInAs(system, 'section_head', YOUTH);
 
     expect(await peopleAt(officer, id)).toEqual({ names: ['Yonas', 'Hana'], withheld: 0 });
     expect(await peopleAt(head, id)).toEqual({ names: ['Yonas'], withheld: 1 });
@@ -223,8 +219,8 @@ describe('a Section Head', () => {
 });
 
 test('an Attendance Operator sees names only while the Session is open', async () => {
-  const operator = await signInAs('attendance_operator');
-  const officer = await signInAs('hr_officer');
+  const operator = await signInAs(system, 'attendance_operator');
+  const officer = await signInAs(system, 'hr_officer');
   const id = await createSession(operator, programs.youth, { time: '11:30' });
 
   expect(await peopleAt(operator, id)).toEqual({ names: [], withheld: 1 });

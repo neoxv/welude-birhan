@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
 import { MAX_CARDS_IN_FILE } from '@wbssms/shared/cards';
 import { afterAll, beforeAll, expect, test } from 'vitest';
@@ -14,6 +15,8 @@ import { CHILDREN, signInWith } from '../support/users.ts';
 const TARGET_MS = 10_000;
 /** What the scanner at the door may wait for an answer. */
 const SCAN_TARGET_MS = 1_000;
+
+const hashOf = (code: string) => createHash('sha256').update(code).digest('hex');
 
 let system: TestSystem;
 let officer: TestClient;
@@ -66,7 +69,15 @@ test(
         const pages = await readCards(body, 72);
         expect(pages).toHaveLength(MAX_CARDS_IN_FILE / 10);
         const codes = pages.flatMap((page) => page.codes.map(({ text }) => text));
-        expect(new Set(codes).size).toBe(MAX_CARDS_IN_FILE);
+        // By name, so that a code which nobody was given is not taken for a mistake of the reader.
+        const issued = (await queryAsOwner(
+          system.database,
+          `SELECT encode(token_hash, 'hex') AS hash FROM cards.code WHERE cancelled_at IS NULL`,
+        )) as { hash: string }[];
+        const known = new Set(issued.map(({ hash }) => hash));
+        expect(codes.filter((code) => !known.has(hashOf(code)))).toEqual([]);
+        expect(codes.filter((code, place) => codes.indexOf(code) !== place)).toEqual([]);
+        expect(codes).toHaveLength(MAX_CARDS_IN_FILE);
       }
     }
   },

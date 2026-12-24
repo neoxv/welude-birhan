@@ -89,18 +89,17 @@ test('the database refuses to change a Member Number, whatever the application d
   const application = new pg.Client({ connectionString: system.database.applicationUrl });
   await application.connect();
   try {
-    for (const change of [
-      "member_number = 'Y190009'",
-      "joined_on = '2020-01-01'",
-      'id = gen_random_uuid()',
-    ]) {
+    for (const change of ["member_number = 'Y190009'", 'id = gen_random_uuid()']) {
       await expect(
         application.query(`UPDATE membership.membership SET ${change}`),
         change,
       ).rejects.toMatchObject({ code: '42501' });
     }
-    // An old paper may turn up later. Only a merge changes whose Membership it is.
-    await application.query("UPDATE membership.membership SET old_paper_id = '88/A'");
+    // An old paper may turn up later, and an HR Head corrects a wrong day. Only a merge changes whose
+    // Membership it is.
+    await application.query(
+      "UPDATE membership.membership SET old_paper_id = '88/A', joined_on = '2020-01-01'",
+    );
   } finally {
     await application.end();
   }
@@ -114,7 +113,7 @@ test('the application has no right to delete anything about a Membership', async
       `SELECT format('%I.%I', schemaname, tablename) AS name FROM pg_tables
        WHERE schemaname = 'membership'`,
     );
-    expect(rows).toHaveLength(8);
+    expect(rows).toHaveLength(9);
     for (const { name } of rows) {
       await expect(application.query(`DELETE FROM ${name}`)).rejects.toMatchObject({
         code: '42501',

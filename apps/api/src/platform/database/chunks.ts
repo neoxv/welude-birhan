@@ -11,12 +11,13 @@ export async function inChunks<T, R>(
   return rows;
 }
 
-/** Runs a statement for some of the items at a time. */
+/** Runs a statement for some of the items at a time. Say how many if each needs few values or none. */
 export async function forChunks<T>(
   items: readonly T[],
   statement: (some: T[]) => PromiseLike<unknown>,
+  atOnce = AT_ONCE,
 ): Promise<void> {
-  for (let start = 0; start < items.length; start += AT_ONCE) {
-    await statement(items.slice(start, start + AT_ONCE));
+  for (let start = 0; start < items.length; start += atOnce) {
+    await statement(items.slice(start, start + atOnce));
   }
 }

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import SettingsModule from '../settings/index.ts';
+import { Departures } from './departures.ts';
 import { DuplicatesController } from './duplicates.controller.ts';
 import { Duplicates } from './duplicates.ts';
 import { EditingController } from './editing.controller.ts';
@@ -44,6 +45,7 @@ import { Standings } from './standings.ts';
     MassRegistration,
     SectionPeriods,
     SectionMoves,
+    Departures,
     Family,
     Duplicates,
     NameSearch,
@@ -64,6 +66,7 @@ import { Standings } from './standings.ts';
     Registration,
     MassRegistration,
     SectionMoves,
+    Departures,
     Duplicates,
     PeopleMerge,
   ],

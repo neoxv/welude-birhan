@@ -1,9 +1,11 @@
 import { z, type ZodType } from 'zod';
 import { inFieldGroup } from './access.ts';
 import { IsoDate } from './calendar.ts';
+import { Departure } from './departures.ts';
 import { FormType, Reference } from './membership.ts';
 import { Category, Status } from './standing.ts';
-import { TypedText } from './text.ts';
+import { RecordedCorrection } from './membership-corrections.ts';
+import { Explanation } from './text.ts';
 
 /** What the school decided on paper about a Member or Learner: a Recorded Decision. */
 
@@ -17,11 +19,6 @@ export const MONTHS_AHEAD = 12;
 export const YEARS_UNTIL_END = 5;
 
 const optional = <T extends ZodType>(schema: T) => schema.nullable().default(null);
-
-/** Why, in someone's own words. In English, as is everything outside the translation files. */
-export const Explanation = TypedText.min(1)
-  .max(500)
-  .refine((text) => !/\p{Script=Ethiopic}/u.test(text), 'must be in English');
 
 const base = {
   /** The first day on which it holds. It may lie in the past, because decisions are made on paper. */
@@ -149,6 +146,8 @@ export const PossibleDecisions = z.object({
   replaces: dayOfEach,
   /** Those of `statuses` that would call off Special Regular which is still to come. */
   endsSpecialRegular: z.array(Status),
+  /** Since when they are a Candidate by age, which a Termination on that day would take back. */
+  takesBackTurning18: IsoDate.nullable(),
   /** What can be called off, whatever day was asked about. */
   planned: z.array(PlannedChange),
   /** The Category on that day. */
@@ -198,5 +197,9 @@ export type TimelineItem = z.infer<typeof TimelineItem>;
 export const Timeline = z.object({
   /** The latest first. */
   items: z.array(TimelineItem),
+  /** What was put right about the Membership, the latest first. */
+  corrections: inFieldGroup('decision_details', z.array(RecordedCorrection)),
+  /** When they left as a Learner, died or came back, the latest first. */
+  departures: inFieldGroup('decision_details', z.array(Departure)),
 });
 export type Timeline = z.infer<typeof Timeline>;

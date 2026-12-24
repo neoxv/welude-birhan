@@ -140,6 +140,13 @@ function Fields({ personId, onDone }: Props) {
   const effects = (
     <>
       {replaced && <p>{t('membership:decisions.replaces', { date: showDate(replaced) })}</p>}
+      {choice === 'terminated' && data?.takesBackTurning18 && (
+        <p>
+          {t('membership:decisions.takesBackTurning18', {
+            date: showDate(data.takesBackTurning18),
+          })}
+        </p>
+      )}
       {data?.endsSpecialRegular.some((status) => status === choice) && <EndsSpecialRegular />}
     </>
   );

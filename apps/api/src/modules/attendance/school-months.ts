@@ -124,6 +124,8 @@ export class SchoolMonths {
               isNull(session.closedAt),
               or(
                 gte(session.startsAt, overIfBegunBefore(this.clock.now())),
+                // Its attendance can still be entered from a paper list.
+                gte(session.startsAt, closedBefore),
                 waitsForOpen ? isNotNull(session.openedAt) : undefined,
               ),
             ),

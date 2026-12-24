@@ -32,6 +32,7 @@ import { NameSearch } from './name-search.ts';
 import { byName, OFFERED, People } from './people.ts';
 import { birthDateOf, changesOf, columnsOfRelative } from './person-details.ts';
 import { covers } from './section-periods.ts';
+import { relationshipsIn } from './relationships.ts';
 import { Standings } from './standings.ts';
 import { consent, familyTie, person, sectionPeriod } from './tables.ts';
 
@@ -71,7 +72,7 @@ export class Family {
    * none. Anything more about a relative is in their own profile, under the usual rules.
    */
   async of(personId: string, access: Access): Promise<FamilyAnswer> {
-    const { responsible, mutual } = await this.#relationships();
+    const { isResponsible: looksAfter, isMutual } = await relationshipsIn(this.lists);
     const ties = await this.#tiesOf(personId);
     const given = await this.database.connection
       .select()
@@ -84,11 +85,15 @@ export class Family {
     const phones = await this.#phonesOf(others);
     // Last, so that whoever is still there now was there before.
     const people = await this.people.stillThere([personId, ...others]);
+    const deaths = await this.standings.deathsOf(others);
 
     // A birth date that is corrected can turn a parent on record into a child.
     const isResponsible = (tie: Tie) =>
-      (tie.isPrimaryGuardian || responsible.includes(tie.relationshipId)) &&
-      !isMinor(people.get(tie.relativeId)!.birthDate, this.clock.today());
+      looksAfter(tie) && !isMinor(people.get(tie.relativeId)!.birthDate, this.clock.today());
+    // Whoever changes the family is told of a death anyway, if they choose that person as guardian.
+    const mayKnowOf = (id: string) =>
+      access.may('basic_details.view', people.get(id)!) ||
+      access.may('personal_details.edit', people.get(personId)!);
     const namesOf = (id: string) => {
       const { givenName, fatherName, grandfatherName } = people.get(id)!;
       return { givenName, fatherName, grandfatherName };
@@ -101,9 +106,7 @@ export class Family {
       isPrimaryGuardian: tie.isPrimaryGuardian,
     });
     // Spouses and siblings are that to each other, whichever way round they were recorded.
-    const isOfRelative = (tie: Tie) =>
-      tie.relativeId === personId &&
-      (tie.isPrimaryGuardian || !mutual.includes(tie.relationshipId));
+    const isOfRelative = (tie: Tie) => tie.relativeId === personId && !isMutual(tie);
     const sorted = <T extends { givenName: string; fatherName: string }>(list: T[]) =>
       list.sort((a, b) =>
         `${a.givenName} ${a.fatherName}`.localeCompare(`${b.givenName} ${b.fatherName}`, 'en'),
@@ -119,6 +122,7 @@ export class Family {
               ...shown(tie, otherId),
               isResponsible: isResponsible(tie),
               phones: isResponsible(tie) ? phones.get(otherId)! : null,
+              ...(mayKnowOf(otherId) && { hasDied: deaths.has(otherId) }),
             };
           }),
       ).sort((a, b) => Number(b.isPrimaryGuardian) - Number(a.isPrimaryGuardian)),
@@ -142,11 +146,9 @@ export class Family {
     seen: 'as guardian' | 'with family',
   ): Promise<void> {
     const ids = new Set([seenIds].flat());
-    const { responsible } = await this.#relationships();
+    const { isResponsible } = await relationshipsIn(this.lists);
     const ties = (await this.#tiesOf(...ids)).filter(
-      (tie) =>
-        (tie.isPrimaryGuardian || responsible.includes(tie.relationshipId)) &&
-        (ids.has(tie.relativeId) || seen === 'with family'),
+      (tie) => isResponsible(tie) && (ids.has(tie.relativeId) || seen === 'with family'),
     );
     const concerned = await this.people.byIds([...new Set(ties.map((tie) => tie.personId))]);
     await this.audit.recordEvents(
@@ -186,9 +188,11 @@ export class Family {
         phones: isMinor(birthDate, day) ? [] : phones,
       };
     });
-    for (const { id, phones: shown } of items) {
-      if (shown.length > 0) await this.recordGuardianView(id, 'as guardian');
-    }
+    const withPhones = items.filter(({ phones }) => phones.length > 0);
+    await this.recordGuardianView(
+      withPhones.map(({ id }) => id),
+      'as guardian',
+    );
     return { items };
   }
 
@@ -201,7 +205,8 @@ export class Family {
     let guardianId: string | undefined;
     const { guardian, consent: given } = family;
     if (guardian) {
-      const relationshipId = guardian.relationshipId ?? (await this.#relationships()).guardian;
+      const relationshipId =
+        guardian.relationshipId ?? (await relationshipsIn(this.lists)).guardian;
       guardianId = await this.#connect(
         personId,
         { ...guardian, relationshipId, isPrimaryGuardian: true },
@@ -292,9 +297,7 @@ export class Family {
   async requireReach(id: string, as: NewAs, access: Access): Promise<void> {
     if ((await this.reach(as, access)([id])).has(id)) return;
     if (access.sections('personal_details.view') === 'all') await this.people.require(id);
-    // The same answer whether or not there is such a person. The log knows.
-    const isReal = (await this.people.byIds([id])).has(id);
-    throw new NoAccess(['personal_details.view'], isReal ? id : undefined);
+    throw await this.#outOfReach(id);
   }
 
   /** Makes a relative responsible for the person, in place of the present primary guardian. */
@@ -327,7 +330,7 @@ export class Family {
     await this.#replacePrimaryGuardian(personId);
     await this.#save({
       ...{ personId, relativeId, isPrimaryGuardian: true },
-      relationshipId: relationshipId ?? (await this.#relationships()).guardian,
+      relationshipId: relationshipId ?? (await relationshipsIn(this.lists)).guardian,
     });
   }
 
@@ -350,12 +353,9 @@ export class Family {
 
   /** Records that a parent or guardian gave consent. */
   async consent(personId: string, { tieId, ...given }: GivenConsent): Promise<void> {
-    const { responsible } = await this.#relationships();
+    const { isResponsible } = await relationshipsIn(this.lists);
     await this.#change(personId, tieId, async (tie) => {
-      if (
-        tie.personId !== personId ||
-        !(tie.isPrimaryGuardian || responsible.includes(tie.relationshipId))
-      ) {
+      if (tie.personId !== personId || !isResponsible(tie)) {
         throw new ApiError(
           HttpStatus.BAD_REQUEST,
           'family.not_responsible',
@@ -375,7 +375,7 @@ export class Family {
    */
   async requireEssentials(personId: string): Promise<void> {
     const [known] = await this.database.connection
-      .select(knownColumns)
+      .select(knownColumns())
       .from(person)
       .where(eq(person.id, personId));
     const [lacking] = lackingEssentials(known!, this.clock.today());
@@ -486,8 +486,8 @@ export class Family {
         ? await this.#addPerson(relative)
         : await this.#choose(relative.id, personId, access);
     await this.people.lock(personId, relativeId);
-    const { responsible } = await this.#relationships();
-    if (isPrimaryGuardian || responsible.includes(relationshipId)) {
+    const { isResponsible } = await relationshipsIn(this.lists);
+    if (isResponsible({ isPrimaryGuardian, relationshipId })) {
       await this.#requireAdult(relativeId);
     }
     if (isPrimaryGuardian) {
@@ -517,12 +517,14 @@ export class Family {
         and(eq(sectionPeriod.personId, person.id), covers(this.clock.today())),
       )
       .where(and(eq(person.id, id), await this.#withinReach(access)));
-    if (!reached) {
-      // The same answer whether or not there is such a person. The log knows.
-      const isReal = (await this.people.byIds([id])).has(id);
-      throw new NoAccess(['personal_details.view'], isReal ? id : undefined);
-    }
+    if (!reached) throw await this.#outOfReach(id);
     return id;
+  }
+
+  /** The same answer whether or not there is such a person. The log knows. */
+  async #outOfReach(id: string): Promise<NoAccess> {
+    const isReal = (await this.people.byIds([id])).has(id);
+    return new NoAccess(['personal_details.view'], isReal ? id : undefined);
   }
 
   /**
@@ -532,7 +534,7 @@ export class Family {
   async #withinReach(access: Access): Promise<SQL | undefined> {
     const sections = access.sections('personal_details.view');
     if (sections === 'all') return undefined;
-    const { responsible } = await this.#relationships();
+    const { areResponsible } = await relationshipsIn(this.lists);
     const childPeriod = alias(sectionPeriod, 'child_period');
     const day = this.clock.today();
     return or(
@@ -549,7 +551,7 @@ export class Family {
             and(
               eq(familyTie.relativeId, person.id),
               isNull(familyTie.endedAt),
-              or(familyTie.isPrimaryGuardian, inArray(familyTie.relationshipId, responsible)),
+              areResponsible,
               inArray(childPeriod.sectionId, sections),
             ),
           ),
@@ -575,16 +577,14 @@ export class Family {
 
   /** Changes something about a tie, while nobody else changes the family of either person. */
   async #change(personId: string, tieId: string, change: (tie: Tie) => Promise<void>) {
-    const { mutual } = await this.#relationships();
+    const { isMutual } = await relationshipsIn(this.lists);
     await this.database.transaction(async () => {
       const find = async () => (await this.#tiesOf(personId)).find(({ id }) => id === tieId);
       const seen = await find();
       if (seen) await this.people.lock(seen.personId, seen.relativeId);
       const tie = seen && (await find());
       // A child's guardians are changed with the child, not with the guardian.
-      const isOwn =
-        tie?.personId === personId ||
-        (tie && !tie.isPrimaryGuardian && mutual.includes(tie.relationshipId));
+      const isOwn = tie?.personId === personId || (tie && isMutual(tie));
       if (!tie || !isOwn) {
         throw new ApiError(
           HttpStatus.NOT_FOUND,
@@ -659,15 +659,15 @@ export class Family {
     const { personId, relativeId } = (before ?? after)!;
     const logged = (tie: Omit<Tie, 'id'> | null) =>
       tie && { relationshipId: tie.relationshipId, isPrimaryGuardian: tie.isPrimaryGuardian };
-    for (const concerned of [personId, relativeId]) {
-      await this.audit.recordChange({
+    await this.audit.recordChanges(
+      [personId, relativeId].map((concerned) => ({
         action,
         recordType: 'family.tie',
         recordId: tieId,
         personId: concerned,
         changes: changesBetween(logged(before), logged(after), { sensitive: ['relationshipId'] }),
-      });
-    }
+      })),
+    );
   }
 
   async #saveConsent(personId: string, givenBy: string, given: NewConsent): Promise<void> {
@@ -692,13 +692,12 @@ export class Family {
    * where both are tied to the same relative, the tie that says more goes on.
    */
   async joining(one: string, other: string): Promise<JoinedTies> {
-    const { responsible } = await this.#relationships();
+    const { isResponsible } = await relationshipsIn(this.lists);
     const [ofOne, ofOther] = [await this.#tiesOf(one), await this.#tiesOf(other)];
     const isBetween = (tie: Tie) => ofOther.some(({ id }) => id === tie.id);
     if (ofOne.some(isBetween)) return { isRelated: true, ending: [], guardians: new Map() };
 
-    const weightOf = (tie: Tie) =>
-      tie.isPrimaryGuardian ? 2 : Number(responsible.includes(tie.relationshipId));
+    const weightOf = (tie: Tie) => (tie.isPrimaryGuardian ? 2 : Number(isResponsible(tie)));
     const ending = ofOne.flatMap((tie) => {
       const relative = tie.personId === one ? tie.relativeId : tie.personId;
       const double = ofOther.find((its) => [its.personId, its.relativeId].includes(relative));
@@ -759,11 +758,9 @@ export class Family {
 
   /** The ties to those for whom this person is responsible, as their parent or guardian. */
   async #lookedAfterBy(personId: string): Promise<Tie[]> {
-    const { responsible } = await this.#relationships();
+    const { isResponsible } = await relationshipsIn(this.lists);
     return (await this.#tiesOf(personId)).filter(
-      (tie) =>
-        tie.relativeId === personId &&
-        (tie.isPrimaryGuardian || responsible.includes(tie.relationshipId)),
+      (tie) => tie.relativeId === personId && isResponsible(tie),
     );
   }
 
@@ -792,18 +789,6 @@ export class Family {
       .from(person)
       .where(inArray(person.id, ids));
     return new Map(rows.map(({ id, phones }) => [id, phones]));
-  }
-
-  /** The relationships that rules know: they are fixed, so an administrator cannot retire them. */
-  async #relationships() {
-    const { relationships } = await this.lists.all();
-    const idOf = (code: string) => relationships.find((item) => item.code === code)!.id;
-    return {
-      guardian: idOf('guardian'),
-      /** Of these, the relative looks after the person, primary guardian or not. */
-      responsible: [idOf('guardian'), idOf('parent')],
-      mutual: [idOf('spouse'), idOf('sibling')],
-    };
   }
 }
 

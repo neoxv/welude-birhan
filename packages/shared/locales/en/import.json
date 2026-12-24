@@ -1,6 +1,7 @@
 {
   "title": "Import people",
   "explanation": "Volunteers type paper forms into a spreadsheet. Upload it here to see which rows are good. Nothing enters the register until a Records Officer commits the rows.",
+  "notLinked": "Your account is not linked to a person in the register yet, so the system cannot tell which row is about you. Ask a System Administrator to link it before you enter rows. Until then, leave a row about yourself to another Records Officer.",
   "template": {
     "title": "Template",
     "text": "An Excel file with an explanation of each column in English and Amharic, and the values that can be chosen. It also opens in LibreOffice and Google Sheets.",
@@ -79,8 +80,7 @@
     "state": "Result",
     "findings": "What was found",
     "nameless": "No name",
-    "nothing": "Nothing to say",
-    "pages": "Pages"
+    "nothing": "Nothing to say"
   },
   "states": {
     "ready": "Ready",
@@ -155,7 +155,7 @@
     "next": "Enter into the register",
     "confirm_one": "{{count}} row enters the register. This cannot be undone.",
     "confirm_other": "{{count}} rows enter the register, all of them or none. This cannot be undone.",
-    "mistakes": "A mistake can be corrected afterwards: details in the profile, a Status or Category by a decision of the HR Head.",
+    "mistakes": "A mistake can be corrected afterwards: details in the profile, and the Membership by the HR Head. The Member Number stays as it is.",
     "waits": "Nobody else can register people until it is done.",
     "submit_one": "Enter {{count}} row",
     "submit_other": "Enter {{count}} rows",
@@ -300,9 +300,9 @@
     "not_for_category": "This does not go with the Category. Correct one of them.",
     "not_for_status": "This does not go with the Status. Correct one of them.",
     "answers_disagree": "The answers about who is the same person do not go together. Look at them again.",
-    "needs_decision": "This person is a Learner on record already. Only the HR Head can record this Status or Category for them. Do not file the Form by hand, because it would count from today. Leave this row out. Upload the row in a new file with the Status Active, and nothing about since when, until when, the reason or the decision. If the Category is Special Regular, write Regular. If even such a row comes back, their Probation would still last, so write Probation. Commit it, and then let the HR Head record the Status or Category in the profile.",
+    "needs_decision": "This person is a Learner on record already. Only the HR Head can record this Status or Category for them. Leave this row out. File the Form by hand in the profile, with the date on the paper. Then let the HR Head record the Status or Category there.",
     "own_record": "This row is about you: your account is or was linked to this person. Another Records Officer has to save and commit it.",
-    "rows_disagree": "Another row of the same person says something else here, or nothing. Leave out the row that is wrong, then save the other one again. If the other one is in the register already, leave this one out; if this one is right, the HR Head has to correct the Membership.",
+    "rows_disagree": "Another row of the same person says something else here, or nothing. Leave out the row that is wrong, then save the other one again. If the other one is in the register already, leave this one out; if this one is right, the HR Head corrects the Membership in the profile.",
     "guardian_is_relative": "This guardian is on record as another relative of the person, such as a sister. In the profile of the person, choose $t(family:makePrimary) beside them under Family. Then save this row again.",
     "already_committed": "This row is in the register already, so nothing about it can change here.",
     "row_wrong": "This row has errors. Correct it in the spreadsheet and upload it again.",

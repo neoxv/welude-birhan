@@ -1,7 +1,7 @@
 import type { TestClient } from './client.ts';
 import { bornOn, register, YONAS } from './people.ts';
 import type { TestSystem } from './system.ts';
-import { createUser, signInWith } from './users.ts';
+import { createUser, type GrantDetails, signInWith } from './users.ts';
 
 /** Says who a user is. */
 export async function linkAccount(
@@ -15,6 +15,25 @@ export async function linkAccount(
 }
 
 /**
+ * A new user with this role whose account is linked to someone on record. If `isStill` is false, the
+ * link has been taken away again.
+ */
+export async function signInAsPerson(
+  system: TestSystem,
+  personId: string,
+  grant: GrantDetails,
+  isStill = true,
+): Promise<TestClient> {
+  const username = `person-${crypto.randomUUID().slice(0, 8)}`;
+  const { id, credentials } = await createUser(await system.signInAsAdministrator(), username, [
+    grant,
+  ]);
+  await linkAccount(system, id, personId);
+  if (!isStill) await linkAccount(system, id, null);
+  return system.signIn(credentials);
+}
+
+/**
  * An HR Head who may record decisions: someone in the register, in the Adults Section, whose account
  * is linked to them.
  */
@@ -24,12 +43,7 @@ export async function signInAsHrHead(system: TestSystem, sectionId?: string): Pr
     ...bornOn(YONAS, '1980-01-01'),
     givenName: 'Tigist',
   });
-  const username = `head-${crypto.randomUUID().slice(0, 8)}`;
-  const { id, credentials } = await createUser(await system.signInAsAdministrator(), username, [
-    { role: 'hr_head', ...(sectionId && { sectionId }) },
-  ]);
-  await linkAccount(system, id, personId);
-  return system.signIn(credentials);
+  return signInAsPerson(system, personId, { role: 'hr_head', ...(sectionId && { sectionId }) });
 }
 
 /** Decisions that have everything they need, with effect from a day. */

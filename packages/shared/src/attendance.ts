@@ -21,6 +21,10 @@ export const Programs = z.object({ items: z.array(Program) });
 /** How someone was at a Session. The first two came; the others are filled in when it closes. */
 export const AttendanceStatus = z.enum(['present', 'late', 'excused', 'absent']);
 export type AttendanceStatus = z.infer<typeof AttendanceStatus>;
+/** Whether someone came, late or not. */
+export const hasCome = (
+  status: AttendanceStatus | null | undefined,
+): status is 'present' | 'late' => status === 'present' || status === 'late';
 /** What someone is who was expected and did not come. */
 export const NotHere = AttendanceStatus.extract(['excused', 'absent']);
 export type NotHere = z.infer<typeof NotHere>;
@@ -28,11 +32,22 @@ export type NotHere = z.infer<typeof NotHere>;
 export const CheckInMethod = z.enum(['name', 'card']);
 export type CheckInMethod = z.infer<typeof CheckInMethod>;
 
-/** Why someone is checked in by name instead of with their Member Card. */
-export const CheckInReason = z.enum(['forgotten', 'lost', 'no_card', 'not_readable']);
+/** Why someone is on record by name instead of with their Member Card. */
+export const CheckInReason = z.enum([
+  'forgotten',
+  'lost',
+  'no_card',
+  'not_readable',
+  /** They were entered later from a paper list. */
+  'paper_list',
+]);
 export type CheckInReason = z.infer<typeof CheckInReason>;
 
 const TimeOfDay = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'must be a time such as 09:30');
+
+/** What an operator can say at the door. */
+export const DoorReason = CheckInReason.exclude(['paper_list']);
+export type DoorReason = z.infer<typeof DoorReason>;
 
 /** One Session, or a weekly series of them. The date and time are those at the school. */
 export const NewSessions = z.object({
@@ -89,6 +104,21 @@ export type SessionsQuery = z.infer<typeof SessionsQuery>;
 export const SessionDetails = Session.extend({
   /** How many on the Roster have no record yet. Null for an open Program, which has no Roster. */
   missing: z.int().nullable(),
+  /**
+   * The last day on which its attendance can be entered from a paper list. Null while it can be taken
+   * at the door, once it is closed, and when it is too late.
+   */
+  canEnterUntil: IsoDate.nullable(),
+  /** Since when and by whom the attendance is or was entered from a paper list. */
+  enteredLater: z
+    .object({
+      at: z.iso.datetime(),
+      /** The username. */
+      by: z.string(),
+      /** Null for whoever may not correct attendance. */
+      reason: z.string().nullable(),
+    })
+    .nullable(),
   /** Null until it is closed. */
   closing: z
     .object({
@@ -108,7 +138,12 @@ export type SessionDetails = z.infer<typeof SessionDetails>;
  * All that check-in shows of a person, as they were on the day of the Session. The Member Number is
  * null for a Learner. Category and Status are not for operators.
  */
-export const Attendee = PersonSummary.omit({ isLearner: true, category: true, status: true });
+export const Attendee = PersonSummary.omit({
+  isLearner: true,
+  isFormerLearner: true,
+  category: true,
+  status: true,
+});
 export type Attendee = z.infer<typeof Attendee>;
 
 export const AttendanceRecord = z.object({
@@ -169,6 +204,8 @@ export const SessionPeople = z.object({
           ifMissing: NotHere.nullable(),
           /** The first one first. */
           made: z.array(Correction),
+          /** Whether the user is or was linked to this person. Then another officer corrects it. */
+          isOwn: z.boolean(),
         })
         .optional(),
     }),
@@ -196,8 +233,19 @@ export const FoundPeople = z.object({
 });
 export type FoundPeople = z.infer<typeof FoundPeople>;
 
-export const CheckInByName = z.object({ personId: z.uuid(), reason: CheckInReason });
+export const CheckInByName = z.object({ personId: z.uuid(), reason: DoorReason });
 export type CheckInByName = z.infer<typeof CheckInByName>;
+
+/** Why the attendance of a past Session is entered from a paper list. */
+export const NewLaterEntry = z.object({ reason: TypedText.min(1).max(500) });
+export type NewLaterEntry = z.infer<typeof NewLaterEntry>;
+
+/** Someone on that list. */
+export const EnteredPerson = z.object({
+  personId: z.uuid(),
+  status: AttendanceStatus.extract(['present', 'late']),
+});
+export type EnteredPerson = z.infer<typeof EnteredPerson>;
 
 export const CheckedIn = z.object({
   person: Attendee,
@@ -222,6 +270,7 @@ export const CardRefusal = z.enum([
   'card_unknown',
   'card_cancelled',
   'member_terminated',
+  'learner_has_left',
   'not_registered',
 ]);
 export type CardRefusal = z.infer<typeof CardRefusal>;

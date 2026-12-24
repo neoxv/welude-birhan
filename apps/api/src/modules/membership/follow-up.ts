@@ -4,6 +4,7 @@ import { daysAfter, isApproximate, isMinor, mayBe18BornBy, turns18 } from '@wbss
 import {
   type AgesUnlikeCategory,
   type BirthDatesToReview,
+  type ChildrenWithoutGuardian,
   type PeopleOutsideSection,
   type PeopleTurned18,
   PROBATION_NOTICE_DAYS,
@@ -15,12 +16,11 @@ import { alias } from 'drizzle-orm/pg-core';
 import { Clock } from '../../platform/clock.ts';
 import { coversDay } from '../../platform/database/covers-day.ts';
 import { Database } from '../../platform/database/database.ts';
+import { pageOf } from '../../platform/pages.ts';
 import { People, PeopleByAge, type PersonOnDay } from '../people/index.ts';
 import { fitsCategory, youngBornAfter } from './form-rules.ts';
 import { Memberships } from './memberships.ts';
 import { membership, statusPeriod } from './tables.ts';
-
-const PAGE_SIZE = 50;
 
 /** Those who still owe a Permanent Form. */
 const BEFORE_REGULAR: readonly Category[] = ['child', 'candidate'];
@@ -86,6 +86,12 @@ export class FollowUp {
         !fitsCategory({ category: category!, cameByAge: byAge.has(id) }, birthDate!, day),
     );
     return pageOf(unlike, page);
+  }
+
+  /** Children whom nobody on record can answer for, because their primary guardian has died. */
+  async guardians(access: Access, page: number): Promise<ChildrenWithoutGuardian> {
+    const sections = access.sections('follow_up.guardians');
+    return pageOf(await this.peopleByAge.withoutGuardian(sections, this.clock.today()), page);
   }
 
   /** A Probation without a fixed length, as after the first semester, has no day to be reviewed on. */
@@ -168,9 +174,3 @@ type KnownPerson = PersonOnDay & { birthDate: NonNullable<PersonOnDay['birthDate
 /** Whether only an officer can say that this Member is 18. */
 const needsReview = ({ category, birthDate }: KnownPerson): boolean =>
   category === 'child' && isApproximate(birthDate);
-
-const pageOf = <T>(all: readonly T[], page: number) => ({
-  items: all.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
-  total: all.length,
-  pageSize: PAGE_SIZE,
-});

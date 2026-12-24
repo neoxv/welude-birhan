@@ -31,7 +31,7 @@ import {
   yearsOf,
 } from './decision-rules.ts';
 import { Memberships } from './memberships.ts';
-import { Periods, statusPeriods } from './periods.ts';
+import { isTakenBackBy, Periods, statusPeriods } from './periods.ts';
 import { Plans } from './plans.ts';
 import { decision as decisionTable } from './tables.ts';
 
@@ -116,6 +116,8 @@ export class Decisions {
       earliestTermination: moment
         ? [moment.status.earliest!, moment.mayLeaveFrom ?? ''].sort().at(-1)!
         : null,
+      takesBackTurning18:
+        (!blockedBy && categories.find((period) => isTakenBackBy(period, on))?.startsOn) || null,
       replaces: {
         status: moment?.status.replaces ?? null,
         category: moment?.category.replaces ?? null,
@@ -238,7 +240,7 @@ export class Decisions {
 
 type Said = Omit<
   typeof decisionTable.$inferSelect,
-  'id' | 'membershipId' | 'recordedAt' | 'recordedBy'
+  'id' | 'membershipId' | 'recordedAt' | 'recordedBy' | 'correctedIn'
 >;
 
 /** The decision in the columns of its row. */

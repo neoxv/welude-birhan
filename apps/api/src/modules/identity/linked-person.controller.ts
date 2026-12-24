@@ -33,7 +33,7 @@ export class LinkedPersonController {
   @Post('linkable-people/search')
   @Returns(LinkablePeople)
   async find(@Body({ schema: LinkablePeopleSearch }) { name }: LinkablePeopleSearch) {
-    return { items: await this.people.named(name) };
+    return { items: await this.people.anyoneNamed(name) };
   }
 
   /** Links another user's account to their own record in the register, or takes the link away. */

@@ -1,7 +1,17 @@
 import type { FormType } from '@wbssms/shared/membership';
+import type { CorrectedFact, CorrectionKind } from '@wbssms/shared/membership-corrections';
 import type { Category, Status } from '@wbssms/shared/standing';
 import { and, eq, isNull } from 'drizzle-orm';
-import { boolean, date, integer, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import {
+  boolean,
+  date,
+  integer,
+  jsonb,
+  pgSchema,
+  text,
+  timestamp,
+  uuid,
+} from 'drizzle-orm/pg-core';
 
 const schema = pgSchema('membership');
 
@@ -42,6 +52,10 @@ export const form = schema.table('form', {
   bylawsAccepted: boolean('bylaws_accepted'),
   churchEducation: text('church_education'),
   decisionReference: text('decision_reference'),
+  /** Whether an HR Head still has to compare its date with the paper. See `OldDates`. */
+  isDateToCheck: boolean('is_date_to_check').notNull().default(false),
+  /** The correction that set it aside, as in the tables below. Then it counts for nothing any more. */
+  correctedIn: uuid('corrected_in'),
 });
 
 export const categoryPeriod = schema.table('category_period', {
@@ -55,6 +69,7 @@ export const categoryPeriod = schema.table('category_period', {
   decisionId: uuid('decision_id'),
   /** See `Period` in `platform/database/periods.ts`. */
   replacedBy: uuid('replaced_by'),
+  correctedIn: uuid('corrected_in'),
 });
 
 export const statusPeriod = schema.table('status_period', {
@@ -69,6 +84,7 @@ export const statusPeriod = schema.table('status_period', {
   formId: uuid('form_id'),
   decisionId: uuid('decision_id'),
   replacedBy: uuid('replaced_by'),
+  correctedIn: uuid('corrected_in'),
 });
 
 export const decision = schema.table('decision', {
@@ -87,6 +103,20 @@ export const decision = schema.table('decision', {
   recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
   /** The account. Null if it was recorded before this was stored. */
   recordedBy: uuid('recorded_by'),
+  correctedIn: uuid('corrected_in'),
+});
+
+/** What an HR Head put right, because it had been copied wrongly from the papers. */
+export const correction = schema.table('correction', {
+  id: uuid('id').primaryKey(),
+  membershipId: uuid('membership_id').notNull(),
+  kind: text('kind').$type<CorrectionKind>().notNull(),
+  reason: text('reason').notNull(),
+  /** The old and the new value of each fact. */
+  changes: jsonb('changes').$type<CorrectedFact[]>().notNull(),
+  recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
+  /** The account. */
+  recordedBy: uuid('recorded_by').notNull(),
 });
 
 /** A decision that was called off before it began: for a reason, or because of another decision. */

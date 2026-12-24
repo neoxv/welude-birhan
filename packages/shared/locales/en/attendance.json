@@ -53,7 +53,7 @@
     "title": "Session",
     "notOpenYet": "Nobody can be checked in before the Session is open.",
     "opensLater": "The Session can be opened from {{from}} until {{until}}.",
-    "neverOpened": "The Session was not opened. That could be done until {{until}}. Nobody is recorded as Absent, and nothing more has to be done.",
+    "neverOpened": "The Session was not opened. That could be done until {{until}}. Nobody is recorded as Absent.",
     "over": "Attendance could be taken until {{until}}. The Session is still open. Close it, so that whoever did not come is recorded.",
     "open": "Open the Session",
     "counts": "How many have come",
@@ -85,6 +85,22 @@
     "repeat": "{{name}} was already recorded on {{time}} and is not counted again.",
     "suspended": "This Member is Suspended. Tell an HR Officer that they came."
   },
+  "laterEntry": {
+    "title": "Enter the attendance later",
+    "possible": "Until the end of {{day}}, an HR Officer can enter who came, for example from a paper list.",
+    "explanation": "For example after a power cut, from a paper list. Enter everyone who came, and then close the Session: whoever is missing becomes Absent or Excused. The page and the log show that it was entered later.",
+    "reason": "Why it is entered later",
+    "reasonHint": "Your name and this reason stay on record.",
+    "reasonMissing": "Say why, in at most 500 letters",
+    "submit": "Begin",
+    "search": "Enter from the paper list",
+    "found_one": "{{count}} person found. Choose them to enter them.",
+    "found_other": "{{count}} people found. Choose one to enter them.",
+    "how": "How did {{name}} come?",
+    "until": "Enter everyone on the paper list until the end of {{day}}. Then close the Session, so that whoever did not come is recorded.",
+    "entered": "Entered later by {{username}}, since {{time}}.",
+    "because": "Entered later by {{username}}, since {{time}}: {{reason}}"
+  },
   "scanner": {
     "open": "Scan cards",
     "title": "Scan cards: {{program}}",
@@ -113,6 +129,7 @@
       "card_unknown": "This is not a Member Card of the school. Check the person in by name.",
       "card_cancelled": "This card has been cancelled. Ask for the new card, or check the person in by name.",
       "member_terminated": "The Membership is Terminated. Ask them to speak to an HR Officer.",
+      "learner_has_left": "This Learner has left the school. Ask them to speak to an HR Officer.",
       "not_registered": "This person is neither a Learner nor a Member. Ask them to register first.",
       "no_access": "You may not check in this person. The card may be from another Section."
     },
@@ -133,6 +150,7 @@
         "card_unknown": "Not a Member Card",
         "card_cancelled": "Cancelled card",
         "member_terminated": "Terminated",
+        "learner_has_left": "Former Learner",
         "not_registered": "Not registered"
       }
     }
@@ -156,6 +174,7 @@
     "title": "Corrections",
     "action": "Correct",
     "start": "Correct",
+    "own": "Your own record: another officer corrects it.",
     "correct": "Correct {{name}}",
     "corrected": "{{status}} (corrected)",
     "nothing": "No record",
@@ -206,7 +225,8 @@
     "forgotten": "Forgot the card",
     "lost": "Lost the card",
     "no_card": "Has no card yet",
-    "not_readable": "The card cannot be scanned"
+    "not_readable": "The card cannot be scanned",
+    "paper_list": "From the paper list"
   },
   "fields": {
     "name": "Name",
@@ -225,6 +245,7 @@
     "program_created": "Program created",
     "session_created": "Session set up",
     "session_opened": "Session opened",
+    "entry_begun": "Attendance entered later from a paper list",
     "person_checked_in": "Person checked in",
     "people_searched": "People searched by name",
     "session_closed": "Session closed",
@@ -250,8 +271,14 @@
     "session_not_open": "The Session is not open, so nobody can be found or checked in.",
     "too_early": "It is too early to take attendance at this Session.",
     "too_late": "The time to take attendance at this Session is over.",
+    "not_over": "Attendance can still be taken at the door. Open the Session and check people in.",
+    "already_closed": "The Session is closed already, so nothing can be entered. Correct what is wrong instead.",
+    "entry_begun": "Somebody has already begun to enter the attendance. Load the page again.",
+    "entry_not_begun": "Say first why the attendance is entered later. Load the page again.",
+    "entry_too_late": "It is too late to enter the attendance of this Session. It would be locked by now.",
     "not_registered": "This person is neither a Learner nor a Member, so they cannot be checked in. Ask them to register first.",
     "member_terminated": "This person's Membership is Terminated, so they cannot be checked in. Ask them to speak to an HR Officer.",
+    "learner_has_left": "This Learner has left the school, so they cannot be checked in. Ask them to speak to an HR Officer.",
     "not_begun": "The Session has not begun yet, so it cannot be closed.",
     "cannot_close": "Only an open Session can be closed. This one was not opened, or somebody has already closed it.",
     "session_not_closed": "The Session has not been closed yet, so there is nothing to correct.",

@@ -59,6 +59,7 @@ test('a new guardian is a Person, neither Learner nor Member', async ({ system }
       relationshipId: await relationship(officer, 'Guardian'),
       isPrimaryGuardian: true,
       isResponsible: true,
+      hasDied: false,
       phones: ['+251933000001'],
     },
   ]);

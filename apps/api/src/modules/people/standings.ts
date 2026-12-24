@@ -1,7 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { IsoDate, RecordedDate } from '@wbssms/shared/calendar';
 import type { Category, Status } from '@wbssms/shared/standing';
-import { type SQL, sql, type SQLWrapper } from 'drizzle-orm';
+import { inArray, type SQL, sql, type SQLWrapper } from 'drizzle-orm';
+import { Database } from '../../platform/database/database.ts';
+import { inChunks } from '../../platform/database/chunks.ts';
+import { departure } from './tables.ts';
 
 /**
  * Gives a query with the standing of every Member on a day: the columns `person_id`,
@@ -19,8 +22,11 @@ export type NumberSource = SQL;
 /** Whether someone's Category today is one that people of this birth date have. */
 export type AgeRule = (personId: string, birthDate: RecordedDate) => Promise<boolean>;
 
-/** The day on which each of these people died, of those who are recorded as dead. */
-export type Deaths = (personIds: readonly string[]) => Promise<Map<string, IsoDate>>;
+/** Gives a query with every Member who is recorded as dead: the columns `person_id` and `died_on`. */
+export type DeathSource = () => Promise<SQL>;
+
+/** What follows for a Membership from a birth date that has been corrected. */
+export type BirthCorrected = (personId: string) => Promise<void>;
 
 /**
  * What a Membership says about people. It belongs to the membership module, which depends on this one
@@ -33,15 +39,35 @@ export class Standings {
   #source: StandingSource | undefined;
   #numbers: NumberSource | undefined;
   #ageRule: AgeRule | undefined;
-  #deaths: Deaths | undefined;
+  #deaths: DeathSource | undefined;
+  #birthCorrected: BirthCorrected | undefined;
+
+  constructor(@Inject(Database) private readonly database: Database) {}
 
   /** Called once, in the constructor of a service of the membership module. */
-  register(source: StandingSource, numbers: NumberSource, ageRule: AgeRule, deaths: Deaths): void {
+  register(
+    source: StandingSource,
+    numbers: NumberSource,
+    ageRule: AgeRule,
+    deaths: DeathSource,
+  ): void {
     if (this.#source) throw new Error('The standing of people is registered twice');
     this.#source = source;
     this.#numbers = numbers;
     this.#ageRule = ageRule;
     this.#deaths = deaths;
+  }
+
+  /** Called once, like `register`, by the service that knows what turning 18 means. */
+  onBirthCorrected(follow: BirthCorrected): void {
+    if (this.#birthCorrected) throw new Error('Two services follow a corrected birth date');
+    this.#birthCorrected = follow;
+  }
+
+  /** Call it in the transaction that corrects a birth date, once it is stored. */
+  async birthCorrected(personId: string): Promise<void> {
+    if (!this.#birthCorrected) throw new Error('No module follows a corrected birth date');
+    await this.#birthCorrected(personId);
   }
 
   /** To join as `standing`, on `standing.person_id`. */
@@ -68,10 +94,28 @@ export class Standings {
 
   /** When these people died, as far as anyone recorded it. Leaves out everyone else. */
   async deathsOf(personIds: readonly string[]): Promise<Map<string, IsoDate>> {
+    const deaths = await this.deaths();
+    const found = await inChunks(personIds, (some) =>
+      this.database.connection
+        .select({ id: sql<string>`person_id`, diedOn: sql<IsoDate>`min(died_on)::text` })
+        .from(sql`(${deaths}) AS deaths`)
+        .where(inArray(sql`person_id`, some))
+        .groupBy(sql`person_id`),
+    );
+    return new Map(found.map(({ id, diedOn }) => [id, diedOn]));
+  }
+
+  /** Everyone who is recorded as dead, to join in a query: the columns `person_id` and `died_on`. */
+  async deaths(): Promise<SQL> {
     if (!this.#deaths) throw new Error('No module has registered the standing of people');
-    return this.#deaths(personIds);
+    return sql`${await this.#deaths()} UNION ALL ${diedAsLearner}`;
   }
 }
+
+/** Everyone who died as a Learner, in the same columns. */
+const diedAsLearner = sql`
+  SELECT person_id, starts_on AS died_on FROM ${departure}
+  WHERE kind = 'died' AND mistake_reason IS NULL`;
 
 /** The columns of the join, to select or to filter by. All are null for whoever is not a Member. */
 export const standing = {

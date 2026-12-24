@@ -56,7 +56,7 @@ test('people by id, as they were on a day', async () => {
 
   const names = { givenName: 'Hana', fatherName: 'Dawit', grandfatherName: 'Alemu' };
   const birthDate = HANA.personal.birthDate;
-  const none = { memberNumber: null, category: null, status: null };
+  const none = { isFormerLearner: false, memberNumber: null, category: null, status: null };
   expect(await ask('2026-12-20')).toEqual([
     { id: hana, ...names, birthDate, sectionId: CHILDREN, isLearner: true, ...none },
   ]);

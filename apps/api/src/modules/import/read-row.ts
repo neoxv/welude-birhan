@@ -1,9 +1,9 @@
 import { type IsoDate, monthsAfter, type RecordedDate } from '@wbssms/shared/calendar';
-import { Explanation, YEARS_UNTIL_END } from '@wbssms/shared/decisions';
+import { YEARS_UNTIL_END } from '@wbssms/shared/decisions';
 import type { ImportColumn, ImportDate } from '@wbssms/shared/import';
 import { Reference } from '@wbssms/shared/membership';
 import { type Names, NewPerson, PersonName, PhoneNumber } from '@wbssms/shared/people';
-import { EnglishText } from '@wbssms/shared/text';
+import { EnglishText, Explanation } from '@wbssms/shared/text';
 import type { ExistingMember } from '../membership/index.ts';
 import { Cells } from './cells.ts';
 import type { Offers } from './offers.ts';

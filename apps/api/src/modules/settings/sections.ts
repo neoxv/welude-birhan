@@ -153,15 +153,15 @@ export class Sections {
       await this.database.connection
         .insert(ageBand)
         .values(bands.map((band) => ({ ...band, startsOn })));
-      for (const { sectionId, changes } of changedBands(before, bands)) {
-        await this.audit.recordChange({
+      await this.audit.recordChanges(
+        changedBands(before, bands).map(({ sectionId, changes }) => ({
           action: 'settings.age_band_planned',
           recordType: 'settings.section',
           recordId: sectionId,
           changes,
           details: { startsOn },
-        });
-      }
+        })),
+      );
       return { startsOn, bands };
     });
   }
@@ -187,15 +187,15 @@ export class Sections {
       }
       const before = await this.#bandsBefore(startsOn);
       await this.database.connection.delete(ageBand).where(eq(ageBand.startsOn, startsOn));
-      for (const { sectionId, changes } of changedBands(withdrawn, before)) {
-        await this.audit.recordChange({
+      await this.audit.recordChanges(
+        changedBands(withdrawn, before).map(({ sectionId, changes }) => ({
           action: 'settings.age_band_withdrawn',
           recordType: 'settings.section',
           recordId: sectionId,
           changes,
           details: { startsOn },
-        });
-      }
+        })),
+      );
     });
   }
 

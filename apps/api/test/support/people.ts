@@ -85,6 +85,9 @@ export const bornOn = (person: typeof YONAS, date: string, precision = 'day') =>
   personal: { ...person.personal, birthDate: { date, precision } },
 });
 
+/** Yonas with another name, so that several can be told apart. */
+export const named = (givenName: string) => ({ ...YONAS, givenName });
+
 /** Moves a person to another Section from a day on, as a new HR Head. */
 export async function moveToSection(
   system: TestSystem,

@@ -341,7 +341,10 @@ export class CommitPlanner {
       }
       if (joining) {
         const { birthDate, sectionId } = checked;
-        members.push({ personId: id, member: joining.member, birthDate, sectionId, row });
+        members.push({
+          ...{ personId: id, member: joining.member, birthDate, sectionId, row },
+          wasLearner: false,
+        });
       }
     }
     return isDone;
@@ -419,8 +422,9 @@ export class CommitPlanner {
       // Nothing about them changes, except that a Learner can become the Member they are on paper.
       if (member && !memberNumber && !joined.has(personId)) {
         const checked = this.#rules.member(member, { birthDate, sectionId });
-        const problems =
-          checked.problems.length > 0
+        const problems = onRecord.person.isFormerLearner
+          ? [{ column: null, code: 'membership.learner_has_left' }]
+          : checked.problems.length > 0
             ? checked.problems
             : this.#rules.learner(checked.member, birthDate!);
         if (problems.length > 0) {
@@ -436,7 +440,10 @@ export class CommitPlanner {
           continue;
         }
         joined.set(personId, row);
-        members.push({ personId, member: checked.member, birthDate: birthDate!, sectionId, row });
+        members.push({
+          ...{ personId, member: checked.member, birthDate: birthDate!, sectionId, row },
+          wasLearner: true,
+        });
       }
       const from = joined.get(personId);
       settled.push({

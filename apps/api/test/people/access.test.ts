@@ -1,17 +1,24 @@
-import type { Role } from '@wbssms/shared/identity';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { auditEntries } from '../support/audit.ts';
 import { answered, bornOn, HANA, moveToSection, register, YONAS } from '../support/people.ts';
 import { JUNIORS } from '../support/settings.ts';
 import { startTestSystem, type TestSystem } from '../support/system.ts';
 import { test as testAlone } from '../support/test.ts';
-import { CHILDREN, signInWith, YOUTH } from '../support/users.ts';
+import { CHILDREN, signInWith, YOUTH, signInAs } from '../support/users.ts';
 
 /** What each role reaches on the routes about people. */
 
 const refused = [403, 'app.no_access'];
 const basic = [
-  ...['category', 'fatherName', 'givenName', 'grandfatherName', 'id', 'isLearner'],
+  ...[
+    'category',
+    'fatherName',
+    'givenName',
+    'grandfatherName',
+    'id',
+    'isFormerLearner',
+    'isLearner',
+  ],
   ...['memberNumber', 'sectionId', 'status'],
 ];
 const personal = [...basic, 'contact', 'missing', 'personal', 'work'].sort();
@@ -31,16 +38,13 @@ describe('each role', () => {
   });
   afterAll(() => system.stop());
 
-  const signInAs = (role: Role, sectionId?: string) =>
-    signInWith(system, { role, ...(sectionId && { sectionId }) });
-
   test.each([
     { role: 'system_administrator' as const, sees: basic, logged: 0, registers: false },
     { role: 'records_officer' as const, sees: personal, logged: 1, registers: true },
     { role: 'hr_officer' as const, sees: personal, logged: 1, registers: true },
     { role: 'hr_head' as const, sees: personal, logged: 1, registers: false },
   ])('$role sees everyone', async ({ role, sees, logged, registers }) => {
-    const browser = await signInAs(role);
+    const browser = await signInAs(system, role);
     const views = async () =>
       (await auditEntries(system, 'people.child_details_viewed')).filter(
         ({ person_id }) => person_id === hana,
@@ -70,7 +74,7 @@ describe('each role', () => {
   });
 
   test.each(['attendance_operator', 'auditor'] as const)('%s sees nobody', async (role) => {
-    const browser = await signInAs(role);
+    const browser = await signInAs(system, role);
 
     for (const { status, body } of [
       await browser.get('/api/people'),
@@ -90,7 +94,7 @@ describe('each role', () => {
   });
 
   test('section_head sees only the own Section, with personal details', async () => {
-    const browser = await signInAs('section_head', CHILDREN);
+    const browser = await signInAs(system, 'section_head', CHILDREN);
 
     const { items, total } = (await browser.get('/api/people')).body;
     expect(items.map(({ givenName }: { givenName: string }) => givenName)).toEqual(['Hana']);
@@ -110,7 +114,7 @@ describe('each role', () => {
   });
 
   test('an officer of one Section registers and sees people only there', async () => {
-    const officer = await signInAs('records_officer', CHILDREN);
+    const officer = await signInAs(system, 'records_officer', CHILDREN);
 
     const id = await register(officer, { ...HANA, givenName: 'Liya' });
     expect((await officer.get(`/api/people/${id}`)).body.contact.phones).toEqual(['+251922000001']);
@@ -142,7 +146,7 @@ describe('each role', () => {
       { role: 'section_head', sectionId: CHILDREN },
       { role: 'records_officer', sectionId: YOUTH },
     );
-    const junior = await register(await signInAs('records_officer'), {
+    const junior = await register(await signInAs(system, 'records_officer'), {
       ...HANA,
       givenName: 'Ruth',
       sectionId: JUNIORS,
@@ -168,7 +172,7 @@ describe('each role', () => {
   });
 
   test('someone limited to a Section cannot find out who else exists', async () => {
-    const browser = await signInAs('section_head', CHILDREN);
+    const browser = await signInAs(system, 'section_head', CHILDREN);
     const refusals = async () => (await auditEntries(system, 'identity.access_refused')).length;
     const before = await refusals();
 
@@ -180,7 +184,7 @@ describe('each role', () => {
   });
 
   test('an unknown person is not found', async () => {
-    const browser = await signInAs('hr_head');
+    const browser = await signInAs(system, 'hr_head');
     const { status, body } = await browser.get(`/api/people/${crypto.randomUUID()}`);
     expect([status, body.code]).toEqual([404, 'people.person_not_found']);
     expect((await browser.get('/api/people/someone')).status).toBe(400);

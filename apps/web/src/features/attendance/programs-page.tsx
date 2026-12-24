@@ -4,6 +4,7 @@ import { type FormEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { request } from '../../api.ts';
 import { sectionsQuery, useSettingNames } from '../../school.ts';
+import { Choices } from '../../ui/choices.tsx';
 import { Button } from '../../ui/button.tsx';
 import { Choice } from '../../ui/choice.tsx';
 import { Failure } from '../../ui/failure.tsx';
@@ -111,11 +112,10 @@ function ProgramForm({ onBegin, onAdded }: FormProps) {
       {isOpen ? (
         <p className={styles.soft}>{t('attendance:programs.openHint')}</p>
       ) : (
-        <fieldset
-          className={styles.choices}
+        <Choices
+          legend={t('attendance:fields.sectionIds')}
           aria-describedby={wrong.sections ? 'sections-error' : undefined}
         >
-          <legend>{t('attendance:fields.sectionIds')}</legend>
           <p className={styles.soft}>{t('attendance:programs.chosenHint')}</p>
           {sections.error && (
             <Failure error={sections.error} onRetry={() => void sections.refetch()} />
@@ -133,7 +133,7 @@ function ProgramForm({ onBegin, onAdded }: FormProps) {
           <p id="sections-error" className={styles.error} aria-live="polite">
             {wrong.sections && t('attendance:programs.sectionsMissing')}
           </p>
-        </fieldset>
+        </Choices>
       )}
       {add.error && <Failure error={add.error} />}
       <Button type="submit" look="main" busy={add.isPending}>

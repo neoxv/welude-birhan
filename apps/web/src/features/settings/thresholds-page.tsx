@@ -8,6 +8,7 @@ import { Failure } from '../../ui/failure.tsx';
 import { Notice } from '../../ui/notice.tsx';
 import { Page } from '../../ui/page.tsx';
 import { TextField } from '../../ui/text-field.tsx';
+import { Warning } from '../../ui/warning.tsx';
 import { thresholdsQuery, useSettingsChange } from './settings.ts';
 import styles from './settings.module.css';
 
@@ -32,9 +33,13 @@ function ThresholdsForm({ thresholds }: { thresholds: Thresholds }) {
   const { t } = useTranslation();
   const [wrong, setWrong] = useState<PropertyKey[]>([]);
   const [done, setDone] = useState<string>();
+  const [lockingDays, setLockingDays] = useState<number>();
   const save = useSettingsChange((values: Thresholds) =>
     request(Thresholds, 'PATCH', '/settings/thresholds', values),
   );
+
+  const typedDays = Thresholds.shape.lockingDays.safeParse(lockingDays);
+  const unlocks = typedDays.success && typedDays.data > thresholds.lockingDays;
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -73,11 +78,23 @@ function ThresholdsForm({ thresholds }: { thresholds: Thresholds }) {
                 defaultValue={thresholds[name]}
                 hint={range}
                 error={wrong.includes(name) ? range : undefined}
+                onChange={
+                  name === 'lockingDays'
+                    ? ({ target }) => setLockingDays(wholeNumber(target.value))
+                    : undefined
+                }
               />
             );
           })}
         </section>
       ))}
+      <div aria-live="polite">
+        {unlocks && (
+          <Warning>
+            <p>{t('settings:thresholds.unlocks', { days: lockingDays })}</p>
+          </Warning>
+        )}
+      </div>
       <Button type="submit" look="main" busy={save.isPending}>
         {t('settings:form.save')}
       </Button>

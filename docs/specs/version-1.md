@@ -1,6 +1,6 @@
 # WBSSMS version 1: register and attendance
 
-Status: agreed on 23 December 2026.
+Status: agreed on 23 December 2026. What the school added on 24 December 2026 is marked so: stories 111 and following, and the rules under "Additions of 24 December 2026".
 
 Sources: SRS v2.0 (27 Oct 2026), the sitemap and the wireframe. Where this spec and the SRS differ, this spec wins; every difference is listed under Further Notes. Terms follow `GLOSSARY.md`.
 
@@ -163,6 +163,15 @@ The interface is in English by default, with Amharic as an option, and dates use
 109. As a staff user, I want to switch between English and Amharic, so that I can work in the language I prefer.
 110. As a staff user, I want Ethiopian dates in both languages with a Gregorian option, so that dates match the church's calendar.
 
+### Added on 24 December 2026
+
+111. As an HR Head, I want to correct what was copied wrongly from the papers of a Membership, with a reason, so that a slip of the pen does not stay for ever.
+112. As a Records Officer, I want to file an old paper Form with the date on it, so that the Member Number and the history are right.
+113. As an HR Head, I want a list of old dates that one officer entered alone, so that I can compare them with the papers.
+114. As an HR Officer, I want to enter the attendance of a past Session from a paper list, with a reason, so that a power cut does not leave a gap.
+115. As an HR Officer, I want to record that a Learner has left the school or died, so that nobody expects them at a Session.
+116. As an HR Officer, I want to record that a Learner who had left is back, so that they keep the same record and history.
+
 ## Implementation Decisions
 
 ### Architecture
@@ -227,6 +236,42 @@ The interface is in English by default, with Amharic as an option, and dates use
 - The HR Head can call off a change that has not begun, with a reason. What was planned stays on record. Until it begins, only HR Officers and HR Heads see it.
 - Special Regular requires more than 20 years of prior Regular Membership, in Ethiopian years. The time after a termination does not count. If a later decision leaves too few years for a move that has not begun, that move is called off.
 
+### Additions of 24 December 2026
+
+**Correcting a Membership.** An HR Head can correct, with a reason, what was copied wrongly: the old paper ID, the day of joining, the day since when someone is Regular, what a Form says, including its type and the "not verified" mark, and a change of Category that never happened.
+
+- What follows from the corrected fact is worked out again by the rules for Forms and decisions: Category, Status, Probation and the years for Special Regular. Everything else on record stays.
+- The Member Number stays, also if the year of joining changes.
+- A correction is refused if something that has begun, such as a leave or Special Regular, would not have been possible. What is only planned is called off instead.
+- An old paper ID that somebody else has is accepted once the HR Head confirms that the school gave it twice.
+- The old values, the reason and who corrected them stay on record. HR Officers and HR Heads see them on the timeline.
+- Nobody corrects their own Membership: the rule is the same as for decisions.
+
+**The date on the paper.** A Form filed by hand counts from the date on the paper. Unless the officer changes it, that is today.
+
+- The year in the Member Number, the Probation and the day since when someone is Regular follow from this date. So does turning 18: an adult can file the Child Form of their childhood.
+- The date is never in the future, and not before what is on record for the Membership. The age that a Form needs is the age on that day.
+- A date is old if it lies in an earlier Ethiopian year than the day on which it was entered. Old dates count at once. The HR Head has a list of them: of Forms filed by hand, and of imported rows about someone who was a Learner on record already.
+- The HR Head marks each one as compared with the paper, or corrects it. Nobody marks their own, and an account that is linked to nobody marks none.
+
+**Attendance entered later.** If a Session was not opened within 12 hours after it began, or was left open, an HR Officer can enter who came from a paper list, with a reason.
+
+- This is possible until the day on which the Session would lock if it had been closed on its own day, so seven days later by default. A closed or Locked Session is never opened again. A month is stored for Auditors only after that day.
+- The officer says who came, in time or late. Then the Session is closed as usual, and everyone is judged by its own day.
+- The page of the Session shows since when and by whom it was entered later. HR Officers also see the reason. The audit log names it.
+- Nobody enters their own attendance.
+
+**Learners who leave.** An HR Officer can record that a Learner has left the school or died, with the day and the reason. This is not a Status, because only Members have one.
+
+- From that day on they are a former Learner: on no Roster, in no total or follow-up list, without a card to print, and not checked in. What was recorded before stays, and so does every closed Session.
+- The day is not in the future, and not before the registration or before what was recorded last.
+- Someone who has left can come back, from a day after they left. Someone who left can be recorded as having died since. Whatever was recorded by mistake can be taken back with a reason, and then counts on no day.
+- A former Learner files no Form, by hand or in an import, until it is on record that they are back.
+- A guardian who died as a Learner counts like any guardian who has died: the child has nobody who can answer. One who has only left stays a guardian.
+- Two records are not joined while one is of a former Learner and the other of somebody who still belongs to the school.
+- Everyone who sees the person sees that they are a former Learner. The day, the reason, and whether they died are for those who see the reasons of decisions.
+- Nobody records this about themselves.
+
 ### Duplicates and merging
 
 - Matching uses the name key, birth year, and own or guardian phone. A probable match blocks saving until resolved.
@@ -245,10 +290,14 @@ Permissions combine role, scope, action and field group. The API enforces them a
 | Resolve and merge duplicates | – | Yes | – | – | – | – | – |
 | Import | – | Upload, commit | Upload | – | – | – | – |
 | Record decisions | – | – | – | Yes | – | – | – |
+| Correct a Membership | – | – | – | Yes | – | – | – |
+| Check old dates of Forms | – | – | – | Yes | – | – | – |
+| Record that Learners leave | – | – | Yes | – | – | – | – |
 | Reasons and references of decisions | – | – | View | View | – | – | – |
 | Cards | – | Yes | Yes | – | – | – | – |
 | Programs | – | – | Yes | – | – | – | – |
 | Sessions and check-in | – | – | Yes | – | Yes | Section | – |
+| Enter past attendance | – | – | Yes | – | – | – | – |
 | Reports and export | – | Yes | Yes | Yes | – | Section | Totals only |
 | Audit log | – | – | – | – | – | – | View |
 | Users and settings | Yes | – | – | – | – | – | Setting history |

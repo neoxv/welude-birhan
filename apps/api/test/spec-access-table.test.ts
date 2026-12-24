@@ -6,13 +6,17 @@ import {
   closeSession,
   createProgram,
   createSession,
+  enterLater,
+  enterPerson,
   findByName,
   openSession,
 } from './support/attendance.ts';
 import type { TestClient, TestResponse } from './support/client.ts';
+import { answerToCorrection } from './support/corrections.ts';
 import { decide, leave, record, signInAsHrHead, suspension } from './support/decisions.ts';
+import { checkOldDate } from './support/follow-up.ts';
 import { comparisonOf, merge } from './support/merging.ts';
-import { file, PERMANENT_FORM, registerMember } from './support/membership.ts';
+import { file, membershipOf, PERMANENT_FORM, registerMember } from './support/membership.ts';
 import { answered, HANA, register, YONAS } from './support/people.ts';
 import { check, peopleFile, tryToCommit, YONAS_ROW } from './support/spreadsheets.ts';
 import { startTestSystem, type TestSystem } from './support/system.ts';
@@ -170,6 +174,27 @@ const recordDecision: Attempt = async (user, { newcomer, sectionId }) => {
   const { id } = await registerMember(officer, newcomer(), form);
   return isAllowed(await decide(user, id, leave('2026-12-20', '2027-02-01')));
 };
+let paperIds = 0;
+const correctMembership: Attempt = async (user, { person }) => {
+  const correction = { kind: 'paper_id', oldPaperId: `X/${(paperIds += 1)}` };
+  const [status, code] = await answerToCorrection(user, person, correction);
+  const mayLook = await user.get(`/api/people/${person}/membership/corrections`);
+  const isCorrected = isAllowed({ status, body: { code } } as TestResponse);
+  expect(isAllowed(mayLook)).toBe(isCorrected);
+  return isCorrected;
+};
+const checkDate: Attempt = async (user, { newcomer, sectionId }) => {
+  const form = sectionId === CHILDREN ? { type: 'child' } : PERMANENT_FORM;
+  const old = { ...form, filedOn: '2025-10-01' };
+  const { id } = await registerMember(officer, newcomer(), old);
+  const [{ id: formId }] = (await membershipOf(officer, id)).membership.forms;
+  const list = await user.get('/api/follow-up/old-dates');
+  const isListed =
+    list.status === 200 && list.body.items.some((one: { id: string }) => one.id === id);
+  const isChecked = isAllowed(await checkOldDate(user, formId));
+  expect(isListed).toBe(isChecked);
+  return isChecked;
+};
 const seeReasons: Attempt = async (user, { person }) => {
   const response = await user.get(`/api/people/${person}/timeline`);
   if (!isAllowed(response)) return false;
@@ -249,6 +274,26 @@ const commit = async (user: TestClient) => {
 };
 const imports = (mayUpload: boolean, mayCommit: boolean) => async (user: TestClient) => {
   expect([await upload(user), await commit(user)]).toEqual([mayUpload, mayCommit]);
+};
+const recordLeaving: Attempt = async (user, { newcomer }) =>
+  isAllowed(
+    await user.post(`/api/people/${await register(officer, newcomer())}/departures`, {
+      ...{ kind: 'left', startsOn: '2026-12-20', reason: 'Moved away' },
+    }),
+  );
+const enterPast: Attempt = async (user, { person, programId }) => {
+  // Attendance could be taken until 12 hours after it began, so until a minute after now.
+  const time = `00:${String((minutes += 1)).padStart(2, '0')}`;
+  const id = await createSession(officer, programId, { time });
+  system.clock.advance({ minutes: 60 });
+  try {
+    const mayBegin = isAllowed(await enterLater(user, id));
+    if (!mayBegin) await enterLater(officer, id);
+    expect(isAllowed(await enterPerson(user, id, person))).toBe(mayBegin);
+    return mayBegin;
+  } finally {
+    system.clock.advance({ minutes: -60 });
+  }
 };
 const saveNames = async (user: TestClient) =>
   isAllowed(await user.post('/api/reports/members/list/file', { format: 'csv' }));
@@ -343,6 +388,18 @@ const meanings: Record<string, Record<string, (user: TestClient) => Promise<void
     Yes: reaches([recordDecision, 'everywhere']),
     '–': reaches([recordDecision, 'nowhere']),
   },
+  'Correct a Membership': {
+    Yes: reaches([correctMembership, 'everywhere']),
+    '–': reaches([correctMembership, 'nowhere']),
+  },
+  'Check old dates of Forms': {
+    Yes: reaches([checkDate, 'everywhere']),
+    '–': reaches([checkDate, 'nowhere']),
+  },
+  'Record that Learners leave': {
+    Yes: reaches([recordLeaving, 'everywhere']),
+    '–': reaches([recordLeaving, 'nowhere']),
+  },
   'Reasons and references of decisions': {
     View: reaches([seeReasons, 'everywhere']),
     '–': reaches([seeReasons, 'nowhere']),
@@ -359,6 +416,10 @@ const meanings: Record<string, Record<string, (user: TestClient) => Promise<void
     Yes: reaches([runSession, 'everywhere']),
     Section: reaches([runSession, 'own Section']),
     '–': reaches([runSession, 'nowhere']),
+  },
+  'Enter past attendance': {
+    Yes: reaches([enterPast, 'everywhere']),
+    '–': reaches([enterPast, 'nowhere']),
   },
   'Reports and export': {
     Yes: reports('everywhere', true, true),

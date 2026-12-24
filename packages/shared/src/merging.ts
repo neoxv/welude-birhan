@@ -172,8 +172,13 @@ export const MergeComparison = z.object({
   reasons: z.array(DuplicateReason),
   /** An officer decided earlier that they are two people. */
   isDecidedNotDuplicate: z.boolean(),
-  /** Why this user cannot join them: one of them is the user, or they are each other's family. */
-  blockedBy: z.enum(['own_record', 'related']).nullable(),
+  /** Whether the pair is in the list of those who may be the same, where HR Heads find it. */
+  isListed: z.boolean(),
+  /**
+   * Why this user cannot join them: one of them is the user, or they are each other's family, or one
+   * is a former Learner and the other still belongs to the school.
+   */
+  blockedBy: z.enum(['own_record', 'related', 'one_has_left']).nullable(),
   /** Whether this user may join them, as long as nothing else is in the way. */
   mayJoin: z.boolean(),
   /** What this user has to decide as an HR Head. Null for everyone else, who only get `needsHrHead`. */

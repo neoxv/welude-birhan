@@ -14,6 +14,7 @@ import { Page } from '../../ui/page.tsx';
 import { PartForm } from '../../ui/part-form.tsx';
 import { OnlyOwnSections } from '../duplicates/duplicate-question.tsx';
 import { useAccess } from '../identity/session.ts';
+import { peopleKey } from '../people/people.ts';
 import { PersonSearch } from '../people/person-search.tsx';
 import { HrHeadForm } from './hr-head-form.tsx';
 import { MergeForm } from './merge-form.tsx';
@@ -160,6 +161,31 @@ function Comparison({ pair, onDone }: ComparisonProps) {
   );
 }
 
+/** Lets a Records Officer send a pair to the HR Heads that they do not find by themselves. */
+function AskHrHead({ pair, isListed }: { pair: Pair; isListed: boolean }) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const ask = useMutation({
+    mutationFn: () => command('POST', '/duplicate-pairs/hr-head-request', pair),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: peopleKey }),
+  });
+  return (
+    <div className={styles.part}>
+      <Notice>{ask.isSuccess ? t('merging:ask.done') : undefined}</Notice>
+      {isListed && !ask.isSuccess && <p>{t('merging:ask.listed')}</p>}
+      {!isListed && !ask.isSuccess && (
+        <>
+          <p>{t('merging:ask.explanation')}</p>
+          {ask.error && <Failure error={ask.error} />}
+          <Button busy={ask.isPending} onClick={() => ask.mutate()}>
+            {t('merging:ask.submit')}
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
+
 function Compared({ comparison, pair, onDone }: ComparisonProps & { comparison: MergeComparison }) {
   const { t } = useTranslation();
   const [isDecided, setIsDecided] = useState(false);
@@ -169,6 +195,7 @@ function Compared({ comparison, pair, onDone }: ComparisonProps & { comparison: 
     mutationFn: () => command('POST', '/duplicate-pairs/not-duplicate', pair),
     onSuccess: () => onDone(t('merging:notSame.done', names)),
   });
+  const canAsk = mayJoin && !blockedBy && outcome.needsHrHead && !question;
   const canJoin = mayJoin && !blockedBy && !outcome.needsHrHead;
   const isRight = sides.findIndex(({ id }) => id === outcome.standingOf);
 
@@ -188,11 +215,14 @@ function Compared({ comparison, pair, onDone }: ComparisonProps & { comparison: 
       <Notice>{isDecided ? t('merging:hrHead.done') : undefined}</Notice>
       {comparison.isDecidedNotDuplicate && <p>{t('merging:notSame.already')}</p>}
       {blockedBy === 'own_record' && <p>{t('merging:blocked.own_record')}</p>}
-      {blockedBy === 'related' && <p>{t('merging:errors.related')}</p>}
+      {(blockedBy === 'related' || blockedBy === 'one_has_left') && (
+        <p>{t(`merging:errors.${blockedBy}`)}</p>
+      )}
       {outcome.needsHrHead && !question && <p>{t('merging:errors.hr_head_needed')}</p>}
+      {canAsk && <AskHrHead pair={pair} isListed={comparison.isListed} />}
       {isRight >= 0 && <p>{t('merging:hrHead.settled', { number: isRight + 1 })}</p>}
       {!mayJoin && !outcome.needsHrHead && <p>{t('merging:blocked.role')}</p>}
-      {mayJoin && !comparison.isDecidedNotDuplicate && (
+      {mayJoin && (!comparison.isDecidedNotDuplicate || comparison.isListed) && (
         <div className={styles.part}>
           <p>{t('merging:notSame.explanation')}</p>
           {notSame.error && <Failure error={notSame.error} />}

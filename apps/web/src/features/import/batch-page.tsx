@@ -15,6 +15,7 @@ import { Button } from '../../ui/button.tsx';
 import { Facts } from '../../ui/facts.tsx';
 import { Failure } from '../../ui/failure.tsx';
 import { Page } from '../../ui/page.tsx';
+import { Pages } from '../../ui/pages.tsx';
 import { Table } from '../../ui/table.tsx';
 import { useAccess } from '../identity/session.ts';
 import { CommitBar } from './commit-bar.tsx';
@@ -205,19 +206,7 @@ function Rows({ batch: { id, counts }, chosen: chosenRows, onChoose }: RowsProps
           ]}
         />
       )}
-      {pages > 1 && (
-        <nav aria-label={t('import:rows.pages')} className={styles.pages}>
-          {Array.from({ length: pages }, (_, index) => index + 1).map((page) => (
-            <Link
-              key={page}
-              to={addressOf(chosen.state, page)}
-              aria-current={page === chosen.page ? 'page' : undefined}
-            >
-              {page}
-            </Link>
-          ))}
-        </nav>
-      )}
+      <Pages page={chosen.page} pages={pages} addressOf={(page) => addressOf(chosen.state, page)} />
     </section>
   );
 }

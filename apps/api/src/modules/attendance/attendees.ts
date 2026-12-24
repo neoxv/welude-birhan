@@ -1,18 +1,19 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Access, Permission } from '@wbssms/shared/access';
-import type {
-  AttendanceStatus,
-  Correction,
-  FoundPeople,
-  NotHere,
-  Program,
-  Session,
-  SessionDetails,
-  SessionPeople,
+import {
+  type Correction,
+  type FoundPeople,
+  type NotHere,
+  type Program,
+  type Session,
+  type SessionDetails,
+  type SessionPeople,
+  hasCome,
 } from '@wbssms/shared/attendance';
 import { dateInAddisAbaba, type IsoDate } from '@wbssms/shared/calendar';
 import { Clock } from '../../platform/clock.ts';
 import { AuditTrail } from '../audit/index.ts';
+import { LinkedPeople } from '../identity/index.ts';
 import { People, type PersonOnDay } from '../people/index.ts';
 import { coversProgram } from './programs.ts';
 import { attendanceRecordFrom, type KeptRecord, Records } from './records.ts';
@@ -23,10 +24,14 @@ const SEARCH_LIMIT = 20;
 /**
  * The Roster rule: whether someone in one of the Program's Sections is expected at its Sessions, and
  * so Absent if they do not come. Special Regular Members may not attend regular programs and Honorary
- * Members need not, but both can be checked in if they come. Learners have no Category or Status.
+ * Members need not, but both can be checked in if they come. Learners have no Category or Status, but may have
+ * left.
  */
-const isExpected = ({ category, status }: PersonOnDay): boolean =>
-  status !== 'terminated' && category !== 'special_regular' && category !== 'honorary';
+const isExpected = ({ isFormerLearner, category, status }: PersonOnDay): boolean =>
+  !isFormerLearner &&
+  status !== 'terminated' &&
+  category !== 'special_regular' &&
+  category !== 'honorary';
 
 /**
  * What someone is who did not come to a Session, as they were on its day. Null for whoever is not on
@@ -40,8 +45,6 @@ export function ifMissing(
   if (!isInSection || !isExpected(person)) return null;
   return person.status === 'on_leave' ? 'excused' : 'absent';
 }
-
-const hasCome = (status: AttendanceStatus): boolean => status === 'present' || status === 'late';
 
 /** Someone who is expected at a Session or on record there. */
 interface PersonAt {
@@ -64,10 +67,19 @@ export class Attendees {
     @Inject(AuditTrail) private readonly audit: AuditTrail,
     @Inject(People) private readonly people: People,
     @Inject(Records) private readonly records: Records,
+    @Inject(LinkedPeople) private readonly linkedPeople: LinkedPeople,
   ) {}
 
   /** The Session, with how many on its Roster have no record, or how it closed. */
-  async details(session: FoundSession, access: Access): Promise<SessionDetails> {
+  async details(found: FoundSession, access: Access): Promise<SessionDetails> {
+    const mayCorrect = coversProgram(access, 'attendance.correct', found.program);
+    const session = {
+      ...found,
+      enteredLater: found.enteredLater && {
+        ...found.enteredLater,
+        reason: mayCorrect ? found.enteredLater.reason : null,
+      },
+    };
     if (!session.closing) {
       const missing = (await this.everyoneAt(session, this.#rosterDay(session, access))).filter(
         ({ isExpected, record }) => isExpected && !record,
@@ -78,7 +90,7 @@ export class Attendees {
         closing: null,
       };
     }
-    const notHere = await this.#notHere(session, access);
+    const notHere = await this.#notHere(found, access);
     return {
       ...session,
       missing: session.program.sectionIds && 0,
@@ -179,6 +191,7 @@ export class Attendees {
         )
       : await this.everyoneAt(session, this.#rosterDay(session, access));
     const visible = everyone.filter(({ person }) => mayName(person));
+    const own = await this.linkedPeople.own();
     // To whoever may see the Section, someone hidden belongs to another one now. If they came, they
     // count as any guest does. That they did not is no longer about this Section.
     const isLeftOut = ({ record }: PersonAt) =>
@@ -190,7 +203,11 @@ export class Attendees {
         ...{ person, isExpected },
         record: record?.status ? attendanceRecordFrom(record) : null,
         ...(mayCorrect(person) && {
-          corrections: { ifMissing: ifMissing(person, session.program), made: corrections },
+          corrections: {
+            ifMissing: ifMissing(person, session.program),
+            made: corrections,
+            isOwn: own.has(person.id),
+          },
         }),
       })),
       withheld: everyone.filter((one) => !mayName(one.person) && !isLeftOut(one)).length,
@@ -207,7 +224,7 @@ export class Attendees {
     access: Access,
     permission: Permission = 'sessions.run',
   ): Promise<FoundPeople> {
-    const found = await this.people.withName(name, {
+    const found = await this.people.registeredNamed(name, {
       day: dayOf(session),
       sections: access.sections(permission),
       limit: SEARCH_LIMIT + 1,

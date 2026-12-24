@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { MergePeriod } from '@wbssms/shared/merging';
-import { eq, inArray, or } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or } from 'drizzle-orm';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
 import {
@@ -18,16 +18,16 @@ import {
   plansToKeep,
   type Recorded,
 } from '../../platform/database/joined-periods.ts';
-import { type Period, withoutPlans } from '../../platform/database/periods.ts';
-import { regularTime } from './decision-rules.ts';
+import { byOwner, type Period, withoutPlans } from '../../platform/database/periods.ts';
+import { regularTime, withoutBrokenPlans } from './decision-rules.ts';
 import { type CategoryPeriod, Periods, type StatusPeriod } from './periods.ts';
 import { Plans } from './plans.ts';
 import {
   calledOff,
   categoryPeriod,
+  correction,
   decision,
   form,
-  isOf,
   membership,
   statusPeriod,
 } from './tables.ts';
@@ -36,6 +36,9 @@ interface Timeline {
   categories: CategoryPeriod[];
   statuses: StatusPeriod[];
 }
+type CallingOff = Omit<typeof calledOff.$inferSelect, 'reason' | 'decisionReference'> & {
+  membershipId: string;
+};
 /** The Membership of one of the two, with the periods that count. */
 interface Side extends Timeline {
   row: typeof membership.$inferSelect;
@@ -62,14 +65,39 @@ export class MembershipMerge {
     @Inject(Plans) private readonly plans: Plans,
   ) {}
 
-  /** What an HR Head has to know before the two are joined, and may have to decide. */
-  async question(one: string, other: string) {
-    const sides = await this.#sidesOf([one, other]);
+  /**
+   * What an HR Head has to know before each of these pairs is joined, and may have to decide. In the
+   * order of the pairs, of which there can be hundreds after an import.
+   */
+  async questions(pairs: readonly (readonly [string, string])[]) {
+    const sides = new Map(
+      (await this.#sidesOf([...new Set(pairs.flat())])).map((side) => [side.row.personId, side]),
+    );
+    const ids = [...sides.values()].map(({ row }) => row.id);
+    const decisions = byOwner(ids, await this.#decisionsOf(...ids), (made) => made.membershipId);
+    const callingsOff = byOwner(ids, await this.#callingsOff(...ids), (off) => off.membershipId);
+    const corrections = byOwner(ids, await this.#correctionsOf(ids), (one) => one.membershipId);
+    return pairs.map((pair) =>
+      this.#questionAbout(
+        pair.flatMap((id) => sides.get(id) ?? []),
+        { decisions, callingsOff, corrections },
+      ),
+    );
+  }
+
+  #questionAbout(
+    sides: Side[],
+    of: {
+      decisions: ReadonlyMap<string, (typeof decision.$inferSelect)[]>;
+      callingsOff: ReadonlyMap<string, CallingOff[]>;
+      corrections: ReadonlyMap<string, { id: string; recordedBy: string }[]>;
+    },
+  ) {
     const today = this.clock.today();
     const recorded: Recorded[] = [];
     for (const { row } of sides) {
       const { personId } = row;
-      const decisions = await this.#decisionsOf(row.id);
+      const decisions = of.decisions.get(row.id)!;
       const isPlan = (id: string) =>
         decisions.some((made) => made.id === id && made.startsOn > today);
       recorded.push(
@@ -79,7 +107,11 @@ export class MembershipMerge {
           recordedBy,
           isPlan: isPlan(id),
         })),
-        ...(await this.#callingsOff(row.id))
+        ...of.corrections
+          .get(row.id)!
+          .map(({ id, recordedBy }) => ({ id, personId, recordedBy, isPlan: false })),
+        ...of.callingsOff
+          .get(row.id)!
           // The other ones follow from a decision, which is there itself.
           .filter(({ becauseOf }) => !becauseOf)
           .map(({ id, recordedBy, decisionId }) => ({
@@ -160,9 +192,11 @@ export class MembershipMerge {
       { categories: other?.categories ?? [], statuses: other?.statuses ?? [] },
     ];
     if (all) {
+      const categories = [...all.holding.categories, ...all.other.categories];
+      const statuses = [...all.holding.statuses, ...all.other.statuses];
       return [
-        ...covering([...all.holding.categories, ...all.other.categories]).map(ofCategory),
-        ...covering([...all.holding.statuses, ...all.other.statuses]).map(ofStatus),
+        ...covering(categories).map(ofCategory),
+        ...covering(withoutBrokenPlans(statuses, categories, today).periods).map(ofStatus),
       ];
     }
     const shown = <T extends Period>(periods: readonly T[]) =>
@@ -221,7 +255,7 @@ export class MembershipMerge {
       await this.#save(other, after.other);
       const kept = firstOf(both).row;
       const { id: otherId, oldPaperId } = both.find(({ row }) => row !== kept)!.row;
-      for (const table of [categoryPeriod, statusPeriod, form, decision]) {
+      for (const table of [categoryPeriod, statusPeriod, form, decision, correction]) {
         await connection
           .update(table)
           .set({ membershipId: kept.id })
@@ -274,14 +308,19 @@ export class MembershipMerge {
 
   /** The Memberships of these people, as many as have one. */
   async #sidesOf(personIds: readonly string[], said = NOTHING_SAID): Promise<Side[]> {
+    const rows = await this.database.connection
+      .select()
+      .from(membership)
+      .where(and(inArray(membership.personId, [...personIds]), isNull(membership.mergedInto)));
+    const byPerson = new Map(rows.map((row) => [row.personId, row]));
+    const ids = rows.map(({ id }) => id);
+    const categories = await this.periods.categoriesOf(ids);
+    const statuses = await this.periods.statusesOf(ids);
     const sides: Side[] = [];
     for (const personId of personIds) {
-      const [row] = await this.database.connection.select().from(membership).where(isOf(personId));
+      const row = byPerson.get(personId);
       if (!row) continue;
-      const stored = {
-        categories: await this.periods.categories(row.id),
-        statuses: await this.periods.statuses(row.id),
-      };
+      const stored = { categories: categories.get(row.id)!, statuses: statuses.get(row.id)! };
       sides.push({ row, stored, ...(await this.#counting(row.id, stored, said)) });
     }
     return sides;
@@ -323,10 +362,19 @@ export class MembershipMerge {
       .where(inArray(decision.membershipId, membershipIds));
   }
 
-  #callingsOff(membershipId: string) {
+  #correctionsOf(membershipIds: string[]) {
+    const { id, membershipId, recordedBy } = correction;
+    return this.database.connection
+      .select({ id, membershipId, recordedBy })
+      .from(correction)
+      .where(inArray(membershipId, membershipIds));
+  }
+
+  #callingsOff(...membershipIds: string[]) {
     return this.database.connection
       .select({
         id: calledOff.id,
+        membershipId: decision.membershipId,
         decisionId: calledOff.decisionId,
         becauseOf: calledOff.becauseOf,
         recordedAt: calledOff.recordedAt,
@@ -334,7 +382,7 @@ export class MembershipMerge {
       })
       .from(calledOff)
       .innerJoin(decision, eq(decision.id, calledOff.decisionId))
-      .where(eq(decision.membershipId, membershipId));
+      .where(inArray(decision.membershipId, membershipIds));
   }
 }
 

@@ -2,12 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { daysAfter, type IsoDate } from '@wbssms/shared/calendar';
 import type { Category, Status } from '@wbssms/shared/standing';
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
 import {
+  byOwner,
   isReplaced,
   type Period,
+  placeFor,
   stepsBetween,
   withChange,
   withChangeBeforePlans,
@@ -39,8 +41,23 @@ export type NewStatuses = readonly [NewStatus, ...NewStatus[]];
  * Whether the person became a Candidate by turning 18. No paper says so, and it holds only for someone
  * who was still a Member then.
  */
-export const isByAge = ({ category, formId, decisionId }: CategoryPeriod): boolean =>
+export const isByAge = ({
+  category,
+  formId,
+  decisionId,
+}: Pick<CategoryPeriod, 'category' | 'formId' | 'decisionId'>): boolean =>
   category === 'candidate' && !formId && !decisionId;
+
+/** The same in a query of `category_period`. */
+export const areByAge = and(
+  eq(categoryPeriod.category, 'candidate'),
+  isNull(categoryPeriod.formId),
+  isNull(categoryPeriod.decisionId),
+)!;
+
+/** Whether the person turned 18 as a Member after this day, on which they had left as it turns out. */
+export const isTakenBackBy = (period: CategoryPeriod, leftOn: IsoDate): boolean =>
+  isByAge(period) && !isReplaced(period) && period.startsOn > leftOn;
 
 /** What led to a period. A decision counts from the first day of what it says. */
 export type Source = { formId: string; filedOn: IsoDate } | { decisionId: string };
@@ -56,28 +73,48 @@ export class Periods {
     @Inject(Clock) private readonly clock: Clock,
   ) {}
 
-  /** All Categories on record, the first one first. */
+  /** All Categories on record, the first one first. Without what a correction set aside. */
   async categories(membershipId: string): Promise<CategoryPeriod[]> {
+    return (await this.categoriesOf([membershipId])).get(membershipId)!;
+  }
+
+  /** The same of several Memberships, by their ids. */
+  async categoriesOf(membershipIds: readonly string[]): Promise<Map<string, CategoryPeriod[]>> {
     const found = await this.database.connection
       .select({ period: categoryPeriod, ...days })
       .from(categoryPeriod)
       .leftJoin(form, eq(form.id, categoryPeriod.formId))
       .leftJoin(decision, eq(decision.id, categoryPeriod.decisionId))
-      .where(eq(categoryPeriod.membershipId, membershipId))
+      .where(
+        and(
+          inArray(categoryPeriod.membershipId, [...membershipIds]),
+          isNull(categoryPeriod.correctedIn),
+        ),
+      )
       .orderBy(asc(categoryPeriod.startsOn));
-    return found.map(onRecord);
+    return byOwner(membershipIds, found.map(onRecord), ({ membershipId }) => membershipId);
   }
 
   /** All Statuses on record, the first one first. */
   async statuses(membershipId: string): Promise<StatusPeriod[]> {
+    return (await this.statusesOf([membershipId])).get(membershipId)!;
+  }
+
+  /** The same of several Memberships, by their ids. */
+  async statusesOf(membershipIds: readonly string[]): Promise<Map<string, StatusPeriod[]>> {
     const found = await this.database.connection
       .select({ period: statusPeriod, ...days })
       .from(statusPeriod)
       .leftJoin(form, eq(form.id, statusPeriod.formId))
       .leftJoin(decision, eq(decision.id, statusPeriod.decisionId))
-      .where(eq(statusPeriod.membershipId, membershipId))
+      .where(
+        and(
+          inArray(statusPeriod.membershipId, [...membershipIds]),
+          isNull(statusPeriod.correctedIn),
+        ),
+      )
       .orderBy(asc(statusPeriod.startsOn));
-    return found.map(onRecord);
+    return byOwner(membershipIds, found.map(onRecord), ({ membershipId }) => membershipId);
   }
 
   /** Gives the Membership a Category from this day on. It may also come by age, without any paper. */
@@ -104,9 +141,7 @@ export class Periods {
    */
   async undoComingOfAge(membershipId: string, after: IsoDate, decisionId: string): Promise<void> {
     const before = await this.categories(membershipId);
-    const change = before.find(
-      (period) => isByAge(period) && !isReplaced(period) && period.startsOn > after,
-    );
+    const change = before.find((period) => isTakenBackBy(period, after));
     if (!change) return;
     await this.saveCategories(
       membershipId,
@@ -115,6 +150,19 @@ export class Periods {
         period.id === change.id ? { ...period, replacedBy: decisionId } : period,
       ),
     );
+  }
+
+  /**
+   * Takes back that someone turned 18, because their birth date was wrong. The change stays on record
+   * as one that nothing replaced. Gives the Category that they have again.
+   */
+  async takeBackComingOfAge(membershipId: string): Promise<CategoryPeriod> {
+    const before = await this.categories(membershipId);
+    const change = before.find((period) => isByAge(period) && !isReplaced(period))!;
+    const after = withoutChange(before, change.changeId);
+    await this.saveCategories(membershipId, before, after);
+    const today = this.clock.today();
+    return placeFor(after, today, today).present!;
   }
 
   /**
@@ -133,6 +181,18 @@ export class Periods {
         ? withChangeBeforePlans(before, change, today, endsWithoutForm)
         : withChange(before, change, today),
     );
+  }
+
+  /** Keeps what these periods said, but as something that a correction showed never to have been so. */
+  async setAside(periods: readonly { id: string }[], correctionId: string): Promise<void> {
+    if (periods.length === 0) return;
+    const ids = periods.map(({ id }) => id);
+    for (const table of [categoryPeriod, statusPeriod]) {
+      await this.database.connection
+        .update(table)
+        .set({ endsOn: sql`${table.startsOn} - 1`, correctedIn: correctionId })
+        .where(inArray(table.id, ids));
+    }
   }
 
   /** Stores the state that a calculation has led to. */

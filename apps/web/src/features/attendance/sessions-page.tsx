@@ -9,7 +9,7 @@ import { Notice } from '../../ui/notice.tsx';
 import { Page } from '../../ui/page.tsx';
 import { SelectField } from '../../ui/select-field.tsx';
 import { Table } from '../../ui/table.tsx';
-import { programsQuery, useStateNames, weekQuery } from './attendance.ts';
+import { leftOpenQuery, programsQuery, useStateNames, weekQuery } from './attendance.ts';
 import styles from './attendance.module.css';
 import { LeftOpen } from './left-open.tsx';
 
@@ -18,12 +18,31 @@ export interface JustCreated {
   created: number;
 }
 
-/** The Sessions of one week. The address holds the week and the filters. */
 export function SessionsPage() {
+  const { t } = useTranslation();
+  const { state } = useLocation() as { state: JustCreated | null };
+  const { isPending } = useQuery(leftOpenQuery);
+
+  return (
+    <Page
+      title={t('attendance:sessions.title')}
+      actions={<Link to="/attendance/sessions/new">{t('attendance:sessions.add')}</Link>}
+    >
+      <Notice>
+        {state ? t('attendance:sessions.created', { count: state.created }) : undefined}
+      </Notice>
+      <LeftOpen />
+      {/* Not before those above, which would push the week away from under the pointer. */}
+      {isPending ? <p>{t('app:loading')}</p> : <Week />}
+    </Page>
+  );
+}
+
+/** The Sessions of one week. The address holds the week and the filters. */
+function Week() {
   const { t } = useTranslation();
   const { today, showDate, showMoment } = useDates();
   const [parameters, setParameters] = useSearchParams();
-  const { state } = useLocation() as { state: JustCreated | null };
   const asked = IsoDate.safeParse(parameters.get('week')).data;
   const monday = startOfWeek(asked ?? today);
   const { data, error, refetch } = useQuery(weekQuery(monday));
@@ -45,14 +64,7 @@ export function SessionsPage() {
   const toWeek = (day: IsoDate) => `?${changed('week', day)}`;
 
   return (
-    <Page
-      title={t('attendance:sessions.title')}
-      actions={<Link to="/attendance/sessions/new">{t('attendance:sessions.add')}</Link>}
-    >
-      <Notice>
-        {state ? t('attendance:sessions.created', { count: state.created }) : undefined}
-      </Notice>
-      <LeftOpen />
+    <>
       <nav aria-label={t('attendance:sessions.weeks')} className={styles.links}>
         <Link to={toWeek(daysAfter(monday, -7))}>{t('attendance:sessions.previous')}</Link>
         <Link to={toWeek(startOfWeek(today))}>{t('attendance:sessions.thisWeek')}</Link>
@@ -120,6 +132,6 @@ export function SessionsPage() {
           ]}
         />
       )}
-    </Page>
+    </>
   );
 }

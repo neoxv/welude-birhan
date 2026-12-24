@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ScanResult, type SessionDetails } from '@wbssms/shared/attendance';
+import { ScanResult, type SessionDetails, hasCome } from '@wbssms/shared/attendance';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { request } from '../../../api.ts';
 import { sessionQuery, sessionsKey } from '../attendance.ts';
@@ -83,7 +83,7 @@ export function useScans(sessionId: string, isConnected: boolean) {
       if (result.outcome === 'refused') return play(result.record ? 'repeat' : 'refused');
       const { isRepeat, isSuspended, record } = result;
       play(isSuspended ? 'suspended' : isRepeat ? 'repeat' : 'checkedIn');
-      if (isRepeat || (record.status !== 'present' && record.status !== 'late')) return;
+      if (isRepeat || !hasCome(record.status)) return;
       // Counted at once. An answer that is still on the way may be from before this scan.
       const { status } = record;
       await queryClient.cancelQueries({ queryKey });

@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { auditEntries } from '../support/audit.ts';
 import type { TestClient } from '../support/client.ts';
+import { corrected } from '../support/corrections.ts';
 import {
   callOff,
   leave,
   linkAccount,
   move,
   periodsOf,
+  readmission,
   record,
   signInAsHrHead,
   suspension,
@@ -105,6 +107,17 @@ describe('a decision about a second record of the one who recorded it', () => {
     expect((await comparisonOf(officer, own, double)).outcome.needsHrHead).toBe(false);
     await callOff(selam, double, kind);
     expect(await refusal(officer, pair)).toEqual(HR_HEAD_FIRST);
+  });
+
+  test('waits if it was a correction', async () => {
+    const { own, double } = await selamTwice();
+    await corrected(selam, double, { kind: 'paper_id', oldPaperId: 'A/1' });
+    expect(await refusal(officer, { kept: own, merged: double })).toEqual(HR_HEAD_FIRST);
+    expect((await comparisonOf(head, own, double)).question).toEqual({
+      ...{ isContested: false, because: ['own_decision'] },
+    });
+    await answerFrom(head, own, double);
+    await join(officer, { kept: own, merged: double });
   });
 
   test('waits if the account was linked only afterwards, or is no longer', async () => {
@@ -256,6 +269,34 @@ describe('once an HR Head has answered', () => {
       ['suspended', '2027-01-07', '2027-03-01'],
       ['active', '2027-03-02', null],
     ]);
+  });
+
+  test('a plan that cannot follow without one that does not count is called off', async () => {
+    const { own, double, pair, seen } = await answered();
+    await record(selam, double, await termination(selam, '2027-02-10'));
+    await record(head, double, readmission('2027-03-01'));
+    await record(head, double, await termination(head, '2027-04-01'));
+    expect(await comparisonOf(officer, own, double)).toEqual(seen);
+    const { standing } = (await comparisonOf(head, own, double)).outcome;
+
+    await join(officer, pair, { state: seen.state });
+
+    // Nobody on leave is admitted again. But they can still leave the school.
+    const after = [
+      ['active', '2026-12-20', '2027-01-09'],
+      ['on_leave', '2027-01-10', '2027-03-31'],
+      ['terminated', '2027-04-01', null],
+    ];
+    expect(await periodsOf(head, own, 'status')).toEqual(after);
+    expect(
+      standing
+        .filter(({ kind }) => kind === 'status')
+        .map(({ value, startsOn, endsOn }) => [value, startsOn, endsOn]),
+    ).toEqual(after);
+    const { items } = (await head.get(`/api/people/${own}/timeline`)).body;
+    expect(items.find(({ value }: { value: string }) => value === 'probation')).toMatchObject({
+      isReplaced: true,
+    });
   });
 
   test('a plan that was made and called off by the one concerned stays called off', async () => {

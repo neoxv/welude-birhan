@@ -1,6 +1,7 @@
 import type { FormEvent, ReactNode, Ref } from 'react';
 import { Button } from './button.tsx';
 import { Failure } from './failure.tsx';
+import { Foldable } from './foldable.tsx';
 import styles from './part-form.module.css';
 
 interface Props {
@@ -18,8 +19,7 @@ interface Props {
 /** A form in the middle of a page that stays closed until it is needed. */
 export function PartForm({ title, submit, busy, error, form, hidden, onSubmit, children }: Props) {
   return (
-    <details className={styles.part} hidden={hidden}>
-      <summary>{title}</summary>
+    <Foldable title={title} hidden={hidden}>
       <form
         ref={form}
         className={styles.form}
@@ -37,6 +37,6 @@ export function PartForm({ title, submit, busy, error, form, hidden, onSubmit, c
           </Button>
         </div>
       </form>
-    </details>
+    </Foldable>
   );
 }

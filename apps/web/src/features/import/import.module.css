@@ -26,15 +26,13 @@
   gap: var(--space-2);
 }
 
-.choices,
-.pages {
+.choices {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
 }
 
-.choices a,
-.pages a {
+.choices a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -47,8 +45,7 @@
   background: var(--surface);
 }
 
-.choices a[aria-current],
-.pages a[aria-current] {
+.choices a[aria-current] {
   border-color: var(--green-700);
   box-shadow: inset 0 0 0 1px var(--green-700);
   font-weight: 600;

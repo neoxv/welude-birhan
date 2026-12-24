@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { IsoDate } from '@wbssms/shared/calendar';
 import type { CalledOff } from '@wbssms/shared/decisions';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, inArray } from 'drizzle-orm';
 import { Clock } from '../../platform/clock.ts';
 import { coversDay } from '../../platform/database/covers-day.ts';
 import { Database } from '../../platform/database/database.ts';
@@ -17,6 +17,7 @@ import {
   plansToKeep,
 } from '../../platform/database/joined-periods.ts';
 import {
+  byOwner,
   type Period,
   stepsBetween,
   withChange,
@@ -57,13 +58,18 @@ export class SectionPeriods {
 
   /** All periods of a person, the first one first. */
   async of(personId: string): Promise<SectionPeriodOnRecord[]> {
+    return (await this.ofAll([personId])).get(personId)!;
+  }
+
+  /** The same of several people, by their ids. */
+  async ofAll(personIds: readonly string[]): Promise<Map<string, SectionPeriodOnRecord[]>> {
     const found = await this.database.connection
       .select({ period: sectionPeriod, calledOff: calledOffMove })
       .from(sectionPeriod)
       .leftJoin(calledOffMove, eq(calledOffMove.sectionPeriodId, sectionPeriod.id))
-      .where(eq(sectionPeriod.personId, personId))
+      .where(inArray(sectionPeriod.personId, [...personIds]))
       .orderBy(asc(sectionPeriod.startsOn));
-    return found.map(({ period, calledOff }) => ({
+    const periods = found.map(({ period, calledOff }) => ({
       ...period,
       ...{ changeId: period.id, changedOn: period.startsOn },
       calledOff: calledOff && {
@@ -74,6 +80,7 @@ export class SectionPeriods {
         recordedAt: calledOff.recordedAt,
       },
     }));
+    return byOwner(personIds, periods, ({ personId }) => personId);
   }
 
   /**
@@ -155,10 +162,14 @@ export class SectionPeriods {
     return asItCounts(periods, said, events, asNew, this.clock.today());
   }
 
-  /** What was recorded about the Sections of a person, and the ids of the changes that have begun. */
-  async recorded(personId: string): Promise<OnRecord> {
+  /** What was recorded about the Sections of each, and the ids of the changes that have begun. */
+  async recorded(personIds: readonly string[]): Promise<Map<string, OnRecord>> {
+    const periods = await this.ofAll(personIds);
+    return new Map(personIds.map((id) => [id, this.#recordedOf(id, periods.get(id)!)]));
+  }
+
+  #recordedOf(personId: string, periods: readonly SectionPeriodOnRecord[]): OnRecord {
     const today = this.clock.today();
-    const periods = await this.of(personId);
     const recorded = periods.flatMap(({ id, startsOn, decidedAt, decidedBy, calledOff }) => {
       const isPlan = startsOn > today;
       return [

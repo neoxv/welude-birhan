@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import type { Role } from '@wbssms/shared/identity';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { auditEntries } from '../support/audit.ts';
 import {
@@ -12,7 +11,7 @@ import {
 } from '../support/membership.ts';
 import { answered, HANA, register, YONAS } from '../support/people.ts';
 import { startTestSystem, type TestSystem } from '../support/system.ts';
-import { CHILDREN, signInWith, YOUTH } from '../support/users.ts';
+import { CHILDREN, signInWith, YOUTH, signInAs } from '../support/users.ts';
 
 /** What each role sees of a Membership, and who may file Forms. */
 
@@ -30,9 +29,6 @@ beforeAll(async () => {
 });
 afterAll(() => system.stop());
 
-const signInAs = (role: Role, sectionId?: string) =>
-  signInWith(system, { role, ...(sectionId && { sectionId }) });
-
 describe('each role', () => {
   test.each([
     { role: 'system_administrator' as const, seesForms: false, files: false },
@@ -42,7 +38,7 @@ describe('each role', () => {
     { role: 'section_head' as const, sectionId: CHILDREN, seesForms: true, files: false },
   ])('$role sees the standing, and the Forms with the personal details', async (row) => {
     const { role, sectionId, seesForms, files } = row;
-    const browser = await signInAs(role, sectionId);
+    const browser = await signInAs(system, role, sectionId);
     const views = async () => (await auditEntries(system, 'people.child_details_viewed')).length;
     const before = await views();
 
@@ -57,7 +53,7 @@ describe('each role', () => {
 
     if (role !== 'section_head') {
       const { canFile } = await membershipOf(browser, learner);
-      expect(canFile).toEqual(files ? ['temporary', 'permanent', 'honorary'] : []);
+      expect(canFile).toEqual(files ? ['child', 'temporary', 'permanent', 'honorary'] : []);
     }
     const target = { ...(await answered(browser, HANA)), form: CHILD_FORM };
     expect((await browser.post('/api/members', target)).status).toBe(files ? 201 : 403);
@@ -68,7 +64,7 @@ describe('each role', () => {
   test.each(['attendance_operator', 'auditor'] as const)(
     '%s sees and files nothing',
     async (role) => {
-      const browser = await signInAs(role);
+      const browser = await signInAs(system, role);
       for (const { status, body } of [
         await browser.get(`/api/people/${hana}/membership`),
         await file(browser, learner, PERMANENT_FORM),
@@ -81,8 +77,8 @@ describe('each role', () => {
 });
 
 test('a Section limits what is seen and filed', async () => {
-  const head = await signInAs('section_head', CHILDREN);
-  const officer = await signInAs('records_officer', CHILDREN);
+  const head = await signInAs(system, 'section_head', CHILDREN);
+  const officer = await signInAs(system, 'records_officer', CHILDREN);
 
   for (const browser of [head, officer]) {
     expect((await browser.get(`/api/people/${yonas}/membership`)).status).toBe(403);
@@ -105,6 +101,6 @@ test('someone who is not signed in sees and files nothing', async () => {
 });
 
 test('an officer of the Youth Section files for a Learner there', async () => {
-  const officer = await signInAs('hr_officer', YOUTH);
+  const officer = await signInAs(system, 'hr_officer', YOUTH);
   expect((await file(officer, learner, PERMANENT_FORM)).status).toBe(201);
 });

@@ -63,6 +63,7 @@ test('saving is refused until each possible duplicate is decided', async ({ syst
         grandfatherName: 'Tesfaye',
         sectionId: CHILDREN,
         isLearner: true,
+        isFormerLearner: false,
         ...{ memberNumber: null, category: null, status: null },
         reasons: ['same_names', 'birth_year', 'phone'],
         gender: 'male',

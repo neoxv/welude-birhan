@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { Foldable } from '../../../ui/foldable.tsx';
 import { TextField } from '../../../ui/text-field.tsx';
 import type { PartProps } from './draft.ts';
 import styles from './register.module.css';
@@ -30,8 +31,7 @@ export function ContactFields({ isWrong }: PartProps) {
       <div className={styles.part}>
         {phone(t('people:form.phone'), 'contact.phones.0', t('people:form.phoneHint'))}
       </div>
-      <details className={styles.optional}>
-        <summary>{t('people:form.contact')}</summary>
+      <Foldable title={t('people:form.contact')}>
         <div className={styles.part}>
           {phone(t('people:form.otherPhone'), 'contact.phones.1')}
           <div className={styles.fields}>
@@ -53,7 +53,7 @@ export function ContactFields({ isWrong }: PartProps) {
             {phone(t('people:fields.emergencyPhone'), 'contact.emergencyContact.phone')}
           </div>
         </div>
-      </details>
+      </Foldable>
     </>
   );
 }

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { Clock } from '../../platform/clock.ts';
 import { CurrentActor } from '../../platform/current-actor.ts';
+import { forChunks } from '../../platform/database/chunks.ts';
 import { Database } from '../../platform/database/database.ts';
 import type { Changes, Json } from './changes.ts';
 import { entry } from './tables.ts';
@@ -76,11 +77,6 @@ export class AuditTrail {
       changes,
       details,
     }));
-    for (let start = 0; start < rows.length; start += ROWS_AT_ONCE) {
-      await this.database.connection.insert(entry).values(rows.slice(start, start + ROWS_AT_ONCE));
-    }
+    await forChunks(rows, (some) => this.database.connection.insert(entry).values(some));
   }
 }
-
-/** PostgreSQL takes at most 65,535 values in one statement. */
-const ROWS_AT_ONCE = 1_000;

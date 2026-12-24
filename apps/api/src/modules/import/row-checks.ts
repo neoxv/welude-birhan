@@ -4,6 +4,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { IsoDate } from '@wbssms/shared/calendar';
 import { ImportColumn, type ImportProblem, type ImportRowState } from '@wbssms/shared/import';
 import type { MissingDetail, Names } from '@wbssms/shared/people';
+import { isRegular } from '@wbssms/shared/standing';
 import { Clock } from '../../platform/clock.ts';
 import { checkExistingMember, type ExistingMember, Memberships } from '../membership/index.ts';
 import {
@@ -155,10 +156,7 @@ export class RowChecks {
 
 /** Someone who came from another school needs no completion. */
 const isUnverified = ({ category, completionVerified, formerSchool }: ExistingMember) =>
-  !completionVerified &&
-  (category === 'candidate'
-    ? !formerSchool
-    : category === 'regular' || category === 'special_regular');
+  !completionVerified && (category === 'candidate' ? !formerSchool : isRegular(category));
 
 /** By the columns of the template, from left to right. */
 export const inOrder = (problems: readonly ImportProblem[]): ImportProblem[] =>

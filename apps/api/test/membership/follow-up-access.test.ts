@@ -6,9 +6,17 @@ import {
   type FollowUpList,
   LISTS_BY_ROLE,
 } from '../support/follow-up.ts';
-import { CHILD_FORM, PERMANENT_FORM, registerMember, TRANSFER } from '../support/membership.ts';
+import {
+  CHILD_FORM,
+  FIRST_SEMESTER,
+  PERMANENT_FORM,
+  registerMember,
+  TRANSFER,
+} from '../support/membership.ts';
 import { bornOn, HANA, register, YONAS } from '../support/people.ts';
+import { record, signInAsHrHead, termination } from '../support/decisions.ts';
 import { correctBirth } from '../support/editing.ts';
+import { guardedBy } from '../support/family.ts';
 import { ADULTS, INTERMEDIATES } from '../support/settings.ts';
 import { startTestSystem, type TestSystem } from '../support/system.ts';
 import { CHILDREN, signInWith, YOUTH } from '../support/users.ts';
@@ -22,8 +30,10 @@ const onList: Record<FollowUpList, (string | null)[]> = {
   'turned-18': [INTERMEDIATES, YOUTH],
   'birth-dates': [INTERMEDIATES, YOUTH],
   ages: [YOUTH, ADULTS],
+  guardians: [INTERMEDIATES, YOUTH],
   probations: [YOUTH, ADULTS],
   sections: [YOUTH, ADULTS, null],
+  'old-dates': [YOUTH, ADULTS],
 };
 
 let system: TestSystem;
@@ -50,6 +60,24 @@ beforeAll(async () => {
     const { id } = await registerMember(officer, guarded, PERMANENT_FORM);
     await correctBirth(officer, id, '2011-10-01');
   }
+  // Two whose papers are of the year before.
+  for (const [birthDate, sectionId] of [
+    ['2000-01-01', YOUTH],
+    ['1980-01-01', ADULTS],
+  ] as const) {
+    await registerMember(
+      officer,
+      { ...bornOn(YONAS, birthDate), sectionId },
+      { ...PERMANENT_FORM, filedOn: '2025-10-01' },
+    );
+  }
+  // Two whose father dies.
+  const father = await registerMember(officer, bornOn(YONAS, '1980-01-01'), FIRST_SEMESTER);
+  for (const sectionId of [INTERMEDIATES, YOUTH]) {
+    await register(officer, { ...bornOn(HANA, '2010-06-01'), ...guardedBy(father.id), sectionId });
+  }
+  const head = await signInAsHrHead(system);
+  await record(head, father.id, await termination(head, '2026-12-20', 'death'));
   // Two who fit nowhere: a Learner of 26 among the Adults, and a child who turns 4 without a Section.
   await register(officer, { ...bornOn(YONAS, '2000-01-01'), sectionId: ADULTS });
   await register(officer, bornOn(HANA, '2023-03-01'));

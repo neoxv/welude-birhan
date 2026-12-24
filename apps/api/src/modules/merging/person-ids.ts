@@ -12,6 +12,8 @@ const merging: PersonIds = {
   'hr_head_answer.one_id': 'stays',
   'hr_head_answer.other_id': 'stays',
   'hr_head_answer.right_id': 'stays',
+  'hr_head_request.one_id': 'stays',
+  'hr_head_request.other_id': 'stays',
 };
 
 const byModule = {

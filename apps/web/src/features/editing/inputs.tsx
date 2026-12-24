@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDates } from '../../dates.ts';
 import { listsQuery, useSettingNames } from '../../school.ts';
+import { Choices } from '../../ui/choices.tsx';
 import { DateField, type DateFieldValue } from '../../ui/date-field.tsx';
 import { SelectField } from '../../ui/select-field.tsx';
 import { TextField } from '../../ui/text-field.tsx';
@@ -205,8 +206,7 @@ export function WorkInputs({ start, isWrong }: InputsProps) {
         <DetailChoice start={start} field="occupationId" list="occupations" />
         <DetailChoice start={start} field="employmentId" list="employment" />
       </div>
-      <fieldset className={styles.choices}>
-        <legend>{t('people:fields.skillIds')}</legend>
+      <Choices legend={t('people:fields.skillIds')}>
         <div>
           {skills.map(({ value, label }) => (
             <label key={value}>
@@ -220,7 +220,7 @@ export function WorkInputs({ start, isWrong }: InputsProps) {
             </label>
           ))}
         </div>
-      </fieldset>
+      </Choices>
     </div>
   );
 }

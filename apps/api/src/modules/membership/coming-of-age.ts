@@ -14,8 +14,9 @@ import { Clock } from '../../platform/clock.ts';
 import { DailyJobs } from '../../platform/daily-jobs.ts';
 import { Database } from '../../platform/database/database.ts';
 import { SafeLogger } from '../../platform/safe-log.ts';
+import { isReplaced } from '../../platform/database/periods.ts';
 import { AuditTrail, changesBetween } from '../audit/index.ts';
-import { People, PeopleByAge } from '../people/index.ts';
+import { People, PeopleByAge, Standings } from '../people/index.ts';
 import { hasLeft } from './form-rules.ts';
 import { Memberships } from './memberships.ts';
 import { Periods } from './periods.ts';
@@ -34,8 +35,10 @@ export class ComingOfAge {
     @Inject(PeopleByAge) private readonly peopleByAge: PeopleByAge,
     @Inject(Memberships) private readonly memberships: Memberships,
     @Inject(Periods) private readonly periods: Periods,
+    @Inject(Standings) standings: Standings,
     @Inject(DailyJobs) jobs: DailyJobs,
   ) {
+    standings.onBirthCorrected((personId) => this.#takeBack(personId));
     jobs.register('coming of age', () => this.#changeAll());
   }
 
@@ -105,6 +108,35 @@ export class ComingOfAge {
           ? await this.#adultSince(birthDate, present)
           : this.clock.today(),
       );
+    });
+  }
+
+  /**
+   * Makes a Candidate a Child again if the corrected birth date no longer shows that they are 18. No
+   * paper made them a Candidate, so none is needed to take it back. Once a decision has followed, it
+   * was made about a Candidate, and an officer has to look at it: they are on the list of ages.
+   */
+  async #takeBack(personId: string): Promise<void> {
+    const present = await this.memberships.current(personId);
+    if (!present || !(await this.memberships.cameByAge([personId])).has(personId)) return;
+    const { birthDate } = await this.people.require(personId);
+    if (!birthDate || !isMinor(birthDate, this.clock.today())) return;
+    const followed = (await this.periods.statuses(present.id)).some(
+      (period) =>
+        !isReplaced(period) && period.decisionId && period.changedOn > present.categorySince,
+    );
+    if (followed) return;
+    const child = await this.periods.takeBackComingOfAge(present.id);
+    await this.audit.recordChange({
+      action: 'membership.category_changed',
+      recordType: 'membership.membership',
+      recordId: present.id,
+      personId,
+      changes: changesBetween(
+        { category: present.category, categorySince: present.categorySince },
+        { category: child.category, categorySince: child.startsOn },
+        { sensitive: 'all' },
+      ),
     });
   }
 

@@ -11,6 +11,7 @@ import {
 import { z } from 'zod';
 import { AllowInSection, CurrentAccess } from '../../platform/access.ts';
 import { Refuses, Returns } from '../../platform/contract.ts';
+import { LinkedPeople } from '../identity/index.ts';
 import { Duplicates, People, PersonalViews, Registration } from '../people/index.ts';
 import { Memberships } from './memberships.ts';
 
@@ -25,6 +26,7 @@ export class MembershipController {
     @Inject(Duplicates) private readonly duplicates: Duplicates,
     @Inject(Registration) private readonly registration: Registration,
     @Inject(Memberships) private readonly memberships: Memberships,
+    @Inject(LinkedPeople) private readonly linkedPeople: LinkedPeople,
   ) {}
 
   /** Registers a newcomer who files a Form at once, and so is a Member from the first day. */
@@ -34,12 +36,13 @@ export class MembershipController {
   @Refuses(HttpStatus.BAD_REQUEST, 'A requirement is missing, or the Form is not for this age')
   @Refuses(HttpStatus.CONFLICT, 'Someone on record may be the same person, or no numbers are left')
   register(
-    @Body({ schema: NewMember }) { form, ...newcomer }: NewMember,
+    @Body({ schema: NewMember }) { form: filed, ...newcomer }: NewMember,
     @CurrentAccess() access: Access,
   ): Promise<RegisteredMember> {
+    const { filedOn, ...form } = filed;
     return this.duplicates.recording(async () => {
       const { id } = await this.registration.registerLearner(newcomer, access);
-      return { id, ...(await this.memberships.file(id, form, access)) };
+      return { id, ...(await this.memberships.file(id, form, access, filedOn)) };
     });
   }
 
@@ -52,10 +55,10 @@ export class MembershipController {
   @Refuses(HttpStatus.CONFLICT, 'The person cannot file this Form, or no numbers are left')
   file(
     @Param({ schema: PersonPath }) { id }: z.infer<typeof PersonPath>,
-    @Body({ schema: Form }) form: Form,
+    @Body({ schema: Form }) { filedOn, ...form }: Form,
     @CurrentAccess() access: Access,
   ): Promise<FormAccepted> {
-    return this.memberships.file(id, form, access);
+    return this.memberships.file(id, form, access, filedOn);
   }
 
   /** Shows someone's Membership and the Forms they may file. */
@@ -73,9 +76,12 @@ export class MembershipController {
     });
     // The Forms are personal details.
     if (membership && access.may('personal_details.view', person)) await this.views.record(person);
+    const isOwn = (await this.linkedPeople.own()).has(id);
     return {
       membership: membership && { ...membership, sectionId: person.sectionId },
-      canFile: access.may('people.register', person) ? this.memberships.formsFor(person) : [],
+      canFile:
+        access.may('people.register', person) && !isOwn ? this.memberships.formsFor(person) : [],
+      isOwn,
     };
   }
 }

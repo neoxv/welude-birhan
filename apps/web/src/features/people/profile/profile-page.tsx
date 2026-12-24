@@ -83,15 +83,17 @@ function Profile({ person }: { person: PersonProfile }) {
 }
 
 function Standing({ person }: { person: PersonProfile }) {
-  const { isLearner, sectionId, memberNumber, category, status } = person;
+  const { isLearner, isFormerLearner, sectionId, memberNumber, category, status } = person;
   const { t } = useTranslation();
   const sectionName = useSectionNames();
   const noSection = isLearner ? t('people:section.none') : t('people:section.notNeeded');
   return (
     <div className={styles.standing}>
-      {isLearner && (
+      {(isLearner || isFormerLearner) && (
         <>
-          <span className={styles.badge}>{t('people:learner')}</span>
+          <span className={styles.badge}>
+            {t(isLearner ? 'people:learner' : 'people:formerLearner')}
+          </span>
           <span>{t('people:noMemberNumber')}</span>
         </>
       )}

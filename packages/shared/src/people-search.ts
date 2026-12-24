@@ -12,8 +12,8 @@ const Age = z.coerce.number().int().min(0).max(120);
 export const PeopleFilters = z
   .object({
     sectionId: z.uuid(),
-    /** Whether they are a Member or a Learner. Whoever is on record only for another is neither. */
-    kind: z.enum(['learner', 'member']),
+    /** What they are on that day. Whoever is on record only for another person is none of these. */
+    kind: z.enum(['learner', 'member', 'former_learner']),
     category: Category,
     status: Status,
     /** In completed years, both included. An approximate birth date counts as its estimate. */

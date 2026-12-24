@@ -5,6 +5,7 @@ export const personIds: PersonIds = {
   'merge.kept_id': 'stays',
   'merge.merged_id': 'stays',
   'section_period.person_id': 'moves',
+  'departure.person_id': 'moves',
   // Except what was said between the two records themselves.
   'family_tie.person_id': 'moves',
   'family_tie.relative_id': 'moves',

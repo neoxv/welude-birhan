@@ -1,4 +1,4 @@
-import type { SessionDetails, SessionPeople } from '@wbssms/shared/attendance';
+import { type SessionDetails, type SessionPeople, hasCome } from '@wbssms/shared/attendance';
 import { fullName } from '@wbssms/shared/people';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -16,7 +16,7 @@ interface Props {
   people: SessionPeople;
 }
 
-const cameTo = ({ record }: PersonAt) => record?.status === 'present' || record?.status === 'late';
+const cameTo = ({ record }: PersonAt) => hasCome(record?.status);
 
 /** Who came to a closed Session and who did not, and for whoever may do so a way to correct it. */
 export function PeopleOfClosed({ session, people: { items, withheld } }: Props) {
@@ -54,7 +54,10 @@ export function PeopleOfClosed({ session, people: { items, withheld } }: Props) 
           {
             label: t('attendance:corrections.action'),
             cell: (item: PersonAt) =>
-              item.corrections && (
+              item.corrections &&
+              (item.corrections.isOwn ? (
+                t('attendance:corrections.own')
+              ) : (
                 <Button
                   aria-label={t('attendance:corrections.correct', { name: fullName(item.person) })}
                   onClick={() => {
@@ -64,7 +67,7 @@ export function PeopleOfClosed({ session, people: { items, withheld } }: Props) 
                 >
                   {t('attendance:corrections.start')}
                 </Button>
-              ),
+              )),
           },
         ]
       : []),

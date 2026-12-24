@@ -13,3 +13,8 @@ export const TypedText = z
 export const EnglishText = TypedText.min(1)
   .max(100)
   .refine((text) => !/\p{Script=Ethiopic}/u.test(text), 'must be in English');
+
+/** Why, in someone's own words. In English, as is everything outside the translation files. */
+export const Explanation = TypedText.min(1)
+  .max(500)
+  .refine((text) => !/\p{Script=Ethiopic}/u.test(text), 'must be in English');

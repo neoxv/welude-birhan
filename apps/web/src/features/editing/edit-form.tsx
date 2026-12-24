@@ -11,6 +11,7 @@ import { Failure } from '../../ui/failure.tsx';
 import { Notice } from '../../ui/notice.tsx';
 import { Table } from '../../ui/table.tsx';
 import { TextField } from '../../ui/text-field.tsx';
+import { Warning } from '../../ui/warning.tsx';
 import { Recorded } from '../people/profile/recorded.tsx';
 import type { Opened, Part } from './editable-part.tsx';
 import styles from './editing.module.css';
@@ -201,7 +202,7 @@ function Meanwhile({ before, now, typed, heading }: MeanwhileProps) {
   const { label, show } = useShownDetails();
   const fields = Object.keys(now) as Field[];
   return (
-    <section className={styles.warning}>
+    <Warning>
       <h3 ref={heading} tabIndex={-1}>
         {t('editing:meanwhile.title')}
       </h3>
@@ -235,6 +236,6 @@ function Meanwhile({ before, now, typed, heading }: MeanwhileProps) {
           ]}
         />
       )}
-    </section>
+    </Warning>
   );
 }

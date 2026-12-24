@@ -18,6 +18,7 @@ export {
   type PersonOnRecord,
 } from './mass-registration.ts';
 export { type CallingOffBy, SectionMoves } from './section-moves.ts';
+export { Departures } from './departures.ts';
 export { Duplicates } from './duplicates.ts';
 export { KnownPeople, type Match, type Someone } from './known-people.ts';
 export { beginningsOf, soundAlike, soundKey } from './sounds.ts';

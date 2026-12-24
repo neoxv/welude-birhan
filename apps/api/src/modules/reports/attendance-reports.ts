@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Access } from '@wbssms/shared/access';
 import {
   type Attendance,
-  attendanceRate,
+  exactAttendanceRate,
   type AttendanceReport,
   type AttendanceSummary,
   type PeopleAttendanceList,
@@ -16,6 +16,7 @@ import {
 import type { IsoDate } from '@wbssms/shared/calendar';
 import { fullName } from '@wbssms/shared/people';
 import { Clock } from '../../platform/clock.ts';
+import { pageOf } from '../../platform/pages.ts';
 import {
   AttendanceFigures,
   type PersonFigures,
@@ -25,8 +26,6 @@ import {
 import { People, type PersonOnDay } from '../people/index.ts';
 import { Sections } from '../settings/index.ts';
 import { Turns } from './turns.ts';
-
-const PAGE_SIZE = 50;
 
 /**
  * So many reports are counted at once, so that they leave the database free for the door. This line is
@@ -108,7 +107,8 @@ export class AttendanceReports {
     const byName = new Intl.Collator('en').compare;
     counted.sort((one, other) => byName(fullName(one.person), fullName(other.person)));
     if (asked.order === 'rate') {
-      const rate = new Map(counted.map((one) => [one, exactRate(one)]));
+      // The lowest first, and those without a rate last.
+      const rate = new Map(counted.map((one) => [one, exactAttendanceRate(one) ?? 101]));
       counted.sort((one, other) => rate.get(one)! - rate.get(other)!);
     }
     return counted;
@@ -167,12 +167,6 @@ export class AttendanceReports {
   }
 }
 
-/** To put the lowest first, and those without a rate last. */
-function exactRate({ present, late, absent }: Attendance): number {
-  const isCounted = attendanceRate({ present, late, absent }) !== null;
-  return isCounted ? (present + late) / (present + late + absent) : 2;
-}
-
 export function sumOf(all: readonly Attendance[]): Attendance {
   const total = { present: 0, late: 0, excused: 0, absent: 0, visits: 0 };
   for (const one of all) {
@@ -180,9 +174,3 @@ export function sumOf(all: readonly Attendance[]): Attendance {
   }
   return total;
 }
-
-const pageOf = <T>(all: readonly T[], page: number) => ({
-  items: all.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
-  total: all.length,
-  pageSize: PAGE_SIZE,
-});

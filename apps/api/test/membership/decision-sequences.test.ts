@@ -28,8 +28,9 @@ import {
   setCategory,
   setStatus,
   TRANSFER,
+  registerAsMemberSince,
 } from '../support/membership.ts';
-import { bornOn, HANA, register, YONAS } from '../support/people.ts';
+import { bornOn, HANA, YONAS } from '../support/people.ts';
 import { startTestSystem, type TestSystem } from '../support/system.ts';
 import { CHILDREN, signInWith, YOUTH } from '../support/users.ts';
 
@@ -45,13 +46,6 @@ beforeEach(async () => {
   head = await signInAsHrHead(system);
 });
 afterEach(() => system.stop());
-
-async function imported(person: object, joinedOn: string, form: object): Promise<string> {
-  const personId = await register(officer, person);
-  const rows = [{ personId, joinedOn, form }];
-  expect((await officer.post('/api/example-import', { rows })).status).toBe(201);
-  return personId;
-}
 
 /** The table of the spec. */
 const allowed: Record<Status, Status[]> = {
@@ -73,7 +67,8 @@ describe('the table of the spec holds today, in the past and for a day ahead', (
   test.each(Category.options)('for %s', async (category) => {
     const statuses = Object.keys(allowed) as Status[];
     const end = await termination(head, TODAY);
-    const id = await imported(
+    const id = await registerAsMemberSince(
+      officer,
       category === 'child' ? HANA : bornOn(YONAS, '1990-01-01'),
       '2026-01-10',
       formOf[category],
@@ -117,12 +112,12 @@ test('there is one Status, Category and Section on every day, and nobody else se
     return seed % limit;
   };
   const people = [
-    await imported(YONAS, '2026-12-01', FIRST_SEMESTER),
-    await imported(YONAS, '2026-12-01', TRANSFER),
-    await imported(YONAS, '2026-12-01', CLERGY_FORM),
-    await imported(HANA, '2026-12-01', CHILD_FORM),
+    await registerAsMemberSince(officer, YONAS, '2026-12-01', FIRST_SEMESTER),
+    await registerAsMemberSince(officer, YONAS, '2026-12-01', TRANSFER),
+    await registerAsMemberSince(officer, YONAS, '2026-12-01', CLERGY_FORM),
+    await registerAsMemberSince(officer, HANA, '2026-12-01', CHILD_FORM),
     // The 20 years as a Regular Member are over during the test.
-    await imported(bornOn(YONAS, '1970-01-01'), '2006-12-28', PERMANENT_FORM),
+    await registerAsMemberSince(officer, bornOn(YONAS, '1970-01-01'), '2006-12-28', PERMANENT_FORM),
   ];
   const end = await termination(head, TODAY);
   const today = () => dateInAddisAbaba(system.clock.now());

@@ -1,4 +1,5 @@
 import type { Precision } from '@wbssms/shared/calendar';
+import type { DepartureKind } from '@wbssms/shared/departures';
 import type { DetailField } from '@wbssms/shared/editing';
 import type { ConsentMethod, Gender } from '@wbssms/shared/people';
 import {
@@ -100,6 +101,25 @@ export const calledOffMove = people.table('called_off_move', {
   recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
   /** The account, as above. */
   recordedBy: uuid('recorded_by'),
+});
+
+/** That a Learner has left the school or died. For a Member, a Status says so. */
+export const departure = people.table('departure', {
+  id: uuid('id').primaryKey(),
+  personId: uuid('person_id').notNull(),
+  kind: text('kind').$type<DepartureKind>().notNull(),
+  startsOn: date('starts_on').notNull(),
+  reason: text('reason').notNull(),
+  recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
+  /** The account, as are the other two. */
+  recordedBy: uuid('recorded_by').notNull(),
+  /** The last day before they came back. */
+  endsOn: date('ends_on'),
+  returnReason: text('return_reason'),
+  returnedBy: uuid('returned_by'),
+  /** It was recorded by mistake, and counts on no day. */
+  mistakeReason: text('mistake_reason'),
+  mistakenBy: uuid('mistaken_by'),
 });
 
 export const familyTie = people.table('family_tie', {

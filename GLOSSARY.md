@@ -14,6 +14,10 @@ _Avoid_: Contact, user
 A Person registered to study or attend who does not yet hold a Membership.
 _Avoid_: Student, visitor, unregistered member
 
+**Former Learner**:
+A Learner of whom it is on record that they left the school or died. A Member who leaves is Terminated instead.
+_Avoid_: Terminated Learner, inactive, dropout
+
 **Member**:
 A Person who holds a Membership.
 _Avoid_: User, student
@@ -75,7 +79,7 @@ A Session whose attendance is complete: whoever was on its Roster and did not co
 _Avoid_: Finished, archived
 
 **Correction**:
-A change to what is recorded about one person at a Closed Session, with its reason. The old value stays on record.
+A change to something that was recorded wrongly, with its reason: about one person at a Closed Session, or about a Membership that was copied from the papers. The old value stays on record.
 _Avoid_: Edit, override
 
 **Roster**:

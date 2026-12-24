@@ -24,6 +24,11 @@ export const Family = z.object({
       isResponsible: z.boolean(),
       /** Of a parent or guardian only. Null for anyone else, whose phones are in their own profile. */
       phones: z.array(z.string()).nullable(),
+      /**
+       * Whether they are recorded as dead. Left out for a user who may neither see their Status nor
+       * give the person another guardian.
+       */
+      hasDied: z.boolean().optional(),
     }),
   ),
   /** Those of whom this person is the parent or guardian. */

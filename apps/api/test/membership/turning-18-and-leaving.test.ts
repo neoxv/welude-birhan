@@ -133,7 +133,10 @@ describe('a Termination from before the change to Candidate, which reached the s
       expect(await possible(head, id, '2026-12-22')).toMatchObject({
         statuses: expect.arrayContaining(['terminated']),
         earliestTermination: JOINED,
+        // Said before it is recorded, because the change goes away with it.
+        takesBackTurning18: since,
       });
+      expect((await possible(head, id, since)).takesBackTurning18).toBeNull();
       await record(head, id, await termination(head, '2026-12-22', 'death'));
 
       expect(await categoriesOn(head, id)).toMatchObject([

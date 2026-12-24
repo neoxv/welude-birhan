@@ -26,6 +26,7 @@
     "invalid_request": "Some of the details could not be accepted. Check them and try again.",
     "unreachable": "The system cannot be reached. Check your connection and try again.",
     "unexpected": "Something went wrong in the system. Try again, and tell a System Administrator if it keeps happening.",
-    "no_access": "You do not have access to this. If you need it for your work, ask a System Administrator."
+    "no_access": "You do not have access to this. If you need it for your work, ask a System Administrator.",
+    "own_record": "This is your own record: your account is or was linked to this person. Another officer has to do this."
   }
 }

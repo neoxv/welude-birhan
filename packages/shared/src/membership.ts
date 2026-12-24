@@ -25,6 +25,8 @@ export type FormType = z.infer<typeof FormType>;
 const base = {
   /** The number on an old paper, by which the person can still be found. */
   oldPaperId: optional(Reference),
+  /** The date on the paper, from which it counts. Null for today. */
+  filedOn: optional(IsoDate),
 };
 
 export const ChildForm = z.object({ type: z.literal('child'), ...base });
@@ -119,5 +121,7 @@ export const MembershipOfPerson = z.object({
   membership: Membership.nullable(),
   /** The Forms that the user may file for this person today. */
   canFile: z.array(FormType),
+  /** Whether the user is or was linked to this person. Then another officer files their Forms. */
+  isOwn: z.boolean(),
 });
 export type MembershipOfPerson = z.infer<typeof MembershipOfPerson>;

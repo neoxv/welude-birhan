@@ -74,6 +74,7 @@ test('a Learner who files a Form keeps the same record', async ({ system }) => {
   expect((await officer.get('/api/people')).body.total).toBe(2);
   expect(await membershipOf(officer, hana)).toEqual({
     canFile: [],
+    isOwn: false,
     membership: {
       memberNumber,
       joinedOn: '2027-01-19',

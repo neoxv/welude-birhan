@@ -8,6 +8,7 @@ import { and, asc, count, desc, eq, gte, inArray, isNotNull, lt, type SQL, sql }
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
+import { PAGE_SIZE } from '../../platform/pages.ts';
 import { People } from '../people/index.ts';
 import { program, record, session } from './tables.ts';
 
@@ -43,8 +44,6 @@ export interface MonthFigures {
   /** How many different people were expected at least once. */
   peopleExpected: number;
 }
-
-const PAGE_SIZE = 50;
 
 const times = (condition: SQL) => sql<number>`count(*) FILTER (WHERE ${condition})`.mapWith(Number);
 

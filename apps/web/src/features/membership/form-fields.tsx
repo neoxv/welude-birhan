@@ -1,8 +1,10 @@
-import { FormType } from '@wbssms/shared/membership';
+import { type FiledForm, FormType } from '@wbssms/shared/membership';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Draft, IsWrong } from '../../form.ts';
+import { useDates } from '../../dates.ts';
 import { CheckField } from '../../ui/check-field.tsx';
+import { DateField, type DateFieldValue } from '../../ui/date-field.tsx';
 import { SelectField } from '../../ui/select-field.tsx';
 import { TextField } from '../../ui/text-field.tsx';
 import styles from './membership.module.css';
@@ -45,26 +47,49 @@ interface Props {
   /** Goes before the name of each input: `form.`, or nothing. */
   prefix: string;
   isWrong: IsWrong;
+  /** One on record that is corrected. The old paper ID is then no part of it. */
+  filed?: FiledForm;
 }
 
-/** What a Form of this type asks for. The inputs are named after the fields of `Form`. */
-export function FormFields({ type, prefix, isWrong }: Props) {
-  const { t } = useTranslation();
-  const [basis, setBasis] = useState('');
-  const [isClergy, setIsClergy] = useState(false);
+type EvidenceField = 'formerSchool' | 'letterReference' | 'churchEducation' | 'decisionReference';
 
-  const confirm = (field: string, label: string) => (
+/** What a Form of this type asks for. The inputs are named after the fields of `Form`. */
+export function FormFields({ type, prefix, isWrong, filed }: Props) {
+  const { t } = useTranslation();
+  const [basis, setBasis] = useState(
+    filed?.type === 'temporary' ? (filed.formerSchool ? 'transfer' : 'first_semester') : '',
+  );
+  const [isClergy, setIsClergy] = useState(!!filed?.churchEducation);
+
+  /** Another type of Form asks for something else, which nobody has confirmed yet. */
+  const isConfirmed = (field: string) =>
+    filed?.type === type && (field !== 'completionVerified' || !!filed.completionVerified);
+  const onRecord = (field: EvidenceField | 'clergy.churchEducation' | 'oldPaperId') =>
+    field === 'oldPaperId'
+      ? ''
+      : (filed?.[field === 'clergy.churchEducation' ? 'churchEducation' : field] ?? '');
+  const confirm = (
+    field: 'completionVerified' | 'believerDeclared' | 'bylawsAccepted',
+    label: string,
+  ) => (
     <CheckField
       label={label}
       name={`${prefix}${field}`}
       value="true"
+      defaultChecked={isConfirmed(field)}
       error={isWrong(`${prefix}${field}`) ? t('membership:form.confirmMissing') : undefined}
     />
   );
-  const text = (field: string, label: string, hint?: string, error?: string) => (
+  const text = (
+    field: EvidenceField | 'clergy.churchEducation' | 'oldPaperId',
+    label: string,
+    hint?: string,
+    error?: string,
+  ) => (
     <TextField
       label={label}
       name={`${prefix}${field}`}
+      defaultValue={onRecord(field)}
       autoComplete="off"
       hint={hint}
       error={isWrong(`${prefix}${field}`) ? (error ?? t('membership:form.textMissing')) : undefined}
@@ -136,8 +161,41 @@ export function FormFields({ type, prefix, isWrong }: Props) {
           t('membership:fields.decisionReference'),
           t('membership:form.referenceHint'),
         )}
-      {text('oldPaperId', t('membership:fields.oldPaperId'), t('membership:form.oldPaperIdHint'))}
+      {!filed && (
+        <>
+          <PaperDate
+            name={`${prefix}filedOn`}
+            error={isWrong(`${prefix}filedOn`) ? t('membership:form.filedOnMissing') : undefined}
+          />
+          {text(
+            'oldPaperId',
+            t('membership:fields.oldPaperId'),
+            t('membership:form.oldPaperIdHint'),
+          )}
+        </>
+      )}
     </div>
+  );
+}
+
+/** The day from which the Form counts: today, unless the paper is older. */
+function PaperDate({ name, error }: { name: string; error: string | undefined }) {
+  const { t } = useTranslation();
+  const { today } = useDates();
+  const [start] = useState({ date: today, precision: 'day' as const });
+  const [value, setValue] = useState<DateFieldValue>(start);
+  return (
+    <>
+      <DateField
+        label={t('membership:form.filedOn')}
+        defaultValue={start}
+        onChange={setValue}
+        hint={t('membership:form.filedOnHint')}
+        error={error}
+      />
+      {/* A field that was emptied is found wrong. Left out, it would mean today. */}
+      <input type="hidden" name={name} value={typeof value === 'object' ? value.date : 'none'} />
+    </>
   );
 }
 

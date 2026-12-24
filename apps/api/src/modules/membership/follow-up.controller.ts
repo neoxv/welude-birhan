@@ -4,24 +4,29 @@ import type { Access } from '@wbssms/shared/access';
 import {
   AgesUnlikeCategory,
   BirthDatesToReview,
+  ChildrenWithoutGuardian,
   FollowUpQuery,
+  OldDatesToCheck,
   PeopleOutsideSection,
   PeopleTurned18,
   ProbationsEnding,
 } from '@wbssms/shared/follow-up';
 import { z } from 'zod';
-import { AllowInSection, CurrentAccess } from '../../platform/access.ts';
+import { AllowInSection, CurrentAccess, CurrentUser, type User } from '../../platform/access.ts';
 import { Refuses, Returns, ReturnsNothing } from '../../platform/contract.ts';
 import { ComingOfAge } from './coming-of-age.ts';
 import { FollowUp } from './follow-up.ts';
+import { OldDates } from './old-dates.ts';
 
 const PersonPath = z.object({ id: z.uuid() });
+const FormPath = z.object({ id: z.uuid() });
 
 @ApiTags('Follow-up')
 @Controller()
 export class FollowUpController {
   constructor(
     @Inject(FollowUp) private readonly followUp: FollowUp,
+    @Inject(OldDates) private readonly oldDates: OldDates,
     @Inject(ComingOfAge) private readonly comingOfAge: ComingOfAge,
   ) {}
 
@@ -55,6 +60,17 @@ export class FollowUpController {
     return this.followUp.ages(access, page);
   }
 
+  /** Lists Learners and Members under 18 whose primary guardian has died. */
+  @AllowInSection('follow_up.guardians')
+  @Get('follow-up/guardians')
+  @Returns(ChildrenWithoutGuardian)
+  guardians(
+    @CurrentAccess() access: Access,
+    @Query({ schema: FollowUpQuery }) { page }: FollowUpQuery,
+  ) {
+    return this.followUp.guardians(access, page);
+  }
+
   /** Lists Members whose Probation ends within 14 days or should have ended. */
   @AllowInSection('follow_up.probations')
   @Get('follow-up/probations')
@@ -75,6 +91,31 @@ export class FollowUpController {
     @Query({ schema: FollowUpQuery }) { page }: FollowUpQuery,
   ) {
     return this.followUp.outsideSection(access, page);
+  }
+
+  /** Lists Members with a Form of an earlier year, which an officer recorded by hand or imported. */
+  @AllowInSection('follow_up.old_dates')
+  @Get('follow-up/old-dates')
+  @Returns(OldDatesToCheck)
+  datesToCheck(
+    @CurrentAccess() access: Access,
+    @Query({ schema: FollowUpQuery }) { page }: FollowUpQuery,
+    @CurrentUser() user: User,
+  ) {
+    return this.oldDates.toCheck(access, page, user);
+  }
+
+  /** Records that the date of a Form is that on the paper. */
+  @AllowInSection('follow_up.old_dates')
+  @Post('follow-up/old-dates/:id/check')
+  @ReturnsNothing()
+  @Refuses(HttpStatus.CONFLICT, 'The date was checked or corrected already')
+  async checkDate(
+    @Param({ schema: FormPath }) { id }: z.infer<typeof FormPath>,
+    @CurrentAccess() access: Access,
+    @CurrentUser() user: User,
+  ): Promise<void> {
+    await this.oldDates.check(id, access, user);
   }
 
   /** Makes a Child with an approximate birth date a Candidate, once they are certainly 18. */

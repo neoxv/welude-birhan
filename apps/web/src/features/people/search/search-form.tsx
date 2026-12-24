@@ -45,6 +45,7 @@ export function useFilters({ sections, lists }: Choices) {
     kind: [
       { value: 'learner', label: t('people:learner') },
       { value: 'member', label: t('people:search.member') },
+      { value: 'former_learner', label: t('people:formerLearner') },
     ],
     category: Category.options.map((value) => ({
       value,
@@ -83,6 +84,8 @@ interface Props {
   addressOf?: (search: PeopleSearch) => To;
   /** How ages are counted, on a page that is not about today. */
   ageHint?: string;
+  /** Whether former Learners can be among those found. Reports leave them out. */
+  hasFormer?: boolean;
 }
 
 /** Searches by one text and by filters. It offers only the filters that the user may use. */
@@ -92,6 +95,7 @@ export function SearchForm({
   textField,
   addressOf = addressInRegister,
   ageHint,
+  hasFormer = true,
 }: Props) {
   const { t, i18n } = useTranslation();
   const access = useAccess();
@@ -99,7 +103,10 @@ export function SearchForm({
   const sectionName = useSectionNames();
   const form = useRef<HTMLFormElement>(null);
   const { isWrong, check, setWrong } = useWrongFields(form);
-  const { options, label } = useFilters(choices);
+  const { options: all, label } = useFilters(choices);
+  const options = hasFormer
+    ? all
+    : { ...all, kind: all.kind.filter(({ value }) => value !== 'former_learner') };
   const personal = access.sections('personal_details.view');
   const mayKnow = personal === 'all' || personal.length > 0;
   const isPartial = personal !== 'all' && access.sections('basic_details.view') === 'all';

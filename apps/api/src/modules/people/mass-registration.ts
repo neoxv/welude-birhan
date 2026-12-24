@@ -16,6 +16,7 @@ import { lackingEssentials, requireAlive, requireGivenInLife } from './newcomer-
 import { Newcomers } from './newcomers.ts';
 import { People, type PersonOnDay } from './people.ts';
 import { changesOf, columnsOf, columnsOfRelative, completed } from './person-details.ts';
+import { relationshipsIn } from './relationships.ts';
 import { Standings } from './standings.ts';
 import { consent, familyTie, notDuplicate, person, sectionPeriod } from './tables.ts';
 
@@ -104,7 +105,7 @@ export class MassRegistration {
     );
     const found = rows.map(({ id }) => id);
     const people = await this.people.byIds(found);
-    const responsible = await this.#responsible();
+    const { isResponsible } = await relationshipsIn(this.lists);
     const deaths = await this.standings.deathsOf(found);
     const relatives = new Map(found.map((id) => [id, new Map<string, Relation>()]));
     const others = new Map(found.map((id) => [id, new Set<string>()]));
@@ -120,16 +121,17 @@ export class MassRegistration {
           ),
         ),
     );
-    for (const { personId, relativeId, isPrimaryGuardian, relationshipId } of ties) {
-      const isResponsible = isPrimaryGuardian || responsible.includes(relationshipId);
+    for (const tie of ties) {
+      const { personId, relativeId, isPrimaryGuardian } = tie;
+      const looksAfter = isResponsible(tie);
       relatives
         .get(personId)
         ?.set(
           relativeId,
-          isPrimaryGuardian ? 'primary_guardian' : isResponsible ? 'guardian' : 'other',
+          isPrimaryGuardian ? 'primary_guardian' : looksAfter ? 'guardian' : 'other',
         );
-      relatives.get(relativeId)?.set(personId, isResponsible ? 'dependant' : 'other');
-      if (isResponsible) guardians.add(relativeId);
+      relatives.get(relativeId)?.set(personId, looksAfter ? 'dependant' : 'other');
+      if (looksAfter) guardians.add(relativeId);
     }
     const pairs = await inChunks(found, (some) =>
       connection
@@ -291,7 +293,7 @@ export class MassRegistration {
 
   async #recordFamilies(newcomers: readonly NewcomerToRecord[]): Promise<void> {
     const { connection } = this.database;
-    const [guardian] = await this.#responsible();
+    const { guardian } = await relationshipsIn(this.lists);
     const now = this.clock.now();
     const withGuardian = newcomers.flatMap(({ id, newcomer, onRecord, guardianId }) =>
       guardianId ? [{ id, guardianId, family: newcomer.family, isOnRecord: !!onRecord }] : [],
@@ -305,7 +307,7 @@ export class MassRegistration {
         .filter(({ isOnRecord }) => !isOnRecord)
         .map(({ id, guardianId, family }) => ({
           ...{ id: randomUUID(), personId: id, relativeId: guardianId, isPrimaryGuardian: true },
-          relationshipId: family.guardian?.relationshipId ?? guardian!,
+          relationshipId: family.guardian?.relationshipId ?? guardian,
           addedAt: now,
         })),
       (some) => connection.insert(familyTie).values(some),
@@ -352,19 +354,11 @@ export class MassRegistration {
   async #requireEssentials(ids: readonly string[]): Promise<void> {
     const today = this.clock.today();
     const stored = await inChunks(ids, (some) =>
-      this.database.connection.select(knownColumns).from(person).where(inArray(person.id, some)),
+      this.database.connection.select(knownColumns()).from(person).where(inArray(person.id, some)),
     );
     for (const known of stored) {
       const [lacking] = lackingEssentials(known, today);
       if (lacking) throw lacking;
     }
-  }
-
-  /** Guardian and parent, who look after the person. */
-  async #responsible(): Promise<string[]> {
-    const { relationships } = await this.lists.all();
-    return ['guardian', 'parent'].map(
-      (code) => relationships.find((item) => item.code === code)!.id,
-    );
   }
 }

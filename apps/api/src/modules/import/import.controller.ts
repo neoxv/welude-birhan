@@ -37,6 +37,7 @@ import {
   ReturnsNothing,
   XLSX,
 } from '../../platform/contract.ts';
+import { LinkedPeople } from '../identity/index.ts';
 import { Commits } from './commits.ts';
 import { Imports } from './imports.ts';
 import { RowDecisions } from './row-decisions.ts';
@@ -45,6 +46,8 @@ import { UploadFilter } from './upload.filter.ts';
 
 const BatchPath = z.object({ id: z.uuid() });
 type BatchPath = z.infer<typeof BatchPath>;
+const PersonPath = z.object({ id: z.uuid() });
+type PersonPath = z.infer<typeof PersonPath>;
 const RowPath = BatchPath.extend({ number: z.coerce.number().int().positive().max(2_000_000) });
 type RowPath = z.infer<typeof RowPath>;
 
@@ -61,6 +64,7 @@ export class ImportController {
     @Inject(Templates) private readonly templates: Templates,
     @Inject(Commits) private readonly commits: Commits,
     @Inject(RowDecisions) private readonly decisions: RowDecisions,
+    @Inject(LinkedPeople) private readonly linkedPeople: LinkedPeople,
   ) {}
 
   /** Makes the spreadsheet to fill in, with today's lists and Sections. */
@@ -97,8 +101,11 @@ export class ImportController {
   /** The latest files that were checked. */
   @Get('batches')
   @Returns(ImportBatches)
-  async list() {
-    return { items: await this.imports.batches() };
+  async list(@CurrentUser() user: User) {
+    return {
+      items: await this.imports.batches(),
+      isLinked: (await this.linkedPeople.byAccount([user.id])).has(user.id),
+    };
   }
 
   @Get('batches/:id')
@@ -165,7 +172,7 @@ export class ImportController {
   @Allow('import.upload', 'audit_log.view')
   @Get('origins/:id')
   @Returns(ImportOrigins)
-  origins(@Param({ schema: BatchPath }) { id }: BatchPath) {
+  origins(@Param({ schema: PersonPath }) { id }: PersonPath) {
     return this.decisions.originsOf(id);
   }
 

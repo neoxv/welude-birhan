@@ -19,11 +19,12 @@ import { DayForm } from './day-form.tsx';
 import { listQuery, memberReportAddress, summaryQuery, useDayInAddress } from './reports.ts';
 import { SaveFiles } from './save-files.tsx';
 import { SummaryTables } from './summary-tables.tsx';
+import { OnlySections } from '../people/only-sections.tsx';
 import styles from './reports.module.css';
 
 /** Who belongs to the school, as a summary and as a list, with the search of the register. */
 export function MembersPage() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const access = useAccess();
   const { today } = useDates();
   const sectionName = useSectionNames();
@@ -48,25 +49,21 @@ export function MembersPage() {
   const pastDay = day === today ? undefined : day;
   const addressOf = (other: typeof search, at?: number) => memberReportAddress(other, pastDay, at);
   const error = summary.error ?? list.error ?? sectionList.error ?? lists.error;
+  // Nothing below the search before the search is there, which would push it away.
   const isLoading =
-    !summary.data || !list.data || summary.isPlaceholderData || list.isPlaceholderData;
+    !choices || !summary.data || !list.data || summary.isPlaceholderData || list.isPlaceholderData;
   // Someone who was in the user's Section on a past day may be in another today, whose people the
   // user cannot open.
   const mayOpen = sections === 'all' || !pastDay;
 
   return (
     <Page title={t('reports:members.title')}>
-      {sections !== 'all' && (
-        <p>
-          {t('reports:members.sections', {
-            sections: new Intl.ListFormat(i18n.language).format(sections.map(sectionName)),
-          })}
-        </p>
-      )}
+      <OnlySections sections={sections} text="reports:members.sections" />
       <DayForm key={day} day={day} addressOf={(other) => memberReportAddress(search, other)} />
       {choices && (
         <>
           <SearchForm
+            hasFormer={false}
             search={search}
             choices={choices}
             textField={textField}

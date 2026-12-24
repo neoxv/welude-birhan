@@ -23,3 +23,16 @@ export const hrHeadAnswer = merging.table('hr_head_answer', {
   /** The account. */
   recordedBy: uuid('recorded_by').notNull(),
 });
+
+/** A pair that a Records Officer has sent to the HR Heads. */
+export const hrHeadRequest = merging.table('hr_head_request', {
+  id: uuid('id').primaryKey(),
+  /** The lesser of the two ids. */
+  oneId: uuid('one_id').notNull(),
+  otherId: uuid('other_id').notNull(),
+  recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
+  /** The account. */
+  recordedBy: uuid('recorded_by').notNull(),
+  /** When an officer said after it that they are two people. */
+  withdrawnAt: timestamp('withdrawn_at', { withTimezone: true }),
+});

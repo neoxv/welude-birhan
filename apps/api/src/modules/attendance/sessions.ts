@@ -9,7 +9,20 @@ import {
   momentAt,
   startOfDay,
 } from '@wbssms/shared/calendar';
-import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
+import type { User } from '../../platform/access.ts';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
@@ -28,6 +41,9 @@ const LONGEST_SERIES = 53;
 /** A Session with what follows from its closing, which is null until then. */
 export interface FoundSession extends Session {
   closing: { closedAt: string; lastDayToCorrect: IsoDate } | null;
+  /** As in `SessionDetails`, but with the reason, which is not for everyone. */
+  canEnterUntil: IsoDate | null;
+  enteredLater: { at: string; by: string; reason: string } | null;
 }
 
 /** The Sessions of the Programs: setting them up, finding, opening and closing them. */
@@ -88,12 +104,7 @@ export class Sessions {
   async whileOpen<T>(id: string, access: Access, work: (open: Session) => Promise<T>): Promise<T> {
     return this.database.transaction(async () => {
       await this.people.holdOffMerges();
-      await this.database.connection
-        .select({ id: session.id })
-        .from(session)
-        .where(eq(session.id, id))
-        .for('share');
-      const found = await this.require(id, access);
+      const found = await this.#locked(id, access, 'sessions.run', 'share');
       if (found.state !== 'open') {
         throw new ApiError(
           HttpStatus.CONFLICT,
@@ -117,12 +128,7 @@ export class Sessions {
   ): Promise<T> {
     return this.database.transaction(async () => {
       await this.people.holdOffMerges();
-      await this.database.connection
-        .select({ id: session.id })
-        .from(session)
-        .where(eq(session.id, id))
-        .for('no key update');
-      const found = await this.require(id, access, 'attendance.correct');
+      const found = await this.#locked(id, access, 'attendance.correct', 'no key update');
       if (!found.closing) {
         throw new ApiError(
           HttpStatus.CONFLICT,
@@ -139,6 +145,82 @@ export class Sessions {
       }
       return work(found);
     });
+  }
+
+  /**
+   * Lets an officer enter the attendance of a past Session from a paper list, whether or not somebody
+   * had opened it. That is possible until the day on which it would lock if it had been closed on its
+   * own day. So what is Locked stays as it is, and so does a month that is stored for Auditors.
+   */
+  async beginLaterEntry(
+    id: string,
+    reason: string,
+    { user, access }: { user: User; access: Access },
+  ): Promise<FoundSession> {
+    return this.database.transaction(async () => {
+      const found = await this.#locked(id, access, 'attendance.correct', 'no key update');
+      if (found.closing) {
+        throw refuse('attendance.already_closed', 'The Session has already been closed');
+      }
+      if (found.attendance.timing !== 'after') {
+        throw refuse('attendance.not_over', 'Attendance can still be taken at the door');
+      }
+      if (found.enteredLater) {
+        throw refuse('attendance.entry_begun', 'Somebody has already begun to enter it');
+      }
+      if (!found.canEnterUntil) throw entryTooLate();
+      const now = this.clock.now();
+      await this.database.connection
+        .update(session)
+        .set({
+          ...{ openedAt: sql`coalesce(${session.openedAt}, ${now})`, enteredLaterAt: now },
+          ...{ enteredLaterBy: user.id, enteredLaterByUsername: user.username },
+          enteredLaterReason: reason,
+        })
+        .where(eq(session.id, id));
+      await this.audit.recordChange({
+        action: 'attendance.entry_begun',
+        recordType: 'attendance.session',
+        recordId: id,
+        changes: changesBetween(null, { reason }, { sensitive: 'all' }),
+      });
+      return this.require(id, access, 'attendance.correct');
+    });
+  }
+
+  /** Like `whileOpen`, for whoever enters the attendance from a paper list. */
+  async whileEntering<T>(
+    id: string,
+    access: Access,
+    work: (open: Session) => Promise<T>,
+  ): Promise<T> {
+    return this.database.transaction(async () => {
+      await this.people.holdOffMerges();
+      const found = await this.#locked(id, access, 'attendance.correct', 'share');
+      if (found.closing) {
+        throw refuse('attendance.already_closed', 'The Session has already been closed');
+      }
+      if (!found.enteredLater) {
+        throw refuse('attendance.entry_not_begun', 'Nobody has said yet why it is entered later');
+      }
+      if (!found.canEnterUntil) throw entryTooLate();
+      return work(found);
+    });
+  }
+
+  /** The Session, which nobody can close or change until the transaction ends. */
+  async #locked(
+    id: string,
+    access: Access,
+    permission: Permission,
+    strength: 'share' | 'no key update',
+  ): Promise<FoundSession> {
+    await this.database.connection
+      .select({ id: session.id })
+      .from(session)
+      .where(eq(session.id, id))
+      .for(strength);
+    return this.require(id, access, permission);
   }
 
   /** Creates one Session or a weekly series, all of it or nothing. */
@@ -162,8 +244,8 @@ export class Sessions {
     }));
     return this.database.transaction(async () => {
       await this.#insert(created);
-      for (const { id, startsAt } of created) {
-        await this.audit.recordChange({
+      await this.audit.recordChanges(
+        created.map(({ id, startsAt }) => ({
           action: 'attendance.session_created',
           recordType: 'attendance.session',
           recordId: id,
@@ -172,8 +254,8 @@ export class Sessions {
             { programId, startsAt: startsAt.toISOString(), location },
             { sensitive: [] },
           ),
-        });
-      }
+        })),
+      );
       return this.#select(
         inArray(
           session.id,
@@ -265,6 +347,11 @@ export class Sessions {
       .select({
         ...{ id: session.id, startsAt: session.startsAt, location: session.location },
         ...{ openedAt: session.openedAt, closedAt: session.closedAt },
+        enteredLater: {
+          at: session.enteredLaterAt,
+          by: session.enteredLaterByUsername,
+          reason: session.enteredLaterReason,
+        },
         program: { id: program.id, name: program.name, sectionIds: program.sectionIds },
       })
       .from(session)
@@ -275,28 +362,38 @@ export class Sessions {
     const { lockingDays } = await this.thresholds.current();
     const now = this.clock.now();
     const today = dateInAddisAbaba(now);
-    return rows.map(({ openedAt, closedAt, startsAt, ...rest }) => {
-      const closing = closedAt && {
-        closedAt: closedAt.toISOString(),
-        lastDayToCorrect: lastDayToCorrect(closedAt, lockingDays),
-      };
-      const start = { startsAt: startsAt.toISOString() };
-      return {
-        ...rest,
-        ...start,
-        state: closing
-          ? today > closing.lastDayToCorrect
-            ? 'locked'
-            : 'closed'
-          : openedAt
-            ? 'open'
-            : 'scheduled',
-        attendance: windowOf(start, now),
-        present: countOf(rest.id, 'present'),
-        late: countOf(rest.id, 'late'),
-        closing,
-      };
-    });
+    return rows.map(
+      ({ openedAt, closedAt, startsAt, enteredLater: { at, by, reason }, ...rest }) => {
+        const closing = closedAt && {
+          closedAt: closedAt.toISOString(),
+          lastDayToCorrect: lastDayToCorrect(closedAt, lockingDays),
+        };
+        const start = { startsAt: startsAt.toISOString() };
+        const attendance = windowOf(start, now);
+        // As if it had been closed on its own day.
+        const lastDayToEnter = lastDayToCorrect(startsAt, lockingDays);
+        return {
+          ...rest,
+          ...start,
+          state: closing
+            ? today > closing.lastDayToCorrect
+              ? 'locked'
+              : 'closed'
+            : openedAt
+              ? 'open'
+              : 'scheduled',
+          attendance,
+          present: countOf(rest.id, 'present'),
+          late: countOf(rest.id, 'late'),
+          closing,
+          canEnterUntil:
+            !closing && attendance.timing === 'after' && today <= lastDayToEnter
+              ? lastDayToEnter
+              : null,
+          enteredLater: at && { at: at.toISOString(), by: by!, reason: reason! },
+        };
+      },
+    );
   }
 
   async #counts(sessionIds: string[]) {
@@ -331,6 +428,12 @@ function datesOf(first: IsoDate, weeklyUntil: IsoDate = first): IsoDate[] {
   }
   return dates;
 }
+
+const refuse = (code: `attendance.${string}`, message: string) =>
+  new ApiError(HttpStatus.CONFLICT, code, message);
+
+const entryTooLate = () =>
+  refuse('attendance.entry_too_late', 'It would be locked by now, so nothing can be entered');
 
 const sessionNotFound = () =>
   new ApiError(HttpStatus.NOT_FOUND, 'attendance.session_not_found', 'There is no such Session');

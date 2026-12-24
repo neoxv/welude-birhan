@@ -476,6 +476,38 @@ test('a result can be seen even if the next card is there before the answer', as
   expect(drawn[gone]!.at - drawn[shown]!.at).toBeGreaterThan(700);
 });
 
+test('a connection that drops just as a scan begins does not stop the scanner', async ({
+  page,
+}) => {
+  await installCamera(page);
+  await signInAs(page, 'hr_officer');
+  const [hana, abel] = [await withCard(page, 'Hana'), await withCard(page, 'Abel')];
+  const { id } = await openSession(page);
+  await startScanning(page, id);
+  const result = resultOn(page);
+  await hold(page, hana.card);
+  await expect(result).toContainText(hana.name);
+
+  // The browser says so in the same moment in which the next scan is sent, which still gets through.
+  await page.evaluate(() => {
+    const send = window.fetch;
+    window.fetch = (input, init) => {
+      if (!new Request(input, init).url.endsWith('/scans')) return send(input, init);
+      window.fetch = send;
+      window.dispatchEvent(new Event('offline'));
+      return send(input, init);
+    };
+  });
+  await hold(page, abel.card);
+  await expect(result).toContainText(abel.name);
+
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await takeAway(page);
+  await hold(page, hana.card);
+  await expect(result).toContainText(hana.name);
+  await expect(result).toContainText('Already recorded');
+});
+
 test('the old card of someone who is recorded already says so', async ({ page }) => {
   await installCamera(page);
   await signInAs(page, 'hr_officer');

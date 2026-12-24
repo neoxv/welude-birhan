@@ -137,7 +137,7 @@ test('a System Administrator finds the Person by name, with basic details only',
       id: yonas.id,
       ...{ givenName: 'Yonas', fatherName: 'Tesfaye', grandfatherName: 'Bekele' },
       ...{ memberNumber: 'Y190001', category: 'regular', status: 'active' },
-      ...{ sectionId: YOUTH, isLearner: false },
+      ...{ sectionId: YOUTH, isLearner: false, isFormerLearner: false },
     },
   ]);
   // The guardian of Hana, who is on record only for her, may have an account too.

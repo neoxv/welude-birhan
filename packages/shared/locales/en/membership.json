@@ -48,6 +48,9 @@
     "confirmMissing": "This is required for the Form",
     "clergy": "Is clergy or a deacon",
     "churchEducationHint": "What proves it, such as the number of a certificate.",
+    "filedOn": "Date on the paper",
+    "filedOnHint": "The Form counts from this day: for the Member Number, the Probation and since when somebody is Regular. If it is of an earlier year, the HR Head compares it with the paper afterwards.",
+    "filedOnMissing": "Enter the date on the paper",
     "referenceHint": "As it is written on the paper.",
     "oldPaperIdHint": "The number on an old paper, if there is one. The person can be found by it.",
     "textMissing": "Enter it, in at most 100 letters",
@@ -58,6 +61,7 @@
     "title": "File a Form",
     "submit": "File the Form",
     "none": "No Form can be filed for this person now.",
+    "own": "This is your own record. Another officer files your Forms.",
     "done": "The Form is filed. The Member Number is {{memberNumber}}."
   },
   "decisions": {
@@ -98,6 +102,7 @@
     "optional": "{{hint}} Leave it empty if there is none.",
     "terminationReasonMissing": "Choose the reason",
     "replaces": "A change recorded for {{date}} will be replaced.",
+    "takesBackTurning18": "The change to Candidate from {{date}}, which came from turning 18, will be taken back: the person had left the school by then.",
     "endsSpecialRegular": "Special Regular, planned for later, will be called off: the Member would not have more than {{needed}} years as a Regular Member, or would have left by then.",
     "earliest": {
       "status": "The Status can change from {{date}} on.",
@@ -135,6 +140,37 @@
     "submit": "Call it off",
     "done": "The planned change is called off."
   },
+  "corrections": {
+    "title": "Correct the Membership",
+    "explanation": "For something that was copied wrongly from the papers. For something that changed later, record a decision or file a Form. The Member Number stays, also if the year of joining was wrong. What was on record stays in the history.",
+    "which": "What was wrong",
+    "whichMissing": "Choose what was wrong",
+    "kinds": {
+      "paper_id": "The old paper ID",
+      "dates": "The day of joining, or since when Regular",
+      "form": "A Form: its type, its proof or a reference",
+      "taking_back": "The last change of the Category never happened"
+    },
+    "paperIdHint": "Leave it empty if there is no old paper ID.",
+    "isShared": "I have looked again: the school gave this ID to somebody else as well",
+    "isInUse": "Somebody else has this ID",
+    "dayHint": "If the paper tells only the year, choose a day in that year.",
+    "dayMissing": "Enter the day",
+    "regularSinceHint": "The day of the Permanent Form. If it is the day of joining, the person was Regular from the start.",
+    "form": "Which Form",
+    "formOf": "{{form}}, filed on {{date}}",
+    "type": "What it really is",
+    "typeHint": "Another Form gives another Category, and the Status that follows from it.",
+    "takesBack": "{{category}} is taken back. The Category is {{becomes}} again, as if it had never changed.",
+    "reasonHint": "In English. Say how you know, such as the paper that you compared. Only HR can read it.",
+    "submit": "Correct it",
+    "done": "The Membership is corrected.",
+    "recorded": "Corrections",
+    "when": "Corrected",
+    "what": "What was wrong",
+    "changed": "{{field}}: {{old}} → {{new}}",
+    "none": "none"
+  },
   "timeline": {
     "title": "Timeline",
     "empty": "Nothing is recorded yet.",
@@ -147,12 +183,44 @@
     },
     "open": "No end yet",
     "replaced": "Never applied: another change took its place",
+    "takenBack": "Taken back",
     "calledOff": "Called off before it began",
     "calledOffBecause": "Called off because of another decision",
     "automatic": "By itself, when the time before it ended",
     "turned18": "Turned 18",
     "registration": "Registration",
     "decision": "Decision"
+  },
+  "departures": {
+    "title": "Record that this Learner leaves or comes back",
+    "submit": "Record it",
+    "explanation": "A Learner who has left or died is a former Learner from that day on: on no Roster, in no total, and without a card. Everything recorded before stays.",
+    "what": "What to record",
+    "whatMissing": "Choose what to record",
+    "choices": {
+      "left": "Has left the school",
+      "died": "Has died",
+      "back": "Is back",
+      "mistake": "The last one was a mistake"
+    },
+    "days": {
+      "left": "First day away",
+      "died": "Day of the death",
+      "back": "First day back"
+    },
+    "dayHint": "Today or a day in the past.",
+    "dayMissing": "Enter the day",
+    "done": "It is recorded.",
+    "history": "Left and came back",
+    "kinds": {
+      "left": "Left the school",
+      "died": "Died"
+    },
+    "until": "Until",
+    "wasMistake": "Recorded by mistake",
+    "said": "Reason: {{reason}}",
+    "saidBack": "Back because: {{reason}}",
+    "saidMistake": "A mistake because: {{reason}}"
   },
   "registered": "The Member is registered. The Member Number is {{memberNumber}}.",
   "filed": "Filed Forms",
@@ -166,6 +234,7 @@
     "filedOn": "Filed on",
     "memberNumber": "Member Number",
     "joinedOn": "Joined on",
+    "regularSince": "Regular since",
     "oldPaperId": "Old paper ID",
     "category": "Category",
     "categorySince": "First day of the Category",
@@ -179,6 +248,7 @@
     "churchEducation": "Proof of church education",
     "decisionReference": "Reference of the decision",
     "decision": "What was decided",
+    "correction": "What was corrected",
     "startsOn": "First day",
     "endsOn": "Last day",
     "terminationReasonId": "Reason in the bylaws",
@@ -190,23 +260,27 @@
     "category_changed": "Category changed",
     "decision_recorded": "Decision recorded",
     "decision_details_viewed": "Reasons for decisions viewed",
-    "standing_chosen": "Decided which of two Memberships is right"
+    "standing_chosen": "Decided which of two Memberships is right",
+    "corrected": "Membership corrected",
+    "old_date_checked": "Old date of a Form compared with the paper"
   },
   "records": {
     "form": "Form",
     "decision": "Decision",
     "standing_choice": "Decision about two Memberships",
+    "correction": "Correction of a Membership",
     "membership": "Membership"
   },
   "errors": {
     "not_registered": "This person is on record only for someone else, without a gender and birth date. They have to be registered before they can file a Form.",
     "terminated": "This person has left the school. The HR Head records a readmission first.",
+    "learner_has_left": "It is on record that this Learner has left or died. An HR Officer first records that they are back, or that it was a mistake.",
     "already_member": "This person is a Member already. Only a Permanent Form can follow.",
     "form_not_needed": "This Member needs no other Form.",
     "too_young": "Nobody can become a Member before the age of 4.",
-    "child_form_of_adult": "The Child Form is only for people under 18.",
-    "permanent_form_of_child": "The Permanent Form is only for people who are certainly 18 or older. If the birth date is approximate, wait until the last day it can be, or correct it.",
-    "joined_in_future": "The day of joining is in the future. Check it.",
+    "child_form_of_adult": "The Child Form is only for people who were under 18 on its day. If they filed it as a child, enter the date on the paper.",
+    "permanent_form_of_child": "The Permanent Form is only for people who were certainly 18 or older on its day. If the birth date is approximate, wait until the last day it can be, or correct it.",
+    "joined_in_future": "The day is in the future. Check it.",
     "section_needed": "No Section has this age, and the Member Number begins with the letter of one. Ask a System Administrator to check the ages of the Sections.",
     "numbers_used_up": "All Member Numbers of this Section and year have been issued. Ask a System Administrator to allow longer numbers. Nothing was saved.",
     "not_a_child": "Only a Child can be made a Candidate, and this person is none, or no longer. Load the page again.",
@@ -231,6 +305,14 @@
     "not_confirmed": "A Regular Member must have confirmed this. Otherwise the person is still a Candidate.",
     "status_ended": "This Status has ended already. Enter the Status of today.",
     "candidate_not_active": "A Candidate is on Probation until the Permanent Form, unless they joined as a Child.",
-    "detail_needed": "The Category or Status needs this."
+    "detail_needed": "The Category or Status needs this.",
+    "paper_id_in_use": "Somebody else has this old paper ID. Look at the paper again. If the school did give it twice, say so below.",
+    "nothing_corrected": "This is what is on record already. Nothing was changed.",
+    "never_regular": "No Permanent Form is on record, so there is no day since when this person is Regular.",
+    "regular_before_joining": "Nobody can be Regular before they joined. Check both days.",
+    "later_rests": "Something that was recorded for a later day would not be possible any more, such as a leave, a Termination or Special Regular. Look at the timeline. Nothing was changed.",
+    "other_form_not_possible": "The Category changed again after this Form. Take that change back first, or load the page again.",
+    "nothing_to_take_back": "The Category has not changed since this person joined. Load the page again.",
+    "nothing_to_check": "This date was compared with the paper already, or it was corrected. Load the page again."
   }
 }

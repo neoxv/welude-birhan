@@ -29,6 +29,8 @@ test('an officer checks a file, sees what to correct and gets the original back'
   await expect(page.getByRole('heading', { name: 'Checked files' })).toBeVisible();
   const current = (await openMenu(page)).locator('[aria-current=page]');
   await expect(current).toHaveText(['Import people']);
+  // The user is linked to nobody, so a row about themselves would not go back.
+  await expect(page.getByText('Your account is not linked to a person')).toBeVisible();
   await expectAccessible(page);
 
   const saving = page.waitForEvent('download');

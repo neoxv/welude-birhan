@@ -56,6 +56,23 @@ export class MergesController {
   }
 
   /**
+   * Puts a pair into the list of the HR Heads that is not there by itself, so that one of them decides
+   * what has to be decided before the two can be joined.
+   */
+  @AllowInSection('duplicates.resolve')
+  @Post('duplicate-pairs/hr-head-request')
+  @ReturnsNothing()
+  @Refuses(HttpStatus.NOT_FOUND, 'One of them is not on record')
+  @Refuses(HttpStatus.CONFLICT, 'There is nothing to decide, or they are family of each other')
+  async askHrHead(
+    @Body({ schema: Pair }) pair: Pair,
+    @CurrentUser() user: User,
+    @CurrentAccess() access: Access,
+  ): Promise<void> {
+    await this.merges.askHrHead(pair, { user, access });
+  }
+
+  /**
    * Records that an HR Head who is neither of the two agrees that their records can be joined, and
    * whose Category and Status are right if the two Memberships do not agree. It holds until one of
    * them changes.

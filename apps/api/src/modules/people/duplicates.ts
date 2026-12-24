@@ -305,14 +305,14 @@ export class Duplicates {
     await this.database.connection
       .insert(notDuplicate)
       .values({ id, personId, otherId, decidedAt: this.clock.now() });
-    for (const concerned of [newId, knownId]) {
-      await this.audit.recordChange({
+    await this.audit.recordChanges(
+      [newId, knownId].map((concerned) => ({
         action: 'duplicates.not_duplicate',
         recordType: 'duplicates.decision',
         recordId: id,
         personId: concerned,
-      });
-    }
+      })),
+    );
   }
 
   /**

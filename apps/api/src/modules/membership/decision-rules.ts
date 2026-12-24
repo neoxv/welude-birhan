@@ -14,7 +14,12 @@ import {
 } from '@wbssms/shared/decisions';
 import type { Category, Status } from '@wbssms/shared/standing';
 import { ApiError } from '../../platform/api-error.ts';
-import { type Place, placeFor, withoutChange } from '../../platform/database/periods.ts';
+import {
+  type Place,
+  placeFor,
+  withoutChange,
+  withPossiblePlans,
+} from '../../platform/database/periods.ts';
 import { type CategoryPeriod, isByAge, type NewStatuses, type StatusPeriod } from './periods.ts';
 
 /** What the HR Head may record about a Membership, and what follows from it. */
@@ -146,6 +151,22 @@ export function brokenSpecialRegular(
   const objection = objectionToSpecialRegular(momentOf(statuses, without, plan.startsOn, today));
   return objection && plan.changeId;
 }
+
+/**
+ * The Statuses without what is planned but cannot follow any more, such as a readmission of someone
+ * who has not left after all. Gives the ids of those decisions as well.
+ */
+export const withoutBrokenPlans = (
+  statuses: readonly StatusPeriod[],
+  categories: readonly CategoryPeriod[],
+  today: IsoDate,
+) =>
+  withPossiblePlans(
+    statuses,
+    ({ status, startsOn }, before) =>
+      !objectionToStatus(status, momentOf(before, categories, startsOn, today)),
+    today,
+  );
 
 /** Why the last day of what is decided cannot be right. */
 export function objectionToEnd(decision: StatusDecision, today: IsoDate): ApiError | undefined {

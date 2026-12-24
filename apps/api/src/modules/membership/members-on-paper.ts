@@ -11,6 +11,7 @@ import { evidenceIn } from './evidence.ts';
 import type { ExistingMember } from './existing-members.ts';
 import { sectionNeeded } from './form-rules.ts';
 import { MemberNumbers } from './member-numbers.ts';
+import { isOldDate } from './old-dates.ts';
 import { standingOnPaper } from './standing-on-paper.ts';
 import { categoryPeriod, decision, form, membership, statusPeriod } from './tables.ts';
 
@@ -21,6 +22,8 @@ export interface MemberToRecord {
   birthDate: RecordedDate;
   /** Their Section today, whose letter begins the Member Number. */
   sectionId: string | null;
+  /** Whether they were a Learner before this import, and not only in the file. */
+  wasLearner: boolean;
 }
 
 /** Records Memberships that began on paper, thousands in one transaction. */
@@ -44,11 +47,11 @@ export class MembersOnPaper {
     const letters = new Map(
       (await this.sections.on(today)).map(({ id, letter }) => [id, letter] as const),
     );
-    const prepared = members.map(({ personId, member, birthDate, sectionId }) => {
+    const prepared = members.map(({ personId, member, birthDate, sectionId, wasLearner }) => {
       const letter = sectionId && letters.get(sectionId);
       if (!letter) throw sectionNeeded();
       const standing = standingOnPaper(member, birthDate, today);
-      return { id: randomUUID(), personId, member, letter, standing };
+      return { id: randomUUID(), personId, member, letter, standing, wasLearner };
     });
     const memberNumbers = await this.numbers.issueAll(
       prepared.map(({ letter, member }) => ({ letter, joinedOn: member.joinedOn.date })),
@@ -70,10 +73,11 @@ export class MembersOnPaper {
         list(standing).map((item) => ({ ...item, membershipId })),
       );
     await forChunks(
-      ofEach(({ forms }) =>
-        forms.map(({ id, form: filed, filedOn }) => ({
+      prepared.flatMap(({ id: membershipId, standing, wasLearner }) =>
+        standing.forms.map(({ id, form: filed, filedOn }) => ({
           ...evidenceIn(filed),
-          ...{ id, type: filed.type, filedOn, recordedAt },
+          ...{ id, membershipId, type: filed.type, filedOn, recordedAt },
+          isDateToCheck: wasLearner && isOldDate(filedOn, today),
         })),
       ),
       (some) => connection.insert(form).values(some),

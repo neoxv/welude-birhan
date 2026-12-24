@@ -3,6 +3,7 @@ import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { and, desc, eq, inArray, isNull, type SQL } from 'drizzle-orm';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
+import { forChunks } from '../../platform/database/chunks.ts';
 import { Database } from '../../platform/database/database.ts';
 import { Encryption } from '../../platform/encryption.ts';
 import { AuditTrail } from '../audit/index.ts';
@@ -54,14 +55,14 @@ export class CardCodes {
       // Always in the same order, so that two who give codes to the same people never each wait for
       // the other.
       const lacking = [...new Set(personIds)].filter((id) => !present.has(id)).sort();
-      for (let start = 0; start < lacking.length; start += AT_ONCE) {
+      await forChunks(lacking, async (some) => {
         const given = await this.database.connection
           .insert(code)
-          .values(lacking.slice(start, start + AT_ONCE).map((personId) => this.#newCode(personId)))
+          .values(some.map((personId) => this.#newCode(personId)))
           // Someone else may have been given one a moment ago.
           .onConflictDoNothing({ target: code.personId, where: worksAndIsPrinted })
           .returning({ id: code.id, personId: code.personId });
-        if (!isLogged) continue;
+        if (!isLogged) return;
         await this.audit.recordChanges(
           given.map(({ id, personId }) => ({
             action: 'cards.code_issued',
@@ -70,7 +71,7 @@ export class CardCodes {
             personId,
           })),
         );
-      }
+      });
     });
   }
 
@@ -180,9 +181,6 @@ export interface ActiveCode {
   id: string;
   token: string;
 }
-
-/** How many codes one statement adds. PostgreSQL takes at most 65,535 values in one. */
-const AT_ONCE = 1_000;
 
 /** The place of a token for `Encryption`. A code that moves to another person stays readable. */
 const placeOf = (codeId: string) => `cards.code:${codeId}`;

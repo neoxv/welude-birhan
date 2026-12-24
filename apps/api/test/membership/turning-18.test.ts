@@ -2,6 +2,7 @@ import { expect } from 'vitest';
 import { auditEntries, whileChangesWait } from '../support/audit.ts';
 import type { TestClient } from '../support/client.ts';
 import { leave, readmission, record, signInAsHrHead, termination } from '../support/decisions.ts';
+import { confirm18 } from '../support/follow-up.ts';
 import { ExampleImportModule } from '../support/example-import.ts';
 import {
   CHILD_FORM,
@@ -228,6 +229,35 @@ test('a Child from an old paper, who turned 18 long ago, is a Candidate since th
     ...{ joinedOn: '2012-09-11', category: 'candidate', categorySince: '2020-01-21' },
     ...{ status: 'active', statusSince: '2012-09-11' },
   });
+  await system.stop();
+});
+
+test('a Permanent Form from between the birthday and the change by age counts from its own day', async () => {
+  const system = await startTestSystem({ modules: [ExampleImportModule] });
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const { id: exact } = await registerMember(officer, NEARLY_18, CHILD_FORM);
+  // Certainly 18 one day later, but with a change that dates from when an officer made it.
+  const { id: approximate } = await registerMember(
+    officer,
+    bornOn(HANA, '2008-06-22', 'age'),
+    CHILD_FORM,
+  );
+  goTo(system, '2026-12-28');
+  await system.runDailyJobs();
+  expect((await confirm18(officer, approximate)).status).toBe(204);
+  await importMember(officer, approximate, '2026-12-23', PERMANENT_FORM);
+  // The same day as the change, which had nothing in its way before either.
+  await importMember(officer, exact, BIRTHDAY, PERMANENT_FORM);
+
+  for (const [id, since] of [
+    [approximate, '2026-12-23'],
+    [exact, BIRTHDAY],
+  ] as const) {
+    expect((await membershipOf(officer, id)).membership).toMatchObject({
+      ...{ category: 'regular', categorySince: since, status: 'active' },
+    });
+  }
+  expect(await on(system, officer, approximate, '2026-12-22')).toBe('child active');
   await system.stop();
 });
 
