@@ -93,7 +93,7 @@ test('a System Administrator finds the Person by name, with basic details only',
   await register(officer, HANA);
   const yonas = await registerMember(officer, YONAS, PERMANENT_FORM);
 
-  const { status, body } = await almaz.get('/api/linkable-people?name=tesf%20YON');
+  const { status, body } = await almaz.post('/api/linkable-people/search', { name: 'tesf YON' });
 
   expect(status).toBe(200);
   expect(body.items).toEqual([
@@ -105,7 +105,7 @@ test('a System Administrator finds the Person by name, with basic details only',
     },
   ]);
   // The guardian of Hana, who is on record only for her, may have an account too.
-  const { items } = (await almaz.get('/api/linkable-people?name=sara')).body;
+  const { items } = (await almaz.post('/api/linkable-people/search', { name: 'sara' })).body;
   expect(items).toMatchObject([{ givenName: 'Sara', isLearner: false }]);
 });
 
@@ -125,7 +125,7 @@ test('nobody else links accounts', async ({ system }) => {
     const browser = await signInWith(system, grant);
     for (const { status, body } of [
       await browser.put(`/api/users/${id}/person`, { personId: yonas }),
-      await browser.get('/api/linkable-people?name=yonas'),
+      await browser.post('/api/linkable-people/search', { name: 'yonas' }),
     ]) {
       expect([grant.role, status, body.code]).toEqual([grant.role, 403, 'app.no_access']);
     }

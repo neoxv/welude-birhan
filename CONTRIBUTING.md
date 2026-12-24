@@ -180,6 +180,7 @@ const person = await this.people.require(id); // today, or 404 people.person_not
 const people = await this.people.byIds(ids, day); // a Map by id, as they were on that day
 const roster = await this.people.inSections(sectionIds, day); // ordered by name
 const found = await this.people.withName('haile', { day, sections: 'all', limit: 20 });
+const listed = await this.peopleFinder.all(search, access, { needs: 'reports.view', day });
 
 await this.registration.registerLearner(newPerson, access); // { id }, joins your transaction
 ```
@@ -193,6 +194,20 @@ await this.registration.registerLearner(newPerson, access); // { id }, joins you
 - `people.lock(id)` makes other changes to the same person wait until your transaction ends. Call it before reading what the change depends on.
 - Put `PersonName` and `PhoneNumber` from `@wbssms/shared/people` in the contract of anything that takes a name or a phone. They put it into the one form in which it is stored, so stored phones can be compared directly. `fullName(person)` writes the name.
 
+- **To register someone who is on record only for another person**, send `NewPerson` with their id in `onRecordAs`. They keep the id and everything that is recorded, and only what is missing is added. Everything else is as for a newcomer: a Section, a card code, and the question about duplicates. It needs `people.register` for the whole school, because they belong to no Section. The page is `/members/new?as=<id>`.
+
+### Searching and filtering
+
+`PeopleFinder` answers every question of the kind "which people". The register uses `page`, and a report uses `all` with the same `PeopleSearch` from `@wbssms/shared/people-search`, so both find the same people. `POST /api/people/search` is a POST because a name or a phone must not be in an address.
+
+- **Access is part of the query.** A filter by a personal detail finds only people whose personal details the user may see, and is refused to anyone who may see nobody's. A phone finds only them too, and says nothing about others. So neither the people nor their number tell what the user may not see. `needs` limits `all` further, such as to the Sections in which the user may see reports.
+- **To add a filter**, add it to `PeopleFilters`, to `conditionsOf` in `people-finder.ts` and to `useFilters` in `search-form.tsx`. If it is about a personal detail, name it in `personalFilters` as well, and in `personal()` in `test/people/searching.test.ts`, which tries it as each role.
+- **Ages** are those of the profile: completed years, counted from the estimate if a birth date is approximate. Only the protection of [children](#children) goes by `isMinor`.
+- **Names** are found by `NameSearch`. It reads each name on record once, decides in memory which of them each typed word finds (`name-finder.ts`), and gives the query those names. There are a few hundred names among thousands of people, so this takes some milliseconds. No key is stored and no index is needed, and whoever changes a name has nothing to call. Use it wherever people are searched by name. `soundAlike` is stricter: it decides whether two whole names are one.
+- **On the page**, filters are in the query of the address, and the text behind the `#`, which a browser sends to no server. Signing in again drops that part, because it may be somebody else who signs in. Build such addresses with `addressOf` in `features/people/search/people-search.ts`, for example to link a number to the people it counts.
+
+`npm run test:api -- large-search` measures searches with 5,000 people. `SEARCH_USERS=20 SEARCH_ROUNDS=10` makes it the load that the spec asks for.
+
 ### Guardians and family
 
 `family.ts` in the people module owns who is related to whom (`family_tie`) and what guardians agreed to (`consent`).
@@ -201,13 +216,13 @@ await this.registration.registerLearner(newPerson, access); // { id }, joins you
 - **Under 18** is `isMinor(birthDate, day)` from `@wbssms/shared/calendar`; see [Children](#children). A parent or guardian must be an adult, also on the day of a consent.
 - `Family.requireEssentials(personId)` refuses to leave someone under 18 without a primary guardian, or anyone registered without a phone of their own or of that guardian. Call it at the end of any transaction that changes a birth date, a phone or a guardian: for the person, and for everyone whose primary guardian they are.
 - **What someone sees of a relative through a person**: names and relationship, and the phones of parents and guardians, whatever Section the relative belongs to. These are family details of the person, so they need `personal_details.view` there. Everything else about the relative follows from the relative's own Section.
-- Whoever shows the details of a guardian calls `recordGuardianView`, which logs `family.guardian_viewed` for each child concerned. The search for a relative does so for every phone in its answer.
+- Whoever shows the details of a guardian calls `recordGuardianView`, which logs `family.guardian_viewed` for each child concerned. The search for a relative (`POST /api/relatives/search`) does so for every phone in its answer. Of parents and guardians outside the user's Sections it tells only names and phones.
 
-**An incomplete profile** is defined in `completeness.ts` and nowhere else. To ask for one more detail, add it to `MissingDetail` and to the table `wanted`, with a text at `family:missing`. `missingDetails(known, day)` lists what is missing from a record, which need not be stored yet, and `isIncomplete(day)` is the same rule as a condition for a query on `person`. A test compares the two. What is missing is a personal detail, so offer a filter by it only within `access.sections('personal_details.view')`.
+**An incomplete profile** is defined in `completeness.ts` and nowhere else. To ask for one more detail, add it to `MissingDetail` and to the table `wanted`, with a text at `family:missing`. `missingDetails(known, day)` lists what is missing from a record, which need not be stored yet, and `isIncomplete(day)` is the same rule as a condition for a query on `person`. A test compares the two. What is missing is a personal detail, so the filter by it is one of the `personalFilters`.
 
 ### Filtering by Category and Status
 
-The people module cannot ask the membership module, which depends on it. Instead, `Standings` in the people module is a place where the membership module registers a query: the number, Category and Status of every Member on a day. `people.ts` joins it as `standing` wherever it reads people, so there is no copy to keep up to date. To sort or filter in such a query, use the columns of `standing`, such as `eq(standing.status, 'active')` or `isNull(standing.memberNumber)`. They work for any day.
+The people module cannot ask the membership module, which depends on it. Instead, `Standings` in the people module is a place where the membership module registers a query: the number, Category and Status of every Member on a day. `people.ts` joins it as `standing` wherever it reads people, so there is no copy to keep up to date. `PeopleFinder` filters by them. In another query, use the columns of `standing`, such as `eq(standing.status, 'active')` or `isNull(standing.memberNumber)`. They work for any day.
 
 `npm run test:api -- large-register` checks the speed with 5,000 people.
 

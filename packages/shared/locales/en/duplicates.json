@@ -19,6 +19,7 @@
   "samePersonHint": {
     "learner": "“Same person” opens the record that is there, and nobody new is registered.",
     "relative": "“Same person” uses the record that is there, and nobody new is added.",
+    "onRecord": "“Same person” registers them on the record that is there. What is on record stays, and what you entered beyond it is added.",
     "ownGuardian": "Nobody is their own guardian, so “Same person” goes back to the form for you to correct it."
   },
   "notDuplicate": "Not a duplicate",

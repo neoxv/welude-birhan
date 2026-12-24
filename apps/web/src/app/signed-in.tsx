@@ -32,7 +32,12 @@ export function SignedIn() {
       </SessionContext>
     );
   }
-  if (session !== undefined) return <Navigate to="/login" replace state={{ from: location }} />;
+  if (session !== undefined) {
+    // Whoever signs in next comes back to this page, but not to what was typed: a search for a name
+    // stands behind the # of the address.
+    const from = { ...location, hash: '' };
+    return <Navigate to="/login" replace state={{ from }} />;
+  }
   if (error) return <Failure error={error} onRetry={() => void refetch()} />;
   return null;
 }

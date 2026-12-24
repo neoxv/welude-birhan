@@ -112,6 +112,7 @@ export function FollowUpTable({ list: { title, columns }, rows, onDone }: TableP
   if (rows.length === 0) return null;
   return (
     <Table
+      stacked
       name={t(title)}
       rows={rows}
       rowKey={({ id }) => id}

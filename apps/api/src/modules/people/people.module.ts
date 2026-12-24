@@ -4,9 +4,11 @@ import { DuplicatesController } from './duplicates.controller.ts';
 import { Duplicates } from './duplicates.ts';
 import { FamilyController } from './family.controller.ts';
 import { Family } from './family.ts';
+import { NameSearch } from './name-search.ts';
 import { Newcomers } from './newcomers.ts';
 import { PeopleController } from './people.controller.ts';
 import { PeopleByAge } from './people-by-age.ts';
+import { PeopleFinder } from './people-finder.ts';
 import { People } from './people.ts';
 import { RegistrationController } from './registration.controller.ts';
 import { Registration } from './registration.ts';
@@ -27,7 +29,18 @@ import { Standings } from './standings.ts';
     SectionMoves,
     Family,
     Duplicates,
+    NameSearch,
+    PeopleFinder,
   ],
-  exports: [People, PeopleByAge, Standings, Newcomers, Registration, SectionMoves, Duplicates],
+  exports: [
+    People,
+    PeopleByAge,
+    PeopleFinder,
+    Standings,
+    Newcomers,
+    Registration,
+    SectionMoves,
+    Duplicates,
+  ],
 })
 export class PeopleModule {}

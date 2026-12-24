@@ -1,14 +1,7 @@
-.pages {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-6);
-}
-
-.pages a {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--touch);
+.results {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
 }
 
 /* What everyone should notice first about a person, under their name. */

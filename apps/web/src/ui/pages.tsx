@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { Link, type To } from 'react-router';
 import styles from './pages.module.css';
 
 interface Props {
@@ -7,7 +7,7 @@ interface Props {
   /** How many there are. With one, nothing is shown. */
   pages: number;
   /** Where another page is, such as `?page=2`. */
-  addressOf: (page: number) => string;
+  addressOf: (page: number) => To;
 }
 
 /** Leads through a long list, one page at a time. */

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { fullName, type PersonSummary } from '@wbssms/shared/people';
+import { fullName, type Names } from '@wbssms/shared/people';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ZodType } from 'zod';
@@ -10,13 +10,18 @@ import { TextField } from '../../ui/text-field.tsx';
 import { peopleKey, useSectionNames } from './people.ts';
 import styles from './person-search.module.css';
 
-type Found = PersonSummary & { phones?: string[] | undefined };
+interface Found extends Names {
+  id: string;
+  sectionId: string | null;
+  memberNumber?: string | null;
+  phones?: string[];
+}
 
 interface Props {
   /** That of the input with the id of the person who is chosen. */
   name: string;
   /** Where the API finds people by name, and its contract. */
-  path: '/relatives' | '/linkable-people';
+  path: '/relatives/search' | '/linkable-people/search';
   answer: ZodType<{ items: Found[] }>;
   isWrong: boolean;
 }
@@ -29,7 +34,7 @@ export function PersonSearch({ name, path, answer, isWrong }: Props) {
   const [searched, setSearched] = useState('');
   const { data, error, isFetching, refetch } = useQuery({
     queryKey: [...peopleKey, 'search', path, searched],
-    queryFn: () => request(answer, 'GET', `${path}?name=${encodeURIComponent(searched)}`),
+    queryFn: () => request(answer, 'POST', path, { name: searched }),
     enabled: searched !== '',
   });
 

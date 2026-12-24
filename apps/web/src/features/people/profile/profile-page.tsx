@@ -8,6 +8,7 @@ import { Failure } from '../../../ui/failure.tsx';
 import { Notice } from '../../../ui/notice.tsx';
 import { Page } from '../../../ui/page.tsx';
 import { Tabs } from '../../../ui/tabs.tsx';
+import { isOnlyRelative } from '../../duplicates/duplicates.ts';
 import { Missing } from '../../family/missing.tsx';
 import { useAccess } from '../../identity/session.ts';
 import { personQuery, useSectionNames } from '../people.ts';
@@ -48,7 +49,17 @@ function Profile({ person }: { person: PersonProfile }) {
     : t('people:register.done');
 
   return (
-    <Page title={fullName(person)} actions={<Link to="/members">{t('people:list.all')}</Link>}>
+    <Page
+      title={fullName(person)}
+      actions={
+        <>
+          {isOnlyRelative(person) && access.may('people.register', person) && (
+            <Link to={`/members/new?as=${person.id}`}>{t('people:register.thisPerson')}</Link>
+          )}
+          <Link to="/members">{t('people:list.all')}</Link>
+        </>
+      }
+    >
       <Notice>{state?.justRegistered ? registered : undefined}</Notice>
       <Standing person={person} />
       <Missing details={person.missing} />

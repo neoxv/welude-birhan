@@ -8,7 +8,6 @@ import {
   Param,
   Post,
   Put,
-  Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { Access, Permission } from '@wbssms/shared/access';
@@ -17,7 +16,7 @@ import {
   GivenConsent,
   NewFamilyTie,
   Relatives,
-  RelativesQuery,
+  RelativesSearch,
 } from '@wbssms/shared/family';
 import { z } from 'zod';
 import { AllowInSection, CurrentAccess } from '../../platform/access.ts';
@@ -36,13 +35,16 @@ export class FamilyController {
     @Inject(People) private readonly people: People,
   ) {}
 
-  /** Finds people on record by name, to choose a relative from. Only those the user may see. */
+  /**
+   * Finds people on record by name, to choose a relative from. Only those the user may see. It is a
+   * POST so that no name is in an address.
+   */
   @AllowInSection('personal_details.edit')
-  @Get('relatives')
+  @Post('relatives/search')
   @Returns(Relatives)
   candidates(
     @CurrentAccess() access: Access,
-    @Query({ schema: RelativesQuery }) { name }: RelativesQuery,
+    @Body({ schema: RelativesSearch }) { name }: RelativesSearch,
   ): Promise<Relatives> {
     return this.family.candidates(name, access);
   }

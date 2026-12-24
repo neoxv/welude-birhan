@@ -1,8 +1,8 @@
-import { Body, Controller, Get, HttpStatus, Inject, Param, Put, Query } from '@nestjs/common';
+import { Body, Controller, HttpStatus, Inject, Param, Post, Put } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import {
   LinkablePeople,
-  LinkablePeopleQuery,
+  LinkablePeopleSearch,
   PersonLink,
   UserAccount,
 } from '@wbssms/shared/identity';
@@ -26,10 +26,13 @@ export class LinkedPersonController {
     @Inject(Users) private readonly users: Users,
   ) {}
 
-  /** Finds people on record by name, to say which of them a user is. */
-  @Get('linkable-people')
+  /**
+   * Finds people on record by name, to say which of them a user is. It is a POST so that no name is
+   * in an address.
+   */
+  @Post('linkable-people/search')
   @Returns(LinkablePeople)
-  async find(@Query({ schema: LinkablePeopleQuery }) { name }: LinkablePeopleQuery) {
+  async find(@Body({ schema: LinkablePeopleSearch }) { name }: LinkablePeopleSearch) {
     return { items: await this.people.named(name) };
   }
 
