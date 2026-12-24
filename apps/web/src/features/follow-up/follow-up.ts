@@ -43,6 +43,12 @@ export const followUpQuery = <P extends ListPath>(path: P, page: number) =>
       ) as Promise<Lists[P]>,
   });
 
+/** Whether each of these lists has come, or could not be read. */
+export const useAllAnswered = (paths: readonly ListPath[]): boolean =>
+  useQueries({ queries: paths.map((path) => followUpQuery(path, 1)) }).every(
+    ({ isPending }) => !isPending,
+  );
+
 /** How many people are on each of these lists, as soon as it is known. */
 export function useCounts(paths: readonly ListPath[]): (number | undefined)[] {
   return useQueries({ queries: paths.map((path) => followUpQuery(path, 1)) }).map(

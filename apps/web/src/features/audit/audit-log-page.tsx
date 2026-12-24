@@ -29,10 +29,14 @@ export function AuditLogPage() {
         // Going back, or following a link to another search, fills the form anew.
         <FilterForm key={addressOf(filters)} filters={filters} choices={choices} />
       )}
-      <div className={styles.results}>
-        {openEntry && <EntryDetails key={openEntry} id={openEntry} />}
-        <Entries />
-      </div>
+      {!choices && !error && <p>{t('app:loading')}</p>}
+      {/* Not before the form above them, which would push them away from under the pointer. */}
+      {(choices ?? error) && (
+        <div className={styles.results}>
+          {openEntry && <EntryDetails key={openEntry} id={openEntry} />}
+          <Entries />
+        </div>
+      )}
     </Page>
   );
 }

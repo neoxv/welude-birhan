@@ -28,11 +28,11 @@ export function FollowUpPage() {
       <Tabs
         name={t('followUp:tabs')}
         tabs={lists.map((list, index) => {
-          const title = t(list.title);
-          const count = counts[index];
+          // The dots keep the place of the number, so that no tab moves when it comes.
+          const number = counts[index] ?? '…';
           return {
             to: `/follow-up/${list.path}`,
-            label: count === undefined ? title : t('followUp:tab', { title, count }),
+            label: t('followUp:tab', { title: t(list.title), number }),
             isOpen: list === open,
           };
         })}

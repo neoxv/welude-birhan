@@ -1,7 +1,7 @@
 {
   "title": "Follow-up lists",
   "tabs": "Lists",
-  "tab": "{{title}} ({{count}})",
+  "tab": "{{title}} ({{number}})",
   "onlySections": "You see only the people of: {{sections}}.",
   "empty": "Nobody is on this list today.",
   "count_one": "{{count}} person",

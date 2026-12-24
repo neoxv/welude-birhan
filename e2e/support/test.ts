@@ -8,7 +8,7 @@ import { ADMINISTRATOR } from './administrator.ts';
 
 const repository = join(import.meta.dirname, '../..');
 
-export { ADMINISTRATOR, type Page };
+export { ADMINISTRATOR, type Locator, type Page };
 
 export interface System {
   url: string;

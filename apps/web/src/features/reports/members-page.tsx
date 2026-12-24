@@ -48,8 +48,9 @@ export function MembersPage() {
   const pastDay = day === today ? undefined : day;
   const addressOf = (other: typeof search, at?: number) => memberReportAddress(other, pastDay, at);
   const error = summary.error ?? list.error ?? sectionList.error ?? lists.error;
+  // Nothing below the search before the search is there, which would push it away.
   const isLoading =
-    !summary.data || !list.data || summary.isPlaceholderData || list.isPlaceholderData;
+    !choices || !summary.data || !list.data || summary.isPlaceholderData || list.isPlaceholderData;
   // Someone who was in the user's Section on a past day may be in another today, whose people the
   // user cannot open.
   const mayOpen = sections === 'all' || !pastDay;

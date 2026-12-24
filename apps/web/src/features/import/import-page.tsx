@@ -23,15 +23,16 @@ export function ImportPage() {
   return (
     <Page title={t('import:title')}>
       <p>{t('import:explanation')}</p>
+      <div className={styles.steps}>
+        <Template />
+        <Upload />
+      </div>
+      {/* Below the steps, because it comes later and would push them away. */}
       {data && !data.isLinked && access.may('import.commit') && (
         <Warning>
           <p>{t('import:notLinked')}</p>
         </Warning>
       )}
-      <div className={styles.steps}>
-        <Template />
-        <Upload />
-      </div>
       <Batches />
     </Page>
   );
