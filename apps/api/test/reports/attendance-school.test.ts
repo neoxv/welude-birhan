@@ -1,4 +1,6 @@
 import type { SchoolAttendance } from '@wbssms/shared/attendance-reports';
+import { setTimeout } from 'node:timers/promises';
+import pg from 'pg';
 import { describe, expect } from 'vitest';
 import {
   checkIn,
@@ -9,6 +11,7 @@ import {
   openSession,
 } from '../support/attendance.ts';
 import { hold, numbers, sessionsOf } from '../support/attendance-reports.ts';
+import { untilWaiting } from '../support/audit.ts';
 import type { TestClient } from '../support/client.ts';
 import { leave, record, signInAsHrHead } from '../support/decisions.ts';
 import { HONORARY_FORM, PERMANENT_FORM, registerMember } from '../support/membership.ts';
@@ -243,6 +246,83 @@ test('months from before this was counted are stored at once, by two copies of t
     expect(month(await totals(auditor), '2026-10-11')).toEqual([1, 0, null, 9]);
   } finally {
     await system.stop();
+  }
+});
+
+test('storing many months that is interrupted keeps what it has, and goes on from there', async ({
+  system,
+}) => {
+  const { officer, youth, lesson } = await school(system);
+  for (const day of ['2026-12-20', '2027-01-10', '2027-02-14']) {
+    await hold(system, officer, lesson, day, { present: youth });
+  }
+  const [first, second] = ['2027-03-15T09:00:00Z', '2027-03-16T09:00:00Z'];
+  system.clock.set(first);
+  const auditor = await signInWith(system, { role: 'auditor' });
+  const waits = async () => (await totals(auditor)).waiting.map(({ from }) => from);
+  const YEKATIT = '2027-02-08';
+  expect(await waits()).toEqual([TAHSAS, TIR, YEKATIT]);
+
+  const owner = new pg.Client({ connectionString: system.database.ownerUrl });
+  await owner.connect();
+  try {
+    // Makes the job stand still at the second month.
+    await owner.query(
+      `BEGIN; INSERT INTO attendance.school_month VALUES ('${TIR}', 0, 0, 0, 0, 0, now())`,
+    );
+    const night = system.runDailyJobs().catch((error: unknown) => error);
+    await untilWaiting(owner, 1);
+    expect(await waits()).toEqual([TIR, YEKATIT]);
+    await owner.query(
+      `SELECT pg_cancel_backend(pid) FROM pg_stat_activity
+       WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+    );
+    expect(await night).toBeInstanceOf(Error);
+    await owner.query('ROLLBACK');
+  } finally {
+    await owner.end();
+  }
+
+  expect(await waits()).toEqual([TIR]);
+  system.clock.set(second);
+  await system.runDailyJobs();
+  expect(await waits()).toEqual([]);
+  const stored = await queryAsOwner(
+    system.database,
+    'SELECT first_day::text AS day, stored_at AS at FROM attendance.school_month ORDER BY 1',
+  );
+  expect(stored).toEqual([
+    { day: TAHSAS, at: new Date(first) },
+    { day: TIR, at: new Date(second) },
+    { day: YEKATIT, at: new Date(first) },
+  ]);
+});
+
+test('storing a month holds up nobody who opens, closes or sets up a Session', async ({
+  system,
+}) => {
+  const { officer, youth, lesson, adults } = await school(system);
+  await hold(system, officer, lesson, '2026-12-20', { present: youth });
+  system.clock.set('2027-02-20T06:00:00Z');
+  const owner = new pg.Client({ connectionString: system.database.ownerUrl });
+  await owner.connect();
+  try {
+    await owner.query(
+      `BEGIN; INSERT INTO attendance.school_month VALUES ('${TAHSAS}', 0, 0, 0, 0, 0, now())`,
+    );
+    const night = system.runDailyJobs();
+    await untilWaiting(owner, 1);
+    const operator = await signInWith(system, { role: 'hr_officer' });
+    const work = openSession(operator, adults, { date: '2027-02-20' }).then((id) =>
+      closeSession(operator, id),
+    );
+    // Without a limit, this and the job would wait for the owner for ever.
+    const held = setTimeout(5_000, 'held up');
+    expect(await Promise.race([work.then(() => 'done'), held])).toBe('done');
+    await owner.query('ROLLBACK');
+    await night;
+  } finally {
+    await owner.end();
   }
 });
 

@@ -1,6 +1,6 @@
 import { setTimeout } from 'node:timers/promises';
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { createProgram, openSession } from '../support/attendance.ts';
+import { closeSession, createProgram, openSession } from '../support/attendance.ts';
 import { historyOf, peopleOf, sessionsOf, summaryOf } from '../support/attendance-reports.ts';
 import type { TestClient } from '../support/client.ts';
 import { queryAsOwner } from '../support/postgres.ts';
@@ -19,11 +19,14 @@ const PERIOD = { from: '2023-12-24', to: '2026-12-20' };
 /** The limits that the spec sets for a report, and for a scan at the door meanwhile. */
 const REPORT_TARGET_MS = 10_000;
 const SCAN_TARGET_MS = 1_000;
+/** What a night may take that stores one month. The first one, which stores them all, has no limit. */
+const NIGHT_TARGET_MS = 2_000;
 
 let system: TestSystem;
 let officer: TestClient;
 let operator: TestClient;
 let session: string;
+let openEvening: string;
 beforeAll(async () => {
   system = await startTestSystem();
   officer = await signInWith(system, { role: 'hr_officer' });
@@ -32,7 +35,7 @@ beforeAll(async () => {
     await createProgram(system, `Lesson ${index + 1}`, [section]);
   }
   await createProgram(system, 'Liturgy', [...SECTIONS]);
-  await createProgram(system, 'Open evening');
+  openEvening = await createProgram(system, 'Open evening');
   const sections = SECTIONS.map((id) => `'${id}'`).join();
   const started = performance.now();
   await queryAsOwner(
@@ -102,6 +105,56 @@ async function whileScanning<T>(work: () => Promise<T>) {
 const tell = (what: string, { took, wait }: { took: number; wait: number }) =>
   console.info(`${what}: ${Math.round(took)} ms. 95% of scans within ${Math.round(wait)} ms`);
 
+const storedMonths = () =>
+  queryAsOwner(system.database, 'SELECT first_day::text FROM attendance.school_month ORDER BY 1');
+
+test(
+  'the first night stores the months of three years, and everyone can work meanwhile',
+  { timeout: 120_000 },
+  async () => {
+    const waits: number[] = [];
+    const measured = await whileScanning(async () => {
+      let isDone = false as boolean;
+      const night = system.runDailyJobs().finally(() => (isDone = true));
+      const office = async () => {
+        for (let minute = 0; !isDone; minute += 1) {
+          const [hours, minutes] = [10 + Math.floor(minute / 60), minute % 60];
+          const time = `${hours}:${String(minutes).padStart(2, '0')}`;
+          const asked = performance.now();
+          const id = await openSession(officer, openEvening, { time });
+          await closeSession(officer, id);
+          waits.push(performance.now() - asked);
+          await setTimeout(200);
+        }
+      };
+      await Promise.all([night, office()]);
+    });
+    tell('the first night', measured);
+    const longest = Math.max(...waits);
+    console.info(
+      `${waits.length} Sessions opened and closed, each within ${Math.round(longest)} ms`,
+    );
+    expect((await storedMonths()).length).toBeGreaterThan(30);
+    expect(measured.wait).toBeLessThan(SCAN_TARGET_MS);
+    expect(longest).toBeLessThan(SCAN_TARGET_MS);
+  },
+);
+
+test('any other night stores one month and is quick', async () => {
+  const before = await storedMonths();
+  await queryAsOwner(
+    system.database,
+    `DELETE FROM attendance.school_month
+     WHERE first_day = (SELECT max(first_day) FROM attendance.school_month)`,
+  );
+  expect(await storedMonths()).toHaveLength(before.length - 1);
+  const measured = await whileScanning(() => system.runDailyJobs());
+  tell('any other night', measured);
+  expect(await storedMonths()).toEqual(before);
+  expect(measured.took).toBeLessThan(NIGHT_TARGET_MS);
+  expect(measured.wait).toBeLessThan(SCAN_TARGET_MS);
+});
+
 test(
   'every report on three years is ready in time, while cards are scanned',
   { timeout: 120_000 },
@@ -115,7 +168,6 @@ test(
       'one month': () => peopleOf(officer, { from: '2026-11-10', to: '2026-12-09' }),
       'people of one Section': () => peopleOf(head, PERIOD),
       'summary of one Section': () => summaryOf(head, PERIOD),
-      'the nights in which the months of the school are stored': () => system.runDailyJobs(),
       'the school': () => officer.get('/api/reports/school/attendance?year=2018'),
       'one person': () => historyOf(officer, 'b0000000-0000-4000-8000-000000000007', PERIOD),
     };
