@@ -31,7 +31,7 @@ export class CardCodes {
     @Inject(Encryption) private readonly encryption: Encryption,
     @Inject(Newcomers) newcomers: Newcomers,
   ) {
-    newcomers.whenRegistered((personId) => this.giveTo([personId]));
+    newcomers.whenRegistered((personIds, options) => this.giveTo(personIds, options));
   }
 
   /** Whose code was scanned, and whether it still works. Undefined if it was never issued. */
@@ -45,9 +45,10 @@ export class CardCodes {
 
   /**
    * Gives a code to each of these people who has none that works. The caller must know that they are
-   * Learners or Members. It joins the caller's transaction, and may take thousands of people.
+   * Learners or Members. It joins the caller's transaction, and may take thousands of people. Without
+   * `isLogged`, the caller logs it.
    */
-  async giveTo(personIds: readonly string[]): Promise<void> {
+  async giveTo(personIds: readonly string[], { isLogged } = { isLogged: true }): Promise<void> {
     await this.database.transaction(async () => {
       const present = await this.#active(personIds);
       // Always in the same order, so that two who give codes to the same people never each wait for
@@ -60,6 +61,7 @@ export class CardCodes {
           // Someone else may have been given one a moment ago.
           .onConflictDoNothing({ target: code.personId, where: worksAndIsPrinted })
           .returning({ id: code.id, personId: code.personId });
+        if (!isLogged) continue;
         await this.audit.recordChanges(
           given.map(({ id, personId }) => ({
             action: 'cards.code_issued',

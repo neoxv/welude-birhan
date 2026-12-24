@@ -152,6 +152,12 @@ function Batches() {
             { label: t('import:states.ready'), cell: ({ counts }) => counts.ready },
             { label: t('import:states.error'), cell: ({ counts }) => counts.error },
             { label: t('import:states.duplicate'), cell: ({ counts }) => counts.duplicate },
+            { label: t('import:states.committed'), cell: ({ counts }) => counts.committed },
+            {
+              label: t('import:batches.committedBy'),
+              cell: ({ commits }) =>
+                [...new Set(commits.map(({ committedBy }) => committedBy))].join(', '),
+            },
           ]}
         />
       )}

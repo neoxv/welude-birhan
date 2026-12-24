@@ -8,7 +8,7 @@ import { PERMANENT_FORM, registerMember } from '../support/membership.ts';
 import { join } from '../support/merging.ts';
 import { bornOn, HANA, register, YONAS } from '../support/people.ts';
 import { queryAsOwner } from '../support/postgres.ts';
-import { check, HANA_ROW, peopleFile } from '../support/spreadsheets.ts';
+import { check, commit, decide, HANA_ROW, peopleFile, YONAS_ROW } from '../support/spreadsheets.ts';
 import { startTestSystem, type TestSystem } from '../support/system.ts';
 import { createUser, signInWith } from '../support/users.ts';
 
@@ -25,6 +25,7 @@ const OF_SOMETHING_ELSE = new Set([
   // Accounts, whose own link to a Person moves.
   ...['attendance.correction.corrected_by', 'attendance.record.recorded_by'],
   ...['audit.entry.actor_id', 'identity.linked_person.account_id', 'import.batch.uploaded_by'],
+  ...['import.commit.committed_by', 'import.possible_duplicate.answered_by'],
   ...['people.detail_change.changed_by', 'people.spiritual_change.changed_by'],
   ...['people.merge.merged_by', 'merging.hr_head_answer.recorded_by'],
   ...['membership.decision.recorded_by', 'membership.called_off.recorded_by'],
@@ -90,14 +91,21 @@ test('after a merge, the old id is only where it stays', async () => {
   await linkAccount(system, account, merged);
   const program = await createProgram(system, 'Sunday liturgy');
   await checkIn(hr, await openSession(hr, program, { time: '12:00' }), merged);
-  await check(
-    officer,
-    peopleFile({
-      ...HANA_ROW,
-      ...{ guardianGivenName: 'Yonas', guardianFatherName: 'Tesfaye' },
+  const rows = [
+    {
+      ...{ ...HANA_ROW, guardianGivenName: 'Yonas', guardianFatherName: 'Tesfaye' },
       ...{ guardianGrandfatherName: 'Bekele', guardianPhone: '0911234567' },
-    }),
-  );
+    },
+    { ...YONAS_ROW, birthDate: '23/04/1972' },
+  ];
+  const { id: batchId } = await check(officer, peopleFile(...rows));
+  // Everyone called Yonas in this file is that person.
+  const isMerged = ({ person }: { person: { id: string } | null }) =>
+    !person || person.id === merged;
+  for (const number of [2, 3]) {
+    await decide(officer, batchId, number, (one) => (isMerged(one) ? 'same' : 'other'));
+  }
+  expect((await commit(officer, batchId, [2, 3])).commit).toMatchObject({ rows: 2 });
 
   const before = await columnsWith(merged);
   // Otherwise this would not show that they move.

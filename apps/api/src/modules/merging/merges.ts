@@ -14,6 +14,7 @@ import { AttendanceMerge } from '../attendance/index.ts';
 import { AuditTrail } from '../audit/index.ts';
 import { CardMerge } from '../cards/index.ts';
 import { LinkedPeople, LinkMerge } from '../identity/index.ts';
+import { ImportMerge } from '../import/index.ts';
 import { MembershipMerge } from '../membership/index.ts';
 import {
   Duplicates,
@@ -49,6 +50,7 @@ export class Merges {
     @Inject(CardMerge) private readonly cardMerge: CardMerge,
     @Inject(LinkedPeople) private readonly linkedPeople: LinkedPeople,
     @Inject(LinkMerge) private readonly linkMerge: LinkMerge,
+    @Inject(ImportMerge) private readonly importMerge: ImportMerge,
     @Inject(HrHeadAnswers) private readonly hrHeadAnswers: HrHeadAnswers,
     @Inject(AttendanceMerge) private readonly attendanceMerge: AttendanceMerge,
   ) {}
@@ -136,6 +138,7 @@ export class Merges {
       await this.membershipMerge.join(mergedId, keptId, said);
       await this.cardMerge.moveAll(mergedId, keptId);
       await this.linkMerge.moveAll(mergedId, keptId);
+      await this.importMerge.moveAll(mergedId, keptId);
       await this.peopleMerge.join(answers, said);
       for (const personId of ids) {
         await this.audit.recordChange({

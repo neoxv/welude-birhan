@@ -84,7 +84,14 @@ test('200 rows with 5 errors and 3 possible duplicates report exactly those', as
 
   const batch = await check(officer, peopleFile(...people));
 
-  expect(batch.counts).toEqual({ rows: 200, error: 5, duplicate: 3, ready: 192 });
+  expect(batch.counts).toEqual({
+    rows: 200,
+    error: 5,
+    duplicate: 3,
+    ready: 192,
+    leftOut: 0,
+    committed: 0,
+  });
   const errors = await rowsOf(officer, batch.id, 'error');
   expect(errors.map(({ number, problems }) => [number, problems])).toEqual([
     [12, [{ column: 'guardianGivenName', code: 'family.guardian_required' }]],

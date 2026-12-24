@@ -10,6 +10,13 @@ export { PersonalViews } from './personal-views.ts';
 export { Newcomers } from './newcomers.ts';
 export { Standings } from './standings.ts';
 export { Registration } from './registration.ts';
+export {
+  type GuardianToBe,
+  MassRegistration,
+  type NewcomerToRecord,
+  type NewRelative,
+  type PersonOnRecord,
+} from './mass-registration.ts';
 export { type CallingOffBy, SectionMoves } from './section-moves.ts';
 export { Duplicates } from './duplicates.ts';
 export { KnownPeople, type Match, type Someone } from './known-people.ts';

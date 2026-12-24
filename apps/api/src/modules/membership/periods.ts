@@ -43,7 +43,7 @@ export const isByAge = ({ category, formId, decisionId }: CategoryPeriod): boole
   category === 'candidate' && !formId && !decisionId;
 
 /** What led to a period. A decision counts from the first day of what it says. */
-type Source = { formId: string; filedOn: IsoDate } | { decisionId: string };
+export type Source = { formId: string; filedOn: IsoDate } | { decisionId: string };
 
 /**
  * Which Category and Status a Membership has, and when. The database refuses two of a kind on the
@@ -194,7 +194,8 @@ function endsWithoutForm(plan: [StatusPeriod, ...StatusPeriod[]]): typeof plan {
   return [first, { ...first, id: randomUUID(), status: 'active', startsOn, probationEndsOn: null }];
 }
 
-function newPeriod(source: Source | 'age', startsOn: IsoDate) {
+/** A period that a change adds, for a calculation. */
+export function newPeriod(source: Source | 'age', startsOn: IsoDate) {
   const period = { id: randomUUID(), startsOn, endsOn: null, replacedBy: null };
   if (source === 'age') {
     return { ...period, changeId: period.id, changedOn: startsOn, formId: null, decisionId: null };

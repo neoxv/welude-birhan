@@ -186,3 +186,57 @@ export async function problemsOf(officer: TestClient, ...people: TypedPerson[]) 
     ),
   );
 }
+
+/** Asks for these rows to enter the register, by their numbers in the spreadsheet. */
+export const tryToCommit = (officer: TestClient, batchId: string, rows: number[]) =>
+  officer.post(`/api/import/batches/${batchId}/commits`, { rows });
+
+/** Commits rows, which must be answered, or else every row that is ready. */
+export async function commit(officer: TestClient, batchId: string, rows?: number[]) {
+  const ready = async () => (await officer.get(`/api/import/batches/${batchId}`)).body.readyRows;
+  const { status, body } = await tryToCommit(officer, batchId, rows ?? (await ready()));
+  if (status !== 201) throw new Error(`Not committed: ${status} ${JSON.stringify(body)}`);
+  return body;
+}
+
+/** Decides about a row: leaves it out, or says of everyone alike whether they are the same. */
+export async function decide(
+  officer: TestClient,
+  batchId: string,
+  number: number,
+  answer: 'same' | 'other' | 'leave out' | ((duplicate: TestDuplicate) => 'same' | 'other'),
+) {
+  const row = (await rowsOf(officer, batchId)).find((each) => each.number === number);
+  const questions = (row.duplicates as TestDuplicate[]).filter(({ isSame }) => !isSame);
+  return officer.put(`/api/import/batches/${batchId}/rows/${number}/decision`, {
+    leaveOut: answer === 'leave out',
+    answers:
+      answer === 'leave out'
+        ? []
+        : questions.map((duplicate) => ({
+            id: duplicate.id,
+            answer: typeof answer === 'function' ? answer(duplicate) : answer,
+          })),
+  });
+}
+interface TestDuplicate {
+  id: string;
+  about: 'person' | 'guardian';
+  isSame: boolean;
+  person: { id: string } | null;
+  row: { number: number; as: string } | null;
+}
+
+/** Checks a file with these people and commits all that is ready. */
+export async function importPeople(officer: TestClient, ...people: TypedPerson[]) {
+  const { id } = await check(officer, peopleFile(...people));
+  const answer = await commit(officer, id);
+  const rows = await rowsOf(officer, id);
+  return {
+    batchId: id as string,
+    answer,
+    rows,
+    /** The ids of the people in the register, by row. */
+    ids: rows.map(({ committed }) => committed?.personId as string),
+  };
+}

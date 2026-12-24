@@ -1,6 +1,6 @@
 {
   "title": "Import people",
-  "explanation": "Volunteers type paper forms into a spreadsheet. Upload it here to see which rows are good. Nothing enters the register yet.",
+  "explanation": "Volunteers type paper forms into a spreadsheet. Upload it here to see which rows are good. Nothing enters the register until a Records Officer commits the rows.",
   "template": {
     "title": "Template",
     "text": "An Excel file with an explanation of each column in English and Amharic, and the values that can be chosen. It also opens in LibreOffice and Google Sheets.",
@@ -55,18 +55,19 @@
     "empty": "No file has been checked yet.",
     "file": "File",
     "uploaded": "Uploaded",
-    "uploadedBy": "By"
+    "uploadedBy": "By",
+    "committedBy": "Committed by"
   },
   "batch": {
     "title": "Checked file",
     "back": "All files",
     "download": "Download the original file",
-    "unchanged": "Nothing has entered the register. Correct the rows with errors in the spreadsheet and upload it again.",
-    "unchangedGood": "Nothing has entered the register yet.",
+    "unchanged": "Nothing has entered the register.",
     "examples_one": "Row {{rows}} is the example of the template and was left out.",
     "examples_other": "Rows {{rows}} are the example of the template and were left out.",
     "manyExamples": "The first rows with the example of the template, {{rows}}, and the others like them were left out.",
-    "absent": "These columns are not in the file: {{columns}}."
+    "absent": "These columns are not in the file: {{columns}}.",
+    "correct": "Put the rows with errors into a new file of their own, correct them there and upload it. The good rows need not wait."
   },
   "rows": {
     "title": "Rows",
@@ -84,12 +85,16 @@
   "states": {
     "ready": "Ready",
     "error": "Errors",
-    "duplicate": "Possible duplicates"
+    "duplicate": "Possible duplicates",
+    "left_out": "Left out",
+    "committed": "In the register"
   },
   "rowStates": {
     "ready": "Ready",
     "error": "Error",
-    "duplicate": "Possible duplicate"
+    "duplicate": "Possible duplicate",
+    "left_out": "Left out",
+    "committed": "In the register"
   },
   "problem": "{{column}}: {{problem}}",
   "dates": {
@@ -124,13 +129,124 @@
     "person": "The guardian was taken to be {{name}} in row {{row}}.",
     "guardian": "The guardian was taken to be the same as in row {{row}}: {{name}}."
   },
+  "answered": {
+    "same": "Decided: the same person.",
+    "other": "Decided: somebody else.",
+    "known": "Was on record already."
+  },
+  "commits": {
+    "title": "Commits",
+    "when": "When",
+    "by": "Committed by",
+    "rows": "Rows",
+    "registered": "Newly registered",
+    "onRecord": "On record already",
+    "guardians": "Guardians added",
+    "choose": "Choose",
+    "chooseRow": "Choose row {{number}}",
+    "chosen_one": "{{count}} row chosen",
+    "chosen_other": "{{count}} rows chosen",
+    "all": "Choose all {{count}} ready rows",
+    "none": "Choose none",
+    "next": "Enter into the register",
+    "confirm_one": "{{count}} row enters the register. This cannot be undone.",
+    "confirm_other": "{{count}} rows enter the register, all of them or none. This cannot be undone.",
+    "mistakes": "A mistake can be corrected afterwards: details in the profile, a Status or Category by a decision of the HR Head.",
+    "waits": "Nobody else can register people until it is done.",
+    "submit_one": "Enter {{count}} row",
+    "submit_other": "Enter {{count}} rows",
+    "back": "Back",
+    "busy": "The rows are entering the register. Thousands of them take some seconds.",
+    "done": "In the register now: {{registered}} newly registered, {{onRecord}} on record already, {{guardians}} guardians added.",
+    "nothing": "No row has entered the register.",
+    "before": "Entered before: {{count}}.",
+    "waiting": "Sent back, because they do not fit any more: {{count}}. The rows say why.",
+    "lost": "The answer did not arrive. The rows show whether they entered the register. If they did not, try again: nobody is added twice."
+  },
+  "decision": {
+    "open": "Decide",
+    "openRow": "Decide about row {{number}}",
+    "title": "Row {{number}}: {{name}}",
+    "explanation": "Decide about each of them. Until the row enters the register, you can change it here.",
+    "person": "The person in the row and {{name}}",
+    "guardian": "The guardian in the row and {{name}}",
+    "inRow": "This row",
+    "inRowGuardian": "Guardian in this row",
+    "onRecord": "On record",
+    "otherRow": "Row {{row}}",
+    "otherGuardian": "Guardian in row {{row}}",
+    "same": "Same person",
+    "other": "Somebody else",
+    "hint": {
+      "learner": "If it is the same person, nobody is added and nothing on record changes. Only a Learner who is a Member on paper becomes one, if no decision of the HR Head is needed for it.",
+      "relative": "If it is the same person, they are registered on the record that is there. What is on record stays, and what the row has beyond it is added.",
+      "row": "If it is the same person, they are added once, with the details of the row that enters first.",
+      "guardian": "If it is the same person, they are the guardian, and nobody is added."
+    },
+    "ownGuardian": "Nobody can be their own guardian. If the names are right, they are two people.",
+    "nothing": "Nothing has to be decided about this row.",
+    "sentBack": "This row did not fit the register when it was last tried. Save to make it ready again, perhaps with other answers.",
+    "isLeftOut": "This row was left out. Save to take it back.",
+    "unknown": "This row has errors, so its details are not known.",
+    "save": "Save",
+    "leaveOut": "Leave this row out",
+    "back": "Back to the rows"
+  },
+  "origins": {
+    "title": "Imported from a file",
+    "person": "Row {{row}} of <file>{{name}}</file>, committed on {{date}} by {{username}}.",
+    "guardian": "Named as a guardian in row {{row}} of <file>{{name}}</file>, committed on {{date}} by {{username}}."
+  },
   "fields": {
-    "rows": "Rows"
+    "rows": "Rows",
+    "registered": "Registered",
+    "onRecord": "On record already",
+    "guardians": "Guardians recorded with them",
+    "import": "Import",
+    "row": "Row",
+    "guardian": "Guardian",
+    "consent": "Consent",
+    "givenName": "$t(people:fields.givenName)",
+    "fatherName": "$t(people:fields.fatherName)",
+    "grandfatherName": "$t(people:fields.grandfatherName)",
+    "sectionId": "$t(people:fields.sectionId)",
+    "gender": "$t(people:fields.gender)",
+    "birthDate": "$t(people:fields.birthDate)",
+    "birthDatePrecision": "$t(people:fields.birthDatePrecision)",
+    "baptismalName": "$t(people:fields.baptismalName)",
+    "placeOfBirth": "$t(people:fields.placeOfBirth)",
+    "phones": "$t(people:fields.phones)",
+    "subCity": "$t(people:fields.subCity)",
+    "woreda": "$t(people:fields.woreda)",
+    "kebele": "$t(people:fields.kebele)",
+    "houseNumber": "$t(people:fields.houseNumber)",
+    "landmark": "$t(people:fields.landmark)",
+    "emergencyName": "$t(people:fields.emergencyName)",
+    "emergencyPhone": "$t(people:fields.emergencyPhone)",
+    "educationLevelId": "$t(people:fields.educationLevelId)",
+    "fieldOfStudy": "$t(people:fields.fieldOfStudy)",
+    "occupationId": "$t(people:fields.occupationId)",
+    "employmentId": "$t(people:fields.employmentId)",
+    "skillIds": "$t(people:fields.skillIds)",
+    "memberNumber": "$t(membership:fields.memberNumber)",
+    "joinedOn": "$t(membership:fields.joinedOn)",
+    "oldPaperId": "$t(membership:fields.oldPaperId)",
+    "category": "$t(membership:fields.category)",
+    "status": "$t(membership:fields.status)"
   },
   "audit": {
     "file_checked": "Import file checked",
     "rows_viewed": "Rows of an import viewed",
-    "file_downloaded": "Original file of an import downloaded"
+    "file_downloaded": "Original file of an import downloaded",
+    "rows_committed": "Rows of an import committed",
+    "person_added": "Person imported",
+    "membership_added": "Membership imported",
+    "guardian_added": "Guardian imported",
+    "guardian_named": "Named as a guardian by an import",
+    "row_decided": "Possible duplicates of a row decided",
+    "row_left_out": "Row of an import left out",
+    "row_compared": "Row of an import compared with similar people",
+    "person_compared": "Compared with a row of an import"
   },
   "records": {
     "batch": "Import"
@@ -174,7 +290,15 @@
     "guardians_of_each_other": "This person and the guardian are named as the guardian of each other. Leave the guardian out in one of the two rows.",
     "only_for_members": "This is only for Members. Choose a Category or leave this empty.",
     "not_for_category": "This does not go with the Category. Correct one of them.",
-    "not_for_status": "This does not go with the Status. Correct one of them."
+    "not_for_status": "This does not go with the Status. Correct one of them.",
+    "answers_disagree": "The answers about who is the same person do not go together. Look at them again.",
+    "needs_decision": "This person is a Learner on record already. Only the HR Head can record this Status or Category for them. Leave the row out, file the Form in the profile, and let the HR Head record the rest.",
+    "already_committed": "This row is in the register already, so nothing about it can change here.",
+    "row_wrong": "This row has errors. Correct it in the spreadsheet and upload it again.",
+    "row_not_found": "There is no such row in this file.",
+    "no_such_question": "This row has changed in the meantime. Load the page again.",
+    "own_guardian": "Nobody can be their own guardian.",
+    "same_as_two": "Nobody can be the same as two people in the register. If those two are one person, resolve that under Duplicates first."
   },
   "columns": {
     "givenName": {

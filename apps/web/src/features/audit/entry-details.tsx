@@ -7,6 +7,7 @@ import { useDates } from '../../dates.ts';
 import { Facts } from '../../ui/facts.tsx';
 import { Failure } from '../../ui/failure.tsx';
 import { Table } from '../../ui/table.tsx';
+import { Origins } from '../import/origins.tsx';
 import { addressOf, entryQuery, useAuditLogAddress, useAuditTexts } from './audit-log.ts';
 import styles from './audit-log.module.css';
 
@@ -100,6 +101,7 @@ function Entry({ entry }: { entry: AuditEntry }) {
           />
         </section>
       )}
+      {person && area === 'import' && <Origins personId={person.id} />}
       <section className={styles.part}>
         <h3>{t('audit:entry.related')}</h3>
         <ul className={styles.related}>

@@ -18,7 +18,10 @@ test('a checked file says which rows are ready, and nobody enters the register',
 
   const batch = await check(officer, peopleFile(YONAS_ROW, HANA_ROW, REGULAR_ROW));
 
-  expect(batch.counts).toEqual({ rows: 3, ready: 3, error: 0, duplicate: 0 });
+  expect(batch.counts).toEqual({
+    ...{ rows: 3, ready: 3, error: 0, duplicate: 0 },
+    ...{ leftOut: 0, committed: 0 },
+  });
   const rows = await rowsOf(officer, batch.id);
   expect(rows.map(({ number, name, state }) => [number, name, state])).toEqual([
     [2, 'Yonas Tesfaye Bekele', 'ready'],

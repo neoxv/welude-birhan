@@ -29,6 +29,8 @@ test('someone typed twice is marked in the later row', async ({ system }) => {
       id: expect.any(String),
       about: 'person',
       isSame: false,
+      answer: null,
+      canBeSame: true,
       reasons: ['same_names', 'birth_date', 'phone'],
       person: null,
       row: { number: 2, as: 'person', name: 'Yonas Tesfaye Bekele' },
@@ -302,7 +304,14 @@ test('a row that was copied down the whole sheet lists only the first who are al
   const officer = await signInWith(system, { role: 'records_officer' });
   const batch = await check(officer, peopleFile(...Array<TypedPerson>(100).fill(HANA_ROW)));
 
-  expect(batch.counts).toEqual({ rows: 100, error: 0, duplicate: 99, ready: 1 });
+  expect(batch.counts).toEqual({
+    rows: 100,
+    error: 0,
+    duplicate: 99,
+    ready: 1,
+    leftOut: 0,
+    committed: 0,
+  });
   const { body } = await officer.get(`/api/import/batches/${batch.id}/rows?state=duplicate`);
   const [second] = body.items;
   expect(second).toMatchObject({ number: 3, notices: [] });

@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { useDates } from '../../../dates.ts';
 import { Facts } from '../../../ui/facts.tsx';
 import { PersonPart } from '../../editing/person-part.tsx';
+import { useAccess } from '../../identity/session.ts';
+import { Origins } from '../../import/origins.tsx';
 import { useSectionNames } from '../people.ts';
 import { Recorded } from './recorded.tsx';
 
@@ -14,6 +16,7 @@ export function OverviewTab({ person }: { person: PersonProfile }) {
   const { sectionId, isLearner, personal } = person;
   const noSection = isLearner ? t('people:section.none') : t('people:section.notNeeded');
   const { birthDate } = personal ?? {};
+  const mayImport = useAccess().may('import.upload');
 
   return (
     <PersonPart person={person} part="overview">
@@ -42,6 +45,7 @@ export function OverviewTab({ person }: { person: PersonProfile }) {
           ],
         ]}
       />
+      {mayImport && <Origins personId={person.id} />}
     </PersonPart>
   );
 }

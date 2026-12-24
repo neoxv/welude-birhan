@@ -3,11 +3,13 @@ import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { dateInAddisAbaba } from '@wbssms/shared/calendar';
 import {
   type ImportBatch,
+  type ImportCommit,
   ImportColumn,
   type ImportDuplicate,
   type ImportRow,
   type ImportRows,
   type ImportRowsQuery,
+  type OpenedImportBatch,
   MAX_IMPORT_ROWS,
 } from '@wbssms/shared/import';
 import type { PersonSummary } from '@wbssms/shared/people';
@@ -21,8 +23,9 @@ import { People } from '../people/index.ts';
 import { datesIn } from './read-row.ts';
 import { FileReader } from './file-reader.ts';
 import type { PeopleRow } from './people-sheet.ts';
+import { aboutPresent, commonAnswer, isOwn, sameQuestions } from './questions.ts';
 import { type FoundDuplicate, RowChecks } from './row-checks.ts';
-import { batch, possibleDuplicate, row } from './tables.ts';
+import { batch, commit, possibleDuplicate, row } from './tables.ts';
 import { EXAMPLE, headingOf } from './template.ts';
 
 const PAGE_SIZE = 50;
@@ -54,7 +57,7 @@ export class Imports {
   ) {}
 
   /** Checks a file and keeps it with its rows. Nothing enters the register. */
-  async check(file: Buffer, fileName: string, user: User): Promise<ImportBatch> {
+  async check(file: Buffer, fileName: string, user: User): Promise<OpenedImportBatch> {
     const sheet = await this.reader.read(file, {
       headings: Object.fromEntries(
         ImportColumn.options.map((column) => [column, headingOf(column)]),
@@ -98,10 +101,15 @@ export class Imports {
     return this.#batches();
   }
 
-  async batch(id: string): Promise<ImportBatch> {
+  async batch(id: string): Promise<OpenedImportBatch> {
     const [found] = await this.#batches(eq(batch.id, id));
     if (!found) throw noBatch();
-    return found;
+    const ready = await this.database.connection
+      .select({ number: row.number })
+      .from(row)
+      .where(and(eq(row.batchId, id), eq(row.state, 'ready')))
+      .orderBy(asc(row.number));
+    return { ...found, readyRows: ready.map(({ number }) => number) };
   }
 
   /** The original file. The view is logged, for it holds everything about everyone in it. */
@@ -118,11 +126,29 @@ export class Imports {
   /** One page of rows, with what is wrong and whom they resemble. The view is logged. */
   async rows(batchId: string, { state, page }: ImportRowsQuery): Promise<ImportRows> {
     const { uploadedAt } = await this.batch(batchId);
-    const day = dateInAddisAbaba(new Date(uploadedAt));
     const chosen = and(eq(row.batchId, batchId), state && eq(row.state, state));
-    const { connection } = this.database;
-    const [counted] = await connection.select({ total: count() }).from(row).where(chosen);
-    const found = await connection
+    const [counted] = await this.database.connection
+      .select({ total: count() })
+      .from(row)
+      .where(chosen);
+    const items = await this.#rows(chosen, uploadedAt, page);
+    await this.#logView('import.rows_viewed', batchId);
+    return { items, total: counted!.total, pageSize: PAGE_SIZE };
+  }
+
+  /** One row by its number, for a caller who logs the view. Undefined if there is none. */
+  async row(batchId: string, number: number): Promise<ImportRow | undefined> {
+    const { uploadedAt } = await this.batch(batchId);
+    const [found] = await this.#rows(
+      and(eq(row.batchId, batchId), eq(row.number, number)),
+      uploadedAt,
+    );
+    return found;
+  }
+
+  async #rows(chosen: SQL | undefined, uploadedAt: string, page = 1): Promise<ImportRow[]> {
+    const day = dateInAddisAbaba(new Date(uploadedAt));
+    const found = await this.database.connection
       .select({
         id: row.id,
         number: row.number,
@@ -131,6 +157,9 @@ export class Imports {
         problems: row.problems,
         notices: row.notices,
         missing: row.missing,
+        personId: row.personId,
+        outcome: row.outcome,
+        isUnderstood: sql<boolean>`${row.record} IS NOT NULL`,
       })
       .from(row)
       .where(chosen)
@@ -138,14 +167,15 @@ export class Imports {
       .limit(PAGE_SIZE)
       .offset((page - 1) * PAGE_SIZE);
     const duplicates = await this.#duplicatesOf(found.map(({ id }) => id));
-    await this.#logView('import.rows_viewed', batchId);
-    const items: ImportRow[] = found.map(({ cells, ...rest }) => ({
+    return found.map(({ cells, personId, outcome, isUnderstood, ...rest }) => ({
       ...rest,
+      isSentBack: rest.state === 'error' && isUnderstood,
+      missing: rest.state === 'error' ? [] : rest.missing,
+      committed: personId && outcome ? { personId, outcome } : null,
       name: nameIn(cells, 'person'),
       duplicates: duplicates.get(rest.id) ?? [],
       dates: datesIn(cells, day),
     }));
-    return { items, total: counted!.total, pageSize: PAGE_SIZE };
   }
 
   async #batches(which?: SQL): Promise<ImportBatch[]> {
@@ -173,6 +203,8 @@ export class Imports {
         error: inState('error'),
         duplicate: inState('duplicate'),
         ready: inState('ready'),
+        leftOut: inState('left_out'),
+        committed: inState('committed'),
       })
       .from(row)
       .where(
@@ -182,12 +214,25 @@ export class Imports {
         ),
       )
       .groupBy(row.batchId);
+    const commits = await connection
+      .select()
+      .from(commit)
+      .where(
+        inArray(
+          commit.batchId,
+          found.map(({ id }) => id),
+        ),
+      )
+      .orderBy(desc(commit.committedAt), asc(commit.id));
     return found.map(({ uploadedAt, ...rest }) => {
-      const { rows, error, duplicate, ready } = counted.find(({ batchId }) => batchId === rest.id)!;
+      const { rows, error, duplicate, ready, leftOut, committed } = counted.find(
+        ({ batchId }) => batchId === rest.id,
+      )!;
       return {
         ...rest,
         uploadedAt: uploadedAt.toISOString(),
-        counts: { rows, error, duplicate, ready },
+        counts: { rows, error, duplicate, ready, leftOut, committed },
+        commits: commits.filter(({ batchId }) => batchId === rest.id).map(commitShown),
       };
     });
   }
@@ -195,13 +240,14 @@ export class Imports {
   async #duplicatesOf(rowIds: string[]): Promise<Map<string, ImportDuplicate[]>> {
     if (rowIds.length === 0) return new Map();
     const { connection } = this.database;
-    const found = await connection
-      .select()
-      .from(possibleDuplicate)
-      .where(inArray(possibleDuplicate.rowId, rowIds));
-    // Someone may have been joined with another record since the file was checked.
-    const present = await this.people.presentIds(found.flatMap(({ personId }) => personId ?? []));
-    const people = await this.people.byIds([...present.values()]);
+    const found = await aboutPresent(
+      this.people,
+      await connection
+        .select()
+        .from(possibleDuplicate)
+        .where(inArray(possibleDuplicate.rowId, rowIds)),
+    );
+    const people = await this.people.byIds(found.flatMap(({ personId }) => personId ?? []));
     const otherRowIds = found.flatMap(({ otherRowId }) => otherRowId ?? []);
     const others = new Map(
       (otherRowIds.length === 0
@@ -213,22 +259,21 @@ export class Imports {
       ).map((other) => [other.id, other]),
     );
     const result = new Map<string, ImportDuplicate[]>();
-    for (const { id, rowId, about, reasons, isSame, personId, otherRowId, otherAs } of found) {
-      const presentId = personId && present.get(personId);
-      const before = result.get(rowId) ?? [];
-      // Two people whom the row resembles may be one by now.
-      if (presentId && before.some((it) => it.about === about && it.person?.id === presentId)) {
-        continue;
-      }
+    for (const same of sameQuestions(found)) {
+      // What nobody has to answer says less than a question about the same person.
+      const question = same.find(({ isSame }) => !isSame) ?? same[0]!;
+      const { id, rowId, about, reasons, isSame, personId, otherRowId, otherAs } = question;
       const other = otherRowId && others.get(otherRowId);
       const duplicate: ImportDuplicate = {
         ...{ id, about, reasons, isSame },
-        person: (presentId && (people.get(presentId) as PersonSummary | undefined)) || null,
+        answer: commonAnswer(same.filter((each) => !each.isSame || isSame)),
+        canBeSame: !isOwn(question),
+        person: (personId && (people.get(personId) as PersonSummary | undefined)) || null,
         row: other
           ? { number: other.number, as: otherAs!, name: nameIn(other.cells, otherAs!) }
           : null,
       };
-      result.set(rowId, [...before, duplicate]);
+      result.set(rowId, [...(result.get(rowId) ?? []), duplicate]);
     }
     // Those in the register first, and then in the order of the file.
     for (const duplicates of result.values()) {
@@ -244,6 +289,14 @@ export class Imports {
     await this.audit.recordEvent({ action, recordType: 'import.batch', recordId });
   }
 }
+
+export const commitShown = (saved: typeof commit.$inferSelect): ImportCommit => {
+  const { id, committedAt, committedByUsername, rows, registered, onRecord, guardians } = saved;
+  return {
+    ...{ id, committedAt: committedAt.toISOString(), committedBy: committedByUsername },
+    ...{ rows, registered, onRecord, guardians },
+  };
+};
 
 const noBatch = () =>
   new ApiError(HttpStatus.NOT_FOUND, 'import.batch_not_found', 'There is no such import');

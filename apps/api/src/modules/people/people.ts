@@ -97,6 +97,17 @@ export class People {
     return new Map(found.map((row) => [row.id, personOnDay(row)]));
   }
 
+  /** These people with what tells one from another, for a user who may see all of it. */
+  async toCompare(ids: readonly string[]) {
+    const people = await this.byIds(ids);
+    if (ids.length === 0) return [];
+    const details = await this.database.connection
+      .select({ id: person.id, gender: person.gender, phones: person.phones })
+      .from(person)
+      .where(inArray(person.id, [...ids]));
+    return details.map((more) => ({ ...people.get(more.id)!, ...more }));
+  }
+
   /** Everyone who belonged to one of these Sections on that day, ordered by name. */
   async inSections(
     sectionIds: readonly string[],

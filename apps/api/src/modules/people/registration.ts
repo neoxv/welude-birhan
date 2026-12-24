@@ -121,7 +121,7 @@ export class Registration {
         guardianId,
         access,
       );
-      await this.newcomers.registered(id);
+      await this.newcomers.registered([id]);
       return { id };
     });
   }

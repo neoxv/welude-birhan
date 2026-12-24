@@ -20,24 +20,53 @@ export class MemberNumbers {
    * call it as late in the transaction as possible.
    */
   async issue(letter: string, joinedOn: IsoDate): Promise<string> {
-    const year = toEthiopian(joinedOn).year % 100;
-    const [issued] = await this.database.connection
+    const [memberNumber] = await this.issueAll([{ letter, joinedOn }]);
+    return memberNumber!;
+  }
+
+  /**
+   * The same for many people, in their order. It goes by letter and year, so that two transactions
+   * that issue many never wait for each other.
+   */
+  async issueAll(wanted: readonly { letter: string; joinedOn: IsoDate }[]): Promise<string[]> {
+    const groups = new Map<string, { letter: string; year: number; places: number[] }>();
+    for (const [place, { letter, joinedOn }] of wanted.entries()) {
+      const year = toEthiopian(joinedOn).year % 100;
+      const key = `${letter} ${String(year).padStart(2, '0')}`;
+      const group = groups.get(key) ?? { letter, year, places: [] };
+      group.places.push(place);
+      groups.set(key, group);
+    }
+    const format = await this.numbering.format();
+    const issued: string[] = [];
+    for (const key of [...groups.keys()].sort()) {
+      const { letter, year, places } = groups.get(key)!;
+      const last = await this.#take(letter, year, places.length);
+      if (last >= 10 ** format.sequenceDigits) {
+        throw new ApiError(
+          HttpStatus.CONFLICT,
+          'membership.numbers_used_up',
+          `Every number for ${letter} and the year ${year} has been issued. More digits make more`,
+        );
+      }
+      for (const [index, place] of places.entries()) {
+        const sequence = last - places.length + 1 + index;
+        issued[place] = writeMemberNumber({ letter, year, sequence }, format);
+      }
+    }
+    return issued;
+  }
+
+  /** Counts on by this many, and gives the last of them. */
+  async #take(letter: string, year: number, count: number): Promise<number> {
+    const [counted] = await this.database.connection
       .insert(numberSequence)
-      .values({ letter, year, lastIssued: 1 })
+      .values({ letter, year, lastIssued: count })
       .onConflictDoUpdate({
         target: [numberSequence.letter, numberSequence.year],
-        set: { lastIssued: sql`${numberSequence.lastIssued} + 1` },
+        set: { lastIssued: sql`${numberSequence.lastIssued} + ${count}` },
       })
       .returning();
-    const sequence = issued!.lastIssued;
-    const format = await this.numbering.format();
-    if (sequence >= 10 ** format.sequenceDigits) {
-      throw new ApiError(
-        HttpStatus.CONFLICT,
-        'membership.numbers_used_up',
-        `Every number for ${letter} and the year ${year} has been issued. More digits make more`,
-      );
-    }
-    return writeMemberNumber({ letter, year, sequence }, format);
+    return counted!.lastIssued;
   }
 }

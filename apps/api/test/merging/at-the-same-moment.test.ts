@@ -2,13 +2,21 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import { checkIn, close, createProgram, openSession } from '../support/attendance.ts';
 import { whileChangesWait } from '../support/audit.ts';
 import { cardOf, print } from '../support/cards.ts';
-import type { TestClient } from '../support/client.ts';
+import { TestClient } from '../support/client.ts';
 import { decide, leave, signInAsHrHead } from '../support/decisions.ts';
 import { openDetails } from '../support/editing.ts';
 import { registerWithGuardian, tie } from '../support/family.ts';
 import { file, PERMANENT_FORM, registerMember } from '../support/membership.ts';
 import { comparisonOf, merge } from '../support/merging.ts';
 import { HANA, register, SARA, YONAS } from '../support/people.ts';
+import {
+  check,
+  decide as decideRow,
+  peopleFile,
+  rowsOf,
+  tryToCommit,
+  YONAS_ROW,
+} from '../support/spreadsheets.ts';
 import { startTestSystem, type TestSystem } from '../support/system.ts';
 import { createUser, signInWith, YOUTH } from '../support/users.ts';
 
@@ -122,6 +130,33 @@ test('a registration and a merge do not wait for each other for ever', async () 
   const join = await joining();
   const registering = () => officer.post('/api/people', { ...HANA, givenName: 'Liya' });
   expect(await inTurn(join, registering)).toEqual([[200], [201]]);
+});
+
+test('a commit of an import and a merge come one after the other, on two servers as well', async () => {
+  const copy = await system.startCopy();
+  const elsewhere = new TestClient(copy.url);
+  const { credentials } = await createUser(await system.signInAsAdministrator(), 'rahel', [
+    { role: 'records_officer' },
+  ]);
+  expect((await elsewhere.post('/api/session', credentials)).status).toBe(201);
+
+  for (const [index, browser] of [officer, elsewhere].entries()) {
+    const names = { fatherName: ['Hailu', 'Mulugeta'][index]! };
+    // The row resembles only the record that will be gone.
+    const pair = {
+      kept: await register(officer, { ...YONAS, ...names, givenName: 'Samuel' }),
+      merged: await register(officer, { ...YONAS, ...names }),
+    };
+    const { id } = await check(officer, peopleFile({ ...YONAS_ROW, ...names }));
+    await decideRow(officer, id, 2, 'same');
+
+    const committing = () => tryToCommit(browser, id, [2]);
+    expect(await inTurn(await joining(pair), committing)).toEqual([[200], [201]]);
+
+    const [row] = await rowsOf(officer, id);
+    expect(row.committed).toEqual({ personId: pair.kept, outcome: 'on_record' });
+  }
+  await copy.stop();
 });
 
 test('a relative, a card and a link are never of the record that is gone', async () => {
