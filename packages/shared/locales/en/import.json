@@ -161,6 +161,7 @@
     "year_out_of_range": "The year cannot be right. Write all four digits.",
     "age_wrong": "Write the age as a whole number from 0 to 120.",
     "date_and_age": "Fill in the birth date or the estimated age, not both.",
+    "guardians_of_each_other": "This person and the guardian are named as the guardian of each other. Leave the guardian out in one of the two rows.",
     "only_for_members": "This is only for Members. Choose a Category or leave this empty.",
     "not_for_category": "This does not go with the Category. Correct one of them.",
     "not_for_status": "This does not go with the Status. Correct one of them."

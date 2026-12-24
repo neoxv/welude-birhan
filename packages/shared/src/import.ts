@@ -85,6 +85,7 @@ export const ImportProblemReason = z.enum([
   'year_out_of_range',
   'age_wrong',
   'date_and_age',
+  'guardians_of_each_other',
   'only_for_members',
   'not_for_category',
   'not_for_status',
@@ -128,11 +129,12 @@ export const ImportDuplicate = z.object({
   about: About,
   reasons: z.array(DuplicateReason),
   /**
-   * The guardian has the very names and a phone of the other, and is taken for the same person
-   * without a question, so that brothers and sisters share one guardian.
+   * The guardian is taken for this person without a question, so that brothers and sisters share one:
+   * they have the very names and a phone in common, nobody else is alike, their row has no error, and
+   * they could be the parent by age.
    */
   isSame: z.boolean(),
-  /** Whom they resemble: someone in the register, or else in an earlier row of the file. */
+  /** Whom they resemble: someone in the register, or else in another row of the file. */
   person: PersonSummary.nullable(),
   row: z.object({ number: z.int(), as: About, name: z.string() }).nullable(),
 });

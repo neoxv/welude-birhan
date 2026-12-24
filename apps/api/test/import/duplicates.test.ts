@@ -93,20 +93,23 @@ test('a guardian on record is recognised, and a person who is on record as one i
   const family = (await officer.get(`/api/people/${hana}/family`)).body;
   const sara = family.relatives[0].personId;
 
-  const rows = await checked(
-    officer,
-    { ...HANA_ROW, givenName: 'Samuel' },
-    { ...YONAS_ROW, ...SARA_NAMES, phone: '0933000001', gender: 'Female' },
-  );
-
-  expect(rows[0]).toMatchObject({
+  const samuel = { ...HANA_ROW, givenName: 'Samuel' };
+  const [alone] = await checked(officer, samuel);
+  expect(alone).toMatchObject({
     state: 'ready',
     duplicates: [{ about: 'guardian', isSame: true, person: { id: sara } }],
   });
+
+  const rows = await checked(officer, samuel, SARA_ROW);
   expect(rows[1]).toMatchObject({
     state: 'duplicate',
     duplicates: [{ about: 'person', isSame: false, person: { id: sara } }],
   });
+  // Until that is answered there are two people who could be the guardian.
+  expect(guardianOf(rows[0])).toEqual([
+    ['may be', sara],
+    ['may be', 3],
+  ]);
 });
 
 test('a child with the names and phone of a guardian is never taken for them', async ({
@@ -150,6 +153,132 @@ test('the same file twice says the same, for nobody was registered', async ({ sy
 
   expect((await check(officer, peopleFile(YONAS_ROW, HANA_ROW))).counts.ready).toBe(2);
   expect((await check(officer, peopleFile(YONAS_ROW, HANA_ROW))).counts.ready).toBe(2);
+});
+
+/** An adult whose names and phone are those of the guardian in `HANA_ROW`. */
+const SARA_ROW: TypedPerson = {
+  ...YONAS_ROW,
+  ...{ givenName: 'Sara', fatherName: 'Girma', grandfatherName: 'Wolde' },
+  ...{ gender: 'Female', birthDate: '01/01/1975', phone: '0933000001' },
+};
+/** A guardian for someone under 18. */
+const GUARDED: TypedPerson = {
+  ...{ guardianGivenName: 'Marta', guardianFatherName: 'Hailu' },
+  ...{ guardianGrandfatherName: 'Negash', guardianPhone: '0944000009' },
+};
+/** What a row says about the guardian: who it is, or may be. */
+const guardianOf = ({ duplicates }: { duplicates: Found[] }) =>
+  duplicates
+    .filter(({ about }) => about === 'guardian')
+    .map(({ isSame, person, row }) => [isSame ? 'is' : 'may be', person?.id ?? row!.number]);
+interface Found {
+  about: string;
+  isSame: boolean;
+  person: { id: string } | null;
+  row: { number: number } | null;
+}
+
+test('two people on record whom an officer told apart are both named as the guardian', async ({
+  system,
+}) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const guardianIn = async (child: object) => {
+    const id = await register(officer, child);
+    return (await officer.get(`/api/people/${id}/family`)).body.relatives[0].personId as string;
+  };
+  const one = await guardianIn(HANA);
+  const other = await guardianIn({ ...HANA, givenName: 'Lidya', fatherName: 'Hagos' });
+  expect(one).not.toBe(other);
+
+  const [row] = await checked(officer, { ...HANA_ROW, givenName: 'Samuel' });
+
+  expect(row.state).toBe('duplicate');
+  expect(guardianOf(row).sort()).toEqual(
+    [
+      ['may be', one],
+      ['may be', other],
+    ].sort(),
+  );
+});
+
+test('two such people in the file are both named as well', async ({ system }) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+
+  const rows = await checked(officer, SARA_ROW, { ...SARA_ROW, birthDate: '01/01/1950' }, HANA_ROW);
+
+  expect(rows.map(({ state }) => state)).toEqual(['ready', 'duplicate', 'duplicate']);
+  expect(guardianOf(rows[2])).toEqual([
+    ['may be', 2],
+    ['may be', 3],
+  ]);
+});
+
+test.for<[who: string, sara: TypedPerson]>([
+  ['someone too young to be the parent', { birthDate: '01/01/1996' }],
+  ['a child', { birthDate: '01/01/2008', ...GUARDED }],
+  ['someone whose row has errors', { gender: null }],
+  ['a child whose birth date is mistyped', { birthDate: '32/01/2008', ...GUARDED }],
+])('%s is not taken for the guardian without a question', async ([, sara], { system }) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const rows = await checked(officer, { ...SARA_ROW, ...sara }, HANA_ROW);
+  expect(rows[1].state).toBe('duplicate');
+  expect(guardianOf(rows[1])).toEqual([['may be', 2]]);
+});
+
+test('someone just old enough to be the parent is taken for the guardian', async ({ system }) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  // Hana was born on 21/01/2009.
+  const rows = await checked(officer, { ...SARA_ROW, birthDate: '21/01/1994' }, HANA_ROW);
+  expect(rows.map(({ state }) => state)).toEqual(['ready', 'ready']);
+  expect(guardianOf(rows[1])).toEqual([['is', 2]]);
+});
+
+test('brothers and sisters share a guardian though one of their rows has an error', async ({
+  system,
+}) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+
+  const rows = await checked(
+    officer,
+    { ...HANA_ROW, gender: null },
+    { ...HANA_ROW, givenName: 'Samuel' },
+    { ...HANA_ROW, givenName: 'Lidya' },
+  );
+
+  expect(rows.map(({ state }) => state)).toEqual(['error', 'ready', 'ready']);
+  expect(rows.map(guardianOf)).toEqual([[['is', 3]], [], [['is', 3]]]);
+});
+
+test('two people cannot be the guardian of each other', async ({ system }) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const marta = {
+    ...SARA_ROW,
+    ...{ givenName: 'Marta', fatherName: 'Dawit', grandfatherName: 'Alemu' },
+    phone: '0944000001',
+  };
+  const asGuardian = ({ givenName, fatherName, grandfatherName, phone }: TypedPerson) => ({
+    guardianGivenName: givenName!,
+    guardianFatherName: fatherName!,
+    guardianGrandfatherName: grandfatherName!,
+    guardianPhone: phone!,
+  });
+
+  const rows = await checked(
+    officer,
+    { ...SARA_ROW, ...asGuardian(marta) },
+    YONAS_ROW,
+    { ...marta, ...asGuardian(SARA_ROW) },
+    HANA_ROW,
+  );
+
+  const problems = [{ column: 'guardianGivenName', code: 'import.guardians_of_each_other' }];
+  expect(rows.map(({ state, problems }) => [state, problems])).toEqual([
+    ['error', problems],
+    ['ready', []],
+    ['error', problems],
+    // Whoever has a row with an error is asked about.
+    ['duplicate', []],
+  ]);
 });
 
 const SARA_NAMES = { givenName: 'Sara', fatherName: 'Girma', grandfatherName: 'Wolde' };

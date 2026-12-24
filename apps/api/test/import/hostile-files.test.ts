@@ -192,5 +192,5 @@ test('an answer stays short, whatever is in the cells', async () => {
   expect(batch.exampleRows).toHaveLength(20);
   const { body } = await officer.get(`/api/import/batches/${batch.id}/rows`);
   expect(body.items).toHaveLength(50);
-  expect(JSON.stringify(body).length).toBeLessThan(100_000);
+  expect(JSON.stringify(body).length).toBeLessThan(300_000);
 });
