@@ -31,6 +31,9 @@ const NOTHING: Details = { confessorFather: null, repentanceStatusId: null };
 const presentPlace = (personId: string) => `people.spiritual_details:${personId}`;
 const pastPlace = (changeId: string) => `people.spiritual_change:${changeId}`;
 
+/** In bytes. More than the longest change can take, with a reason of 300 letters and two names. */
+const PADDED_LENGTH = 2048;
+
 /**
  * The spiritual details of people, encrypted, with what they were before. They are apart from the
  * other details in every way, so that nothing else can show them, or that they changed.
@@ -95,7 +98,7 @@ export class SpiritualDetails {
       }
       const state = {
         version: present + 1,
-        encrypted: this.encryption.encrypt(JSON.stringify(after), presentPlace(personId)),
+        encrypted: this.#seal(after, presentPlace(personId)),
       };
       await this.database.connection
         .insert(spiritualDetails)
@@ -105,7 +108,7 @@ export class SpiritualDetails {
       const past: PastChange = { reason, changes: changed };
       await this.database.connection.insert(spiritualChange).values({
         ...made,
-        encrypted: this.encryption.encrypt(JSON.stringify(past), pastPlace(made.id)),
+        encrypted: this.#seal(past, pastPlace(made.id)),
       });
       await this.audit.recordChange({
         action: 'spiritual.details_changed',
@@ -130,6 +133,16 @@ export class SpiritualDetails {
       username,
       ...this.#open<PastChange>(encrypted, pastPlace(id)),
     }));
+  }
+
+  /**
+   * Encryption does not hide how long a text is, which would tell what is recorded. So spaces fill
+   * it up to the same length always. JSON ignores them, so older values without them can be read too.
+   */
+  #seal(value: Details | PastChange, place: string): string {
+    const text = JSON.stringify(value);
+    const spaces = ' '.repeat(Math.max(0, PADDED_LENGTH - Buffer.byteLength(text)));
+    return this.encryption.encrypt(text + spaces, place);
   }
 
   #open<T>(encrypted: string, place: string): T {

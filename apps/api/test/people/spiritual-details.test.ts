@@ -1,5 +1,6 @@
 import type { Role } from '@wbssms/shared/identity';
 import { expect } from 'vitest';
+import { Encryption } from '../../src/platform/encryption.ts';
 import { auditEntries, whileChangesWait } from '../support/audit.ts';
 import type { TestClient } from '../support/client.ts';
 import {
@@ -13,7 +14,7 @@ import {
 } from '../support/editing.ts';
 import { HANA, register, YONAS } from '../support/people.ts';
 import { queryAsOwner } from '../support/postgres.ts';
-import type { TestSystem } from '../support/system.ts';
+import { ENCRYPTION_KEY, type TestSystem } from '../support/system.ts';
 import { test } from '../support/test.ts';
 import { CHILDREN, signInWith, YOUTH } from '../support/users.ts';
 
@@ -247,6 +248,71 @@ test('they are encrypted in the database, the past ones and the reasons too', as
   for (const secret of ['Tesfamariam', 'Hailemikael', 'Gondar', regular]) {
     expect(stored).not.toContain(secret);
   }
+});
+
+test('not even their length in the database tells which are recorded, or what changed', async ({
+  system,
+}) => {
+  const officer = await signInWith(system, { role: 'hr_officer' });
+  const regular = await item(officer, 'repentance_statuses', 'Regular');
+  const [abel, biruk, dawit] = [
+    await register(officer, { ...YONAS, givenName: 'Abel' }),
+    await register(officer, { ...YONAS, givenName: 'Biruk' }),
+    await register(officer, { ...YONAS, givenName: 'Dawit' }),
+  ];
+  await editSpiritual(officer, abel, { confessorFather: 'Abba' }, null);
+  await editSpiritual(officer, biruk, { repentanceStatusId: regular }, null);
+  const first = { confessorFather: 'T'.repeat(60), repentanceStatusId: regular };
+  await editSpiritual(officer, dawit, first, null);
+  // A letter outside English takes more room.
+  const longest = '\u20ac'.repeat(300);
+  const both = { confessorFather: 'H'.repeat(60), repentanceStatusId: null };
+  expect(await result(editSpiritual(officer, dawit, both, longest))).toBe(204);
+  await editSpiritual(officer, abel, { confessorFather: null }, 'Wrong');
+
+  for (const [table, rows] of [
+    ['spiritual_details', 3],
+    ['spiritual_change', 5],
+  ] as const) {
+    const lengths = (await queryAsOwner(
+      system.database,
+      `SELECT length(encrypted) AS length FROM people.${table}`,
+    )) as { length: number }[];
+    expect(lengths, table).toHaveLength(rows);
+    expect(new Set(lengths.map(({ length }) => length)).size, table).toBe(1);
+  }
+  expect((await spiritualHistoryOf(officer, dawit))[0].reason).toBe(longest);
+});
+
+test('what was encrypted at its own length, as at first, can still be read and changed', async ({
+  system,
+}) => {
+  const officer = await signInWith(system, { role: 'hr_officer' });
+  const id = await register(officer, YONAS);
+  await editSpiritual(officer, id, { confessorFather: 'Abba Tesfa' }, null);
+  const [{ id: changeId }] = await spiritualHistoryOf(officer, id);
+  const encryption = new Encryption(Buffer.from(ENCRYPTION_KEY, 'base64'));
+  const details = encryption.encrypt(
+    '{"confessorFather":"Abba Girma","repentanceStatusId":null}',
+    `people.spiritual_details:${id}`,
+  );
+  const change = encryption.encrypt(
+    '{"reason":null,"changes":[{"field":"confessorFather","old":null,"new":"Abba Girma"}]}',
+    `people.spiritual_change:${changeId}`,
+  );
+  await queryAsOwner(
+    system.database,
+    `UPDATE people.spiritual_details SET encrypted = '${details}'`,
+  );
+  await queryAsOwner(system.database, `UPDATE people.spiritual_change SET encrypted = '${change}'`);
+
+  expect((await spiritual(officer, id)).confessorFather).toBe('Abba Girma');
+  expect(await result(editSpiritual(officer, id, { confessorFather: 'Abba Haile' }))).toBe(204);
+  expect((await spiritual(officer, id)).confessorFather).toBe('Abba Haile');
+  expect(await spiritualHistoryOf(officer, id)).toMatchObject([
+    { changes: [{ old: 'Abba Girma', new: 'Abba Haile' }] },
+    { changes: [{ old: null, new: 'Abba Girma' }] },
+  ]);
 });
 
 test('values that were moved to another person in the database are not shown', async ({
