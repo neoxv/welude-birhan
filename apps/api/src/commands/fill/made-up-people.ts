@@ -130,7 +130,9 @@ export class MadeUpPeople {
         },
       };
     }
-    const yearJoined = this.chance.from(Math.max(Math.min(born + 20, now - 2), now - 15), now - 2);
+    // Whoever joined earlier was a child then, and would need the day of the Permanent Form too.
+    const grownUp = born + 19;
+    const yearJoined = this.chance.from(Math.max(grownUp, now - 15), Math.max(grownUp, now - 2));
     const regular = {
       ...{ ...paper, ...ACCEPTED, category: 'Regular', yearJoined: `${yearJoined}` },
       completionVerified: this.chance.is(0.9) ? 'Yes' : 'No',

@@ -178,9 +178,10 @@ export class MadeUpSchool {
     const { id: batch } = await officer.ask<{ id: string }>('POST', '/import/batches', form);
     const rows = `/import/batches/${batch}/rows`;
 
-    // Nobody here is anybody else.
+    // Nobody here is anybody else, except for the guardians who are certainly the same.
     for (const { number, duplicates } of await this.#rows(officer, rows, 'duplicate')) {
-      const answers = duplicates.map(({ id }) => ({ id, answer: 'other' }));
+      const questions = duplicates.filter(({ isSame }) => !isSame);
+      const answers = questions.map(({ id }) => ({ id, answer: 'other' }));
       await officer.ask('PUT', `${rows}/${number}/decision`, { leaveOut: false, answers });
     }
     const { readyRows } = await officer.ask<{ readyRows: number[] }>(
@@ -445,7 +446,7 @@ interface PlannedSession {
 interface ImportedRow {
   number: number;
   problems: unknown[];
-  duplicates: { id: string }[];
+  duplicates: { id: string; isSame: boolean }[];
   committed: { personId: string } | null;
 }
 

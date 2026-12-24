@@ -14,7 +14,8 @@ import { test as testAlone } from './support/test.ts';
 import { signInWith } from './support/users.ts';
 
 /** The command that fills an empty system with made-up people, for a trial or to measure speed. */
-const PEOPLE = 250;
+/** Enough that one of them has the same guardian as a brother or sister, and is like someone else too. */
+const PEOPLE = 400;
 const staff = (username: string) => ({ username, password: ADMINISTRATOR.password });
 
 describe('a system that was filled', () => {
