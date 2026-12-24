@@ -19,8 +19,9 @@ import { Database } from '../../platform/database/database.ts';
 import { violates } from '../../platform/database/violation.ts';
 import { AuditTrail, changesBetween } from '../audit/index.ts';
 import { Lists } from '../settings/index.ts';
-import { knownColumns, missingDetails } from './completeness.ts';
+import { knownColumns } from './completeness.ts';
 import { Duplicates, type Reach } from './duplicates.ts';
+import { lackingEssentials, requireGivenBy, requireGiver } from './newcomer-rules.ts';
 import { NameSearch } from './name-search.ts';
 import { byName, OFFERED, People } from './people.ts';
 import { birthDateOf, changesOf, columnsOfRelative } from './person-details.ts';
@@ -182,6 +183,7 @@ export class Family {
    * the transaction that records them.
    */
   async begin(personId: string, family: NewFamily, access: Access): Promise<string | undefined> {
+    requireGiver(family);
     let guardianId: string | undefined;
     const { guardian, consent: given } = family;
     if (guardian) {
@@ -192,13 +194,6 @@ export class Family {
         access,
       );
       if (given) await this.#saveConsent(personId, guardianId, given);
-    } else if (given) {
-      throw new ApiError(
-        HttpStatus.BAD_REQUEST,
-        'family.not_responsible',
-        'Consent needs a guardian who gives it',
-        [{ path: 'family.guardian', message: 'must be there' }],
-      );
     }
     await this.requireEssentials(personId);
     return guardianId;
@@ -340,23 +335,8 @@ export class Family {
       .select(knownColumns)
       .from(person)
       .where(eq(person.id, personId));
-    const missing = missingDetails(known!, this.clock.today());
-    if (missing.includes('primaryGuardian')) {
-      throw new ApiError(
-        HttpStatus.BAD_REQUEST,
-        'family.guardian_required',
-        'Someone under 18 needs a primary guardian',
-        [{ path: 'family.guardian', message: 'must be there' }],
-      );
-    }
-    if (known!.learnerFrom && known!.phones.length === 0 && !known!.guardianPhone) {
-      throw new ApiError(
-        HttpStatus.BAD_REQUEST,
-        'family.phone_missing',
-        'One phone is needed, of the person or of the guardian',
-        [{ path: 'contact.phones.0', message: 'must be there' }],
-      );
-    }
+    const [lacking] = lackingEssentials(known!, this.clock.today());
+    if (lacking) throw lacking;
   }
 
   /**
@@ -641,14 +621,7 @@ export class Family {
   }
 
   async #saveConsent(personId: string, givenBy: string, given: NewConsent): Promise<void> {
-    if (given.givenOn > this.clock.today()) {
-      throw new ApiError(
-        HttpStatus.BAD_REQUEST,
-        'family.consent_in_future',
-        'Consent cannot be given after today',
-        [{ path: 'family.consent.givenOn', message: 'must not be in the future' }],
-      );
-    }
+    requireGivenBy(this.clock.today(), given.givenOn);
     const id = randomUUID();
     const details = { givenBy, method: given.method, givenOn: given.givenOn };
     await this.database.connection

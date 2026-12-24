@@ -21,7 +21,7 @@ interface Props {
   /** That of the input with the id of the person who is chosen. */
   name: string;
   /** Where the API finds people by name, and its contract. */
-  path: '/relatives/search' | '/linkable-people/search';
+  path: '/relatives/search' | '/linkable-people/search' | `/attendance/${string}/name-search`;
   answer: ZodType<{ items: Found[] }>;
   isWrong: boolean;
 }

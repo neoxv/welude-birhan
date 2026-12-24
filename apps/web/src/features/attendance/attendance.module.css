@@ -165,3 +165,34 @@
   display: grid;
   gap: var(--space-2);
 }
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.history,
+.leftOpen {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 14rem;
+}
+
+.history small {
+  display: block;
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.leftOpen a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch);
+}

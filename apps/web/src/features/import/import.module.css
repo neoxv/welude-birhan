@@ -1,0 +1,81 @@
+.steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
+  align-items: start;
+  gap: var(--space-4);
+}
+
+.step {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.form,
+.list {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.summary {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.choices,
+.pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.choices a,
+.pages a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: var(--touch);
+  min-height: var(--touch);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.choices a[aria-current],
+.pages a[aria-current] {
+  border-color: var(--green-700);
+  box-shadow: inset 0 0 0 1px var(--green-700);
+  font-weight: 600;
+}
+
+.choices strong {
+  font-size: var(--text-large);
+}
+
+.findings {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 16rem;
+  margin: 0;
+  padding-inline-start: var(--space-4);
+}
+
+/* The words say which it is. The colour only helps to find them. */
+.error {
+  color: var(--red-700);
+  font-weight: 600;
+}
+
+.duplicate {
+  font-weight: 600;
+}
+
+.ready {
+  color: var(--green-700);
+}

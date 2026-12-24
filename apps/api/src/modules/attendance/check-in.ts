@@ -1,18 +1,12 @@
-import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { Access } from '@wbssms/shared/access';
 import type { CheckedIn, CheckInReason, Session } from '@wbssms/shared/attendance';
-import { requireAccess, type User } from '../../platform/access.ts';
-import { ApiError } from '../../platform/api-error.ts';
+import type { User } from '../../platform/access.ts';
 import { Clock } from '../../platform/clock.ts';
-import { People, type PersonOnDay } from '../people/index.ts';
 import { Thresholds } from '../settings/index.ts';
-import { dayOf } from './attendees.ts';
+import { Admission } from './admission.ts';
 import { Records } from './records.ts';
 import { Sessions } from './sessions.ts';
-
-/** Whether someone is in the register for themselves, and not only as the relative of another. */
-const isRegistered = ({ isLearner, memberNumber }: PersonOnDay): boolean =>
-  isLearner || memberNumber !== null;
 
 /** How an operator knows who has come. */
 export interface Recognised {
@@ -28,7 +22,7 @@ export class CheckIn {
     @Inject(Clock) private readonly clock: Clock,
     @Inject(Thresholds) private readonly thresholds: Thresholds,
     @Inject(Sessions) private readonly sessions: Sessions,
-    @Inject(People) private readonly people: People,
+    @Inject(Admission) private readonly admission: Admission,
     @Inject(Records) private readonly records: Records,
   ) {}
 
@@ -39,33 +33,13 @@ export class CheckIn {
     operator: { user: User; access: Access },
   ): Promise<CheckedIn> {
     return this.sessions.whileOpen(sessionId, operator.access, async (session) => {
-      const person = (await this.people.byIds([personId], dayOf(session))).get(personId);
-      // Someone limited to a Section must not learn who else exists, as in `people.requireFor`.
-      requireAccess(operator.access, 'sessions.run', {
-        sectionId: person?.sectionId ?? null,
-        ...(person && { personId }),
-      });
-      if (!person) {
-        throw new ApiError(
-          HttpStatus.NOT_FOUND,
-          'people.person_not_found',
-          'There is no such person',
-        );
-      }
-      if (!isRegistered(person) && !(await this.#isRegisteredToday(personId))) {
-        throw new ApiError(
-          HttpStatus.CONFLICT,
-          'attendance.not_registered',
-          'This person is neither a Learner nor a Member',
-        );
-      }
-      if (person.status === 'terminated') {
-        throw new ApiError(
-          HttpStatus.CONFLICT,
-          'attendance.member_terminated',
-          'The Membership was terminated on the day of the Session',
-        );
-      }
+      const person = await this.admission.requirePerson(
+        personId,
+        session,
+        operator.access,
+        'sessions.run',
+      );
+      await this.admission.requireAdmitted(person);
       const now = this.clock.now();
       const added = await this.records.add({
         ...{ sessionId, personId, method, reason },
@@ -76,12 +50,6 @@ export class CheckIn {
       });
       return { person, ...added };
     });
-  }
-
-  /** For someone who was registered after midnight, during a Session that began the day before. */
-  async #isRegisteredToday(personId: string): Promise<boolean> {
-    const today = (await this.people.byIds([personId])).get(personId);
-    return today !== undefined && isRegistered(today);
   }
 
   /** Someone who comes when the grace period ends is still in time. */
