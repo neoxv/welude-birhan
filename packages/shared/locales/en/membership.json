@@ -216,6 +216,12 @@
     "category_changed_later": "The Category changed on a later day, when this person was still a Member. Choose the day of that change or a later one.",
     "ends_too_late": "The last day is more than 5 years ahead. Check the year.",
     "nothing_planned": "This change has begun or was called off already. Load the page again.",
-    "later_plan": "Another change is planned after this one. Call that one off first."
+    "later_plan": "Another change is planned after this one. Call that one off first.",
+    "regular_since_needed": "This person joined under 18. Say since when they are Regular.",
+    "not_yet": "The day is in the future. Check it.",
+    "not_confirmed": "A Regular Member must have confirmed this. Otherwise the person is still a Candidate.",
+    "status_ended": "This Status has ended already. Enter the Status of today.",
+    "candidate_not_active": "A Candidate is on Probation until the Permanent Form, unless they joined as a Child.",
+    "detail_needed": "The Category or Status needs this."
   }
 }

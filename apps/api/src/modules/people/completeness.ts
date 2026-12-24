@@ -17,7 +17,7 @@ export const knownColumns = {
   guardianPhone: hasGuardian(sql`cardinality(guardian.phones) > 0`),
   consent: sql<boolean>`EXISTS (SELECT 1 FROM ${consent} given WHERE given.person_id = ${person}.id)`,
 };
-export type Known = typeof person.$inferSelect &
+export type Known = Omit<typeof person.$inferSelect, 'version'> &
   Record<'primaryGuardian' | 'guardianPhone' | 'consent', boolean>;
 
 /**

@@ -66,7 +66,9 @@ export function ReturnsFile(type: FileType): MethodDecorator {
   );
 }
 
-export type FileType = 'application/pdf';
+/** An Excel workbook. */
+export const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+export type FileType = 'application/pdf' | typeof XLSX;
 
 /** `name` ends up in the user's downloads, so it says nothing about a person. */
 export const fileToSave = (content: Buffer, type: FileType, name: string): StreamableFile =>

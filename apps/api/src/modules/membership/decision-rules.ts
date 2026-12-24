@@ -49,6 +49,14 @@ export const momentOf = (
   regular: { days: regularDaysBefore(day, categories, statuses) },
 });
 
+export const categoryChangedLater = () =>
+  new ApiError(
+    HttpStatus.CONFLICT,
+    'membership.category_changed_later',
+    'The Category changed on a later day, on which the person was still a Member',
+    [{ path: 'startsOn', message: 'must not be before the last change of Category' }],
+  );
+
 export function objectionToStatus(
   to: Status,
   { day, status, category }: Moment,
@@ -64,12 +72,7 @@ export function objectionToStatus(
   }
   // A Form or Special Regular would otherwise stand on days on which the person had left the school.
   if (to === 'terminated' && day < category.earliest!) {
-    return new ApiError(
-      HttpStatus.CONFLICT,
-      'membership.category_changed_later',
-      'The Category changed on a later day, on which the person was still a Member',
-      [{ path: 'startsOn', message: 'must not be before the last change of Category' }],
-    );
+    return categoryChangedLater();
   }
   if (present.status !== 'probation' || to !== 'active') return undefined;
   // Every other Category begins with a Form of its own, after which nothing more is owed.
@@ -105,7 +108,12 @@ export function objectionToSpecialRegular({
       'Only a Regular Member becomes Special Regular',
     );
   }
-  if (daysAfter(day, -regular.days) >= yearsBefore(day, SPECIAL_REGULAR_YEARS)) {
+  return objectionToRegularTime(regular.days, day);
+}
+
+/** Why so many days as a Regular Member before this one are not enough for Special Regular. */
+export function objectionToRegularTime(days: number, day: IsoDate): ApiError | undefined {
+  if (daysAfter(day, -days) >= yearsBefore(day, SPECIAL_REGULAR_YEARS)) {
     return new ApiError(
       HttpStatus.CONFLICT,
       'membership.regular_too_short',
@@ -143,16 +151,18 @@ export function objectionToEnd(decision: StatusDecision, today: IsoDate): ApiErr
       [{ path: 'endsOn', message: 'must not be before the first day' }],
     );
   }
-  if (endsOn > monthsAfter(today, YEARS_UNTIL_END * 12)) {
-    return new ApiError(
-      HttpStatus.BAD_REQUEST,
-      'membership.ends_too_late',
-      'The last day is too far in the future',
-      [{ path: 'endsOn', message: `must not be more than ${YEARS_UNTIL_END} years ahead` }],
-    );
-  }
-  return undefined;
+  return objectionToLateEnd(endsOn, today);
 }
+
+export const objectionToLateEnd = (endsOn: IsoDate, today: IsoDate): ApiError | undefined =>
+  endsOn > monthsAfter(today, YEARS_UNTIL_END * 12)
+    ? new ApiError(
+        HttpStatus.BAD_REQUEST,
+        'membership.ends_too_late',
+        'The last day is too far in the future',
+        [{ path: 'endsOn', message: `must not be more than ${YEARS_UNTIL_END} years ahead` }],
+      )
+    : undefined;
 
 /**
  * How many days before this one someone was a Regular Member: every day in the Category Regular on

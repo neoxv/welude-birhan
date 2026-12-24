@@ -19,7 +19,7 @@ export const YEARS_UNTIL_END = 5;
 const optional = <T extends ZodType>(schema: T) => schema.nullable().default(null);
 
 /** Why, in someone's own words. In English, as is everything outside the translation files. */
-const Explanation = TypedText.min(1)
+export const Explanation = TypedText.min(1)
   .max(500)
   .refine((text) => !/\p{Script=Ethiopic}/u.test(text), 'must be in English');
 

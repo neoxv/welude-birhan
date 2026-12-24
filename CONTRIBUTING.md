@@ -184,7 +184,7 @@ await this.registration.registerLearner(newPerson, access); // { id }, joins you
 - `people.lock(id)` makes other changes to the same person wait until your transaction ends. Call it before reading what the change depends on.
 - Put `PersonName` and `PhoneNumber` from `@wbssms/shared/people` in the contract of anything that takes a name or a phone. They put it into the one form in which it is stored, so stored phones can be compared directly. `fullName(person)` writes the name.
 
-- **To register someone who is on record only for another person**, send `NewPerson` with their id in `onRecordAs`. They keep the id and everything that is recorded, and only what is missing is added. Everything else is as for a newcomer: a Section, a card code, and the question about duplicates. It needs `people.register` for the whole school, because they belong to no Section. The page is `/members/new?as=<id>`.
+- **To register someone who is on record only for another person**, send `NewPerson` with their id in `onRecordAs`. They keep the id and everything that is recorded, and only what is missing is added, as a change in their history. Everything else is as for a newcomer: a Section, a card code, and the question about duplicates. It needs `people.register` for the whole school, because they belong to no Section. The page is `/members/new?as=<id>`.
 
 ### Searching and filtering
 
@@ -204,7 +204,7 @@ await this.registration.registerLearner(newPerson, access); // { id }, joins you
 
 - A tie says what `relative_id` is to `person_id`. Two people have at most one tie at a time, whichever way round, so nobody can be the guardian of their own guardian. A change ends the tie and adds another.
 - **Under 18** is `isMinor(birthDate, day)` from `@wbssms/shared/calendar`; see [Children](#children). A parent or guardian must be an adult, also on the day of a consent.
-- `Family.requireEssentials(personId)` refuses to leave someone under 18 without a primary guardian, or anyone registered without a phone of their own or of that guardian. Call it at the end of any transaction that changes a birth date, a phone or a guardian: for the person, and for everyone whose primary guardian they are.
+- `Family.requireEssentials(personId)` refuses to leave someone under 18 without a primary guardian, or anyone registered without a phone of their own or of that guardian. Call it at the end of any transaction that changes a birth date, a phone or a guardian: for the person, and for everyone whose primary guardian they are. `requireFitting` does both for a birth date or phone.
 - **What someone sees of a relative through a person**: names and relationship, and the phones of parents and guardians, whatever Section the relative belongs to. These are family details of the person, so they need `personal_details.view` there. Everything else about the relative follows from the relative's own Section.
 - Whoever shows the details of a guardian calls `recordGuardianView`, which logs `family.guardian_viewed` for each child concerned. The search for a relative (`POST /api/relatives/search`) does so for every phone in its answer. Of parents and guardians outside the user's Sections it tells only names and phones.
 
@@ -222,7 +222,7 @@ Whoever records someone new is asked about everyone on record who may be the sam
 
 - **How names are compared** is in `sounds.ts`: `soundAlike(one, other)`. The usual spellings, and names that must stay apart, are in `test/people/spellings.ts`. Add to that list first. `soundKey(name)` is equal for all spellings of a name but shortened ones, such as `G/Mariam`, and a few different names share one, such as Girma and Girum. So use it to narrow down, and `soundAlike` to decide.
 - **Which people match** is `reasonsFor` in `known-people.ts`, and nowhere else. A phone in common is never enough, because families share one.
-- **Nothing about names is stored** apart from the names. The keys are made when people are compared, which takes some 30 ms with 5,000 on record. So the comparison follows every correction by itself: whoever changes a name, a birth date, a phone or a guardian (#13) has nothing to call. If a correction makes two people alike, they become an undecided pair. A pair that was decided about stays decided.
+- **Nothing about names is stored** apart from the names. The keys are made when people are compared, which takes some 30 ms with 5,000 on record. So the comparison follows every correction by itself: whoever changes a name, a birth date, a phone or a guardian has nothing to call. If a correction makes two people alike, they become an undecided pair. A pair that was decided about stays decided.
 - **Whoever records people** does it in `Duplicates.recording(work)`, which is a transaction, and not in `database.transaction`. One runs at a time, and the others wait without a database connection, so that scans are still answered. In it, call `Duplicates.known()` before anything is saved, and `requireDecisions` once it is. `known` takes a lock until the transaction ends, against a second server or a transaction begun in another way. `registerLearner` and `Family.add` do all this already.
 - **A newcomer and their own new guardian** are compared too. The answer is `isSomeoneElse` of the guardian, who has no id yet.
 
@@ -255,6 +255,20 @@ A person's details come in parts: `personal`, `contact` and `work`. A new kind o
 | The profile            | A `profileTabs` entry in the `feature.tsx` of _your_ feature, with the permission it `needs`. Its `content` gets the `person` and asks the API for the rest by itself. For more in an existing tab, add a component to that tab in `features/people/profile/`                                                                                                                                                          |
 
 In API tests, `support/people.ts` has `YONAS`, 19 years old, `HANA`, who is 10 and brings a new guardian, `register(officer, HANA)` and `moveToSection`, which records a real decision as a new HR Head. That adds someone to the register: the HR Head. Registering `HANA` therefore adds two people. For someone else under 18, begin with `HANA`. `support/family.ts` connects people. In browser tests, `e2e/support/people.ts` fills in the form. In browser tests, `signInAs(page, 'section_head', 'Children')` from `e2e/support/users.ts` signs in as a new user with a role, and `signInAsHrHead(page)` as one who may record decisions.
+
+### Changing a person, and what they were before
+
+`editing.ts` in the people module changes details, and `spiritual-details.ts` those that only HR may see. The contracts are in `@wbssms/shared/editing`. Every change goes through them, or it would be missing from the history.
+
+- **Only what changed is sent**, with the `version` from which the form started. If the record has changed since, the answer is 409 `editing.changed_meanwhile`. The form then reads it again, keeps what was typed, and shows what the other person changed. `<EditablePart>` in `features/editing/` does all of this for any part of the profile.
+- **A reason** is needed when something recorded is changed or cleared (`needsReason`), not to fill in what is missing.
+- **The history** has the old and the new values, in tables of the people module (`detail_change`, `spiritual_change`), because the audit log may not hold them. It is saved in the transaction of the change. Names are basic details, and everything else in it is personal, the reason too: it may say more than the change. Someone who may see only basic details gets no reasons, and no sign of a save that changed nothing else.
+- **Spiritual details** have a version, a history, routes and an audit action of their own, so that nothing about the person tells others that they changed. They are encrypted, past ones and reasons as well. Whatever shows any of them calls `recordView` first.
+- **Whoever shows personal details**, past ones too, calls `PersonalViews.record`, which logs the view of a child or of a child's guardian.
+- **A birth date or phones**: begin the transaction with `Family.lockWithRelatives`, and after the change call `Family.requireFitting`. It calls `requireEssentials` for everyone concerned, and refuses to turn a parent or guardian on record into a child. The Section stays as it was.
+- **A new detail** goes into `EditableDetails`; `editing.test.ts` fails until it can be changed. Its input goes into `features/editing/inputs.tsx`, and its field into a part in `person-part.tsx`.
+
+In API tests, `edit(officer, id, { kebele: '7' })` from `support/editing.ts` changes a person, and `openDetails` gives a save that starts from the record as it is now.
 
 ## Membership
 
@@ -354,6 +368,38 @@ The attendance module owns Programs, Sessions and the records of who came. Its p
 
 In API tests, `support/attendance.ts` has `createProgram`, `createSession`, `openSession` and `checkIn`. The clock starts at 12:00 on 20 December 2026, so a Session of that day can be opened if it begins from 00:00 to 15:00.
 
+## Import
+
+The import module owns the files in which volunteers typed paper forms: the template, the check, and the holding area (`import.batch`, `import.row`, `import.possible_duplicate`). **Checking never touches the register.** Committing a file is ticket #23.
+
+| File              | What it does                                                                                                                                                           |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `workbook.ts`     | Reads an `.xlsx` file that may be hostile. Decides by content, not by name; refuses macros, embedded files, DOCTYPE and more than 64 MB unpacked; never runs a formula |
+| `file-reader.ts`  | Runs it in a worker thread, two at once, each with a limit of time and memory, so that a bad file costs only itself                                                    |
+| `people-sheet.ts` | Finds the sheet, its headings and its rows, and leaves out the example of the template                                                                                 |
+| `read-row.ts`     | Turns the cells of a row into what registration would be sent, and names each cell that cannot be read                                                                 |
+| `row-checks.ts`   | Applies the rules of the register, and compares everyone with the register and with each other                                                                         |
+| `template.ts`     | Makes the template from `ImportColumn`, the translation files, and the lists and Sections of today                                                                     |
+
+- **There are no rules of its own.** `NewcomerChecks` of the people module and `newcomer-rules.ts` are what registration uses; `checkExistingMember` of the membership module puts the rules for Forms, `StatusDecision` and `placeFor` together for someone who is a Member already; `Duplicates.known()` decides who may be the same. A new rule belongs there, and the import then has it as well.
+- **A column** is a value of `ImportColumn` with a name, an explanation and a need in both `import.json` files. The heading in the file is the English name.
+- **A problem** is a column and a code, never the value. Its text is at `<area>:errors.<reason>`, also for the refusals of the people and membership modules.
+- **What is known only roughly**: joining and a Status get a day in that year which the rules allow. Regular since gets the last day, so that nobody becomes Special Regular too early.
+- **States**: `error` before `duplicate` before `ready`, so each row counts once. A guardian with the very names and a phone of an adult in the register or the file is taken for them without a question (`isSame`), so that brothers and sisters share one.
+- **Who may see it**: Records and HR Officers of the whole school, with `import.upload`. An upload, each view of rows and each download is logged with the id of the batch. The name of the file may name a person, so it is never logged.
+- **Speed**: `npm run test:api -- large-file` checks 5,000 rows while others register people.
+
+For whoever commits a file (#23):
+
+- `row.record` has `{ person, member }`: what `POST /api/people` takes, and the standing of an existing Member or null. It is null for a row with errors. `member` has the days to record.
+- The tables grant only `SELECT` and `INSERT`. Add the columns for the Person, the decisions about duplicates and who committed, with `UPDATE` on those columns.
+- The check is of its own day, and people are registered after it. Ask again within `Duplicates.recording`, with every rule.
+- Record the people of the chosen rows before their guardians, because a guardian may have a row of their own. If that row is not committed, the guardian is recorded as someone new.
+- A row lists at most 20 people whom it resembles, and has the notice `more_duplicates` if there are more.
+- When a Special Regular Member became one is not in the file, only since when they are Regular.
+
+In API tests, `support/spreadsheets.ts` has `peopleFile({ ...HANA_ROW, phone: null })`, `workbook` for other sheets, `check`, `rowsOf` and `problemsOf`.
+
 ## Audit trail
 
 Inject `AuditTrail` from `modules/audit/index.ts`; no import into your Nest module is needed. The user and the time are added by themselves.
@@ -378,7 +424,7 @@ await this.database.transaction(async () => {
 ```ts
 if (access.may('spiritual_details.view', person)) {
   await this.audit.recordEvent({
-    action: 'people.spiritual_details_viewed',
+    action: 'spiritual.details_viewed',
     recordType: 'people.person',
     recordId: person.id,
     personId: person.id,

@@ -19,6 +19,7 @@ import {
   categoryFrom,
   hasLeft,
   objectionTo,
+  sectionNeeded,
   statusesAfterPermanentForm,
   statusesFrom,
 } from './form-rules.ts';
@@ -179,13 +180,7 @@ export class Memberships {
 
   async #begin(person: PersonOnDay, form: FormToFile, joinedOn: IsoDate) {
     const sectionId = person.sectionId ?? (await this.registration.placeInSection(person));
-    if (!sectionId) {
-      throw new ApiError(
-        HttpStatus.CONFLICT,
-        'membership.section_needed',
-        'The Member Number begins with the letter of a Section, and no Section has this age',
-      );
-    }
+    if (!sectionId) throw sectionNeeded();
     const { letter } = await this.sections.require(sectionId);
     // A Learner keeps the code they have. Before the number, for which others may have to wait.
     await this.cardCodes.giveTo([person.id]);

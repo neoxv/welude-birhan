@@ -1,0 +1,16 @@
+{
+  "title": "Spiritual",
+  "onlyHr": "Only HR Officers and HR Heads see these details, and every view is logged.",
+  "showHistory": "Show the change history",
+  "fields": {
+    "confessorFather": "Confessor father",
+    "repentanceStatusId": "Repentance status"
+  },
+  "audit": {
+    "details_changed": "Spiritual details changed",
+    "details_viewed": "Spiritual details viewed"
+  },
+  "errors": {
+    "unreadable": "The spiritual details of this person are recorded, but the server cannot decrypt them. Tell whoever runs the server. Nothing was changed."
+  }
+}

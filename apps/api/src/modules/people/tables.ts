@@ -1,6 +1,18 @@
 import type { Precision } from '@wbssms/shared/calendar';
+import type { DetailField } from '@wbssms/shared/editing';
 import type { ConsentMethod, Gender } from '@wbssms/shared/people';
-import { boolean, date, pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  boolean,
+  date,
+  integer,
+  jsonb,
+  pgSchema,
+  text,
+  timestamp,
+  uuid,
+} from 'drizzle-orm/pg-core';
+import type { FieldChange } from './record-change.ts';
 
 const people = pgSchema('people');
 
@@ -34,6 +46,8 @@ export const person = people.table('person', {
   skillIds: uuid('skill_ids').array().notNull(),
 
   registeredAt: timestamp('registered_at', { withTimezone: true }).notNull(),
+  /** Goes up with every change to the details, so that a save from an older state is noticed. */
+  version: integer('version').notNull().default(1),
 });
 
 export const sectionPeriod = people.table('section_period', {
@@ -79,6 +93,35 @@ export const consent = people.table('consent', {
   givenOn: date('given_on').notNull(),
   method: text('method').$type<ConsentMethod>().notNull(),
   recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
+});
+
+/** Who changed something, whom it is about, and in which order. */
+const change = {
+  id: uuid('id').primaryKey(),
+  sequence: bigint('sequence', { mode: 'number' }).generatedAlwaysAsIdentity(),
+  personId: uuid('person_id').notNull(),
+  changedAt: timestamp('changed_at', { withTimezone: true }).notNull(),
+  changedBy: uuid('changed_by').notNull(),
+  username: text('username').notNull(),
+};
+
+export const detailChange = people.table('detail_change', {
+  ...change,
+  reason: text('reason'),
+  changes: jsonb('changes').$type<FieldChange<DetailField>[]>().notNull(),
+});
+
+/** Encrypted for the place `people.spiritual_details:<person id>`. */
+export const spiritualDetails = people.table('spiritual_details', {
+  personId: uuid('person_id').primaryKey(),
+  version: integer('version').notNull(),
+  encrypted: text('encrypted').notNull(),
+});
+
+/** The reason and the changes, encrypted for the place `people.spiritual_change:<id>`. */
+export const spiritualChange = people.table('spiritual_change', {
+  ...change,
+  encrypted: text('encrypted').notNull(),
 });
 
 /** Pairs of people who resemble each other and are not the same. `personId` is the lesser id. */

@@ -1,17 +1,14 @@
 import { Body, Controller, Get, HttpStatus, Inject, Param, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { Access } from '@wbssms/shared/access';
-import { isMinor } from '@wbssms/shared/calendar';
 import { People as PeoplePage, PeopleQuery, PersonProfile } from '@wbssms/shared/people';
 import { PeopleSearchPage } from '@wbssms/shared/people-search';
 import { z } from 'zod';
 import { AllowInSection, CurrentAccess } from '../../platform/access.ts';
-import { Clock } from '../../platform/clock.ts';
 import { Refuses, Returns } from '../../platform/contract.ts';
-import { AuditTrail } from '../audit/index.ts';
-import { Family } from './family.ts';
 import { PeopleFinder } from './people-finder.ts';
 import { People } from './people.ts';
+import { PersonalViews } from './personal-views.ts';
 
 const PersonPath = z.object({ id: z.uuid() });
 
@@ -21,9 +18,7 @@ export class PeopleController {
   constructor(
     @Inject(People) private readonly people: People,
     @Inject(PeopleFinder) private readonly finder: PeopleFinder,
-    @Inject(Clock) private readonly clock: Clock,
-    @Inject(AuditTrail) private readonly audit: AuditTrail,
-    @Inject(Family) private readonly family: Family,
+    @Inject(PersonalViews) private readonly views: PersonalViews,
   ) {}
 
   /** Lists the people whom the user may see, with basic details only. */
@@ -58,17 +53,7 @@ export class PeopleController {
     @Param({ schema: PersonPath }) { id }: z.infer<typeof PersonPath>,
   ) {
     const found = await this.people.requireFor(access, 'basic_details.view', id);
-    if (access.may('personal_details.view', found)) {
-      if (isMinor(found.birthDate, this.clock.today())) {
-        await this.audit.recordEvent({
-          action: 'people.child_details_viewed',
-          recordType: 'people.person',
-          recordId: id,
-          personId: id,
-        });
-      }
-      await this.family.recordGuardianView(id, 'as guardian');
-    }
+    if (access.may('personal_details.view', found)) await this.views.record(found);
     return this.people.profile(id);
   }
 }
