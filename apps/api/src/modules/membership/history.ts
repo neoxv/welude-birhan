@@ -128,7 +128,10 @@ export function stepsIn(
   const ordered = inOrder(steps);
   return {
     steps: ordered.map((step, index) =>
-      beginnings.has(step.on) && index > 0 && !followsFrom(ordered.slice(0, index), step)
+      isForm(step) &&
+      beginnings.has(step.on) &&
+      index > 0 &&
+      !followsFrom(ordered.slice(0, index), step)
         ? { ...step, beginsAnew: true }
         : step,
     ),

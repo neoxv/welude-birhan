@@ -677,6 +677,22 @@ describe('two Memberships that were joined, of which the later one is right', ()
     ]);
   });
 
+  test('nothing begins with what was recorded for the older one on that day', async () => {
+    const candidate = () =>
+      member('1980-01-01', ['2015-10-01', FIRST_SEMESTER], ['2020-10-01', PERMANENT_FORM]);
+    const regular = await member('1980-01-01', ['2015-10-01', PERMANENT_FORM]);
+    await record(head, regular, leave('2020-10-01'));
+    for (const first of [await candidate(), regular]) {
+      const other = await member('1980-01-01', ['2020-10-01', HONORARY_FORM]);
+      await answerFrom(head, first, other, { rightId: first });
+      await join(officer, { kept: first, merged: other });
+
+      expect(await correctable(head, first)).toMatchObject({ laterMembershipFrom: null });
+      await corrected(head, first, dates('2014-10-01'));
+      expect(await membership(first)).toMatchObject({ category: 'regular' });
+    }
+  });
+
   test('turning 18 stays where it was in each of them', async () => {
     const first = await member('2005-01-01', ['2015-10-01', HONORARY_FORM]);
     const other = await member('2005-01-01', ['2018-10-01', CHILD_FORM]);
