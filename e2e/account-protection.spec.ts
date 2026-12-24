@@ -294,6 +294,8 @@ test('a search is sent when the user asks, and never again by itself', async ({ 
   // back. The list on the same page is read again each time, and the search is not: its request
   // would count as something that the user does, and keep an unattended page signed in.
   for (const events of [['visibilitychange'], ['offline', 'online']]) {
+    // While the list is still being read, it is not asked for a second time.
+    await page.waitForLoadState('networkidle');
     const readAgain = page.waitForResponse('**/api/duplicate-pairs');
     await page.evaluate((names) => {
       for (const name of names) window.dispatchEvent(new Event(name));
