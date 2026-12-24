@@ -4,3 +4,4 @@ export { AuditTrail } from './audit-trail.ts';
 export { ChangeHistory } from './change-history.ts';
 export { changesBetween, SENSITIVE } from './changes.ts';
 export { RecordNames } from './record-names.ts';
+export { personIds } from './person-ids.ts';

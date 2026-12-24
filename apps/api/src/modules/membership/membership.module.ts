@@ -17,15 +17,7 @@ import { Timelines } from './timelines.ts';
 @Module({
   imports: [CardsModule, IdentityModule, PeopleModule, SettingsModule],
   controllers: [MembershipController, DecisionsController, TimelineController],
-  providers: [
-    Memberships,
-    MemberNumbers,
-    Periods,
-    Plans,
-    Decisions,
-    Timelines,
-    MembershipMerge,
-  ],
+  providers: [Memberships, MemberNumbers, Periods, Plans, Decisions, Timelines, MembershipMerge],
   exports: [Memberships, MembershipMerge],
 })
 export class MembershipModule {}

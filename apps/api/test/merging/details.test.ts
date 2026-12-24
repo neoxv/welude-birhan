@@ -3,6 +3,7 @@ import type { TestClient } from '../support/client.ts';
 import { edit, editSpiritual, historyOf, item, spiritualHistoryOf } from '../support/editing.ts';
 import { comparisonOf, join, merge } from '../support/merging.ts';
 import { register, YONAS } from '../support/people.ts';
+import { check, peopleFile, rowsOf, YONAS_ROW } from '../support/spreadsheets.ts';
 import { startTestSystem, type TestSystem } from '../support/system.ts';
 import { signInWith } from '../support/users.ts';
 
@@ -148,4 +149,17 @@ test('spiritual details are joined without showing them to the officer', async (
   expect(history[0].changes).toEqual([
     { field: 'confessorFather', old: 'Abba Tekle', new: 'Abba Gebre' },
   ]);
+});
+
+test('an import that found both records shows the person who is kept, once', async () => {
+  const lone = { ...YONAS, givenName: 'Betre' };
+  const pair = { kept: await register(officer, lone), merged: await register(officer, lone) };
+  const { id } = await check(officer, peopleFile({ ...YONAS_ROW, givenName: 'Betre' }));
+  const people = async () =>
+    (await rowsOf(officer, id))[0].duplicates.map(
+      ({ person }: { person: { id: string } }) => person.id,
+    );
+  expect(await people()).toHaveLength(2);
+  await join(officer, pair);
+  expect(await people()).toEqual([pair.kept]);
 });

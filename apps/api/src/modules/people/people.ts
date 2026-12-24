@@ -124,7 +124,7 @@ export class People {
   /** The person with this id, today. Refuses the request if there is none. */
   async require(id: string): Promise<PersonOnDay> {
     const found = (await this.byIds([id])).get(id);
-    if (!found) throw notFound();
+    if (!found) throw (await this.presentIds([id])).has(id) ? merged() : notFound();
     return found;
   }
 
@@ -186,9 +186,7 @@ export class People {
    * been joined with another. Call it before `lock`, and ask for the people after it.
    */
   async holdOffMerges(): Promise<void> {
-    await this.database.connection.execute(
-      sql`SELECT pg_advisory_xact_lock_shared(${MERGE_LOCK})`,
-    );
+    await this.database.connection.execute(sql`SELECT pg_advisory_xact_lock_shared(${MERGE_LOCK})`);
   }
 
   /**

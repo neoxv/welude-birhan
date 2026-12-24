@@ -277,7 +277,9 @@ export class Memberships {
     const found = await this.database.connection
       .select({ personId: membership.personId, memberNumber: membership.memberNumber })
       .from(membership)
-      .where(and(inArray(membership.personId, [...present.values()]), isNull(membership.mergedInto)));
+      .where(
+        and(inArray(membership.personId, [...present.values()]), isNull(membership.mergedInto)),
+      );
     const numbers = new Map(found.map(({ personId, memberNumber }) => [personId, memberNumber]));
     return new Map(
       [...present].flatMap(([id, presentId]) => {

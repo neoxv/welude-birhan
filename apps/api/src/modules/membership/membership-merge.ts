@@ -174,7 +174,10 @@ export class MembershipMerge {
       const both = [ofTo, ofFrom];
       const holding = await this.#holding(both);
       if (!holding) throw standingNeeded();
-      await this.#makeRoom(holding, both.find((side) => side !== holding)!);
+      await this.#makeRoom(
+        holding,
+        both.find((side) => side !== holding)!,
+      );
       const kept = firstOf(both).row;
       const { id: otherId, oldPaperId } = both.find(({ row }) => row !== kept)!.row;
       for (const table of [categoryPeriod, statusPeriod, form, decision]) {
@@ -192,10 +195,7 @@ export class MembershipMerge {
       }
     }
     // Also those that were joined earlier, whose numbers lead to the person.
-    await connection
-      .update(membership)
-      .set({ personId: to })
-      .where(eq(membership.personId, from));
+    await connection.update(membership).set({ personId: to }).where(eq(membership.personId, from));
   }
 
   /** Lets no two periods overlap once they are all of one Membership. */

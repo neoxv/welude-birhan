@@ -34,7 +34,10 @@ export async function merge(
     ...{ sectionOf: kept, primaryGuardianOf: kept, reason: 'The same family book' },
     ...answers,
     state,
-    choices: { ...Object.fromEntries(MergeField.options.map((field) => [field, kept])), ...choices },
+    choices: {
+      ...Object.fromEntries(MergeField.options.map((field) => [field, kept])),
+      ...choices,
+    },
   });
 }
 

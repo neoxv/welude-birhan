@@ -66,39 +66,45 @@ const comparable = (value: EditableDetails[keyof EditableDetails]): string =>
 const Choice = z.union([z.uuid(), z.literal('both')]);
 export type Choice = z.infer<typeof Choice>;
 
-export const Merge = z.object({
-  /** The record that goes on. */
-  keptId: z.uuid(),
-  /** The record that is joined with it. */
-  mergedId: z.uuid(),
-  /** As the comparison gave it. If anything it showed has changed since, the merge is refused. */
-  state: z.string().max(100),
-  /** One for each field on which the two records differ. What only one of them has is kept anyway. */
-  choices: z.partialRecord(MergeField, Choice).default({}),
-  /** The record whose Section is right, if the comparison leaves that open. */
-  sectionOf: z.uuid().nullable().default(null),
-  /** The record whose primary guardian is responsible, if both have another one. */
-  primaryGuardianOf: z.uuid().nullable().default(null),
-  /** How the officer knows that they are one person. */
-  reason: Reason,
-});
+const areTwo = (one: string, other: string) => one !== other;
+
+export const Merge = z
+  .object({
+    /** The record that goes on. */
+    keptId: z.uuid(),
+    /** The record that is joined with it. */
+    mergedId: z.uuid(),
+    /** As the comparison gave it. If anything it showed has changed since, the merge is refused. */
+    state: z.string().max(100),
+    /** One for each field on which the two records differ. What only one of them has is kept anyway. */
+    choices: z.partialRecord(MergeField, Choice).default({}),
+    /** The record whose Section is right, if the comparison leaves that open. */
+    sectionOf: z.uuid().nullable().default(null),
+    /** The record whose primary guardian is responsible, if both have another one. */
+    primaryGuardianOf: z.uuid().nullable().default(null),
+    /** How the officer knows that they are one person. */
+    reason: Reason,
+  })
+  .refine(({ keptId, mergedId }) => areTwo(keptId, mergedId), 'must be two people');
 export type Merge = z.infer<typeof Merge>;
 
 /** Two people on record, whichever way round. */
 export const Pair = z
   .object({ one: z.uuid(), other: z.uuid() })
-  .refine(({ one, other }) => one !== other, 'must be two people');
+  .refine(({ one, other }) => areTwo(one, other), 'must be two people');
 export type Pair = z.infer<typeof Pair>;
 
 /** What an HR Head says about two Memberships of one person that do not agree. */
-export const StandingChoice = z.object({
-  /** The Person whose Category and Status are right on every day on which both had one. */
-  rightId: z.uuid(),
-  otherId: z.uuid(),
-  state: z.string().max(100),
-  reason: Reason,
-  decisionReference: Reference.nullable().default(null),
-});
+export const StandingChoice = z
+  .object({
+    /** The Person whose Category and Status are right on every day on which both had one. */
+    rightId: z.uuid(),
+    otherId: z.uuid(),
+    state: z.string().max(100),
+    reason: Reason,
+    decisionReference: Reference.nullable().default(null),
+  })
+  .refine(({ rightId, otherId }) => areTwo(rightId, otherId), 'must be two people');
 export type StandingChoice = z.infer<typeof StandingChoice>;
 
 /** Two people on record who may be the same. */

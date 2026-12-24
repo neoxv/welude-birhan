@@ -4,3 +4,4 @@ export { Accounts } from './accounts.ts';
 export { IdentityModule as default } from './identity.module.ts';
 export { LinkMerge } from './link-merge.ts';
 export { LinkedPeople } from './linked-people.ts';
+export { personIds } from './person-ids.ts';
