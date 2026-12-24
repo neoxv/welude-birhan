@@ -16,9 +16,12 @@ export class PersonalViews {
 
   /**
    * Call it before answering with someone's personal details, past ones too. A view is logged if they
-   * are a child, or the guardian of one.
+   * are a child, or the guardian of one. Say if their family is shown as well.
    */
-  async record({ id, birthDate }: PersonOnDay): Promise<void> {
+  async record(
+    { id, birthDate }: PersonOnDay,
+    seen: 'as guardian' | 'with family' = 'as guardian',
+  ): Promise<void> {
     if (isMinor(birthDate, this.clock.today())) {
       await this.audit.recordEvent({
         action: 'people.child_details_viewed',
@@ -27,6 +30,6 @@ export class PersonalViews {
         personId: id,
       });
     }
-    await this.family.recordGuardianView(id, 'as guardian');
+    await this.family.recordGuardianView(id, seen);
   }
 }

@@ -4,6 +4,7 @@ import { daysAfter, type IsoDate } from '@wbssms/shared/calendar';
 import { and, asc, eq } from 'drizzle-orm';
 import { coversDay } from '../../platform/database/covers-day.ts';
 import { Database } from '../../platform/database/database.ts';
+import { givingWay } from '../../platform/database/joined-periods.ts';
 import { endedBefore, isReplaced, type Period } from '../../platform/database/periods.ts';
 import { sectionPeriod } from './tables.ts';
 
@@ -54,6 +55,25 @@ export class SectionPeriods {
     await this.database.connection
       .insert(sectionPeriod)
       .values({ ...to, id: randomUUID(), personId });
+  }
+
+  /**
+   * Gives the periods of one record to another of the same person. Those of `holding`, which is one of
+   * the two, hold from their first day on, and the others before. Call it in the transaction of the
+   * merge.
+   */
+  async join(from: string, to: string, holding: string): Promise<void> {
+    const [holds, other] = holding === from ? [from, to] : [to, from];
+    for (const { id, endsOn } of givingWay(await this.of(other), await this.of(holds))) {
+      await this.database.connection
+        .update(sectionPeriod)
+        .set({ endsOn })
+        .where(eq(sectionPeriod.id, id));
+    }
+    await this.database.connection
+      .update(sectionPeriod)
+      .set({ personId: to })
+      .where(eq(sectionPeriod.personId, from));
   }
 }
 

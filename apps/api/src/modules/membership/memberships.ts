@@ -3,8 +3,8 @@ import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { Access } from '@wbssms/shared/access';
 import type { IsoDate } from '@wbssms/shared/calendar';
 import { type Form, FormType, type Membership } from '@wbssms/shared/membership';
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
-import { QueryBuilder } from 'drizzle-orm/pg-core';
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { alias, type AnyPgColumn, QueryBuilder } from 'drizzle-orm/pg-core';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { coversDay } from '../../platform/database/covers-day.ts';
@@ -24,7 +24,7 @@ import {
 } from './form-rules.ts';
 import { MemberNumbers } from './member-numbers.ts';
 import { Periods } from './periods.ts';
-import { categoryPeriod, form as formTable, membership, statusPeriod } from './tables.ts';
+import { categoryPeriod, form as formTable, isOf, membership, statusPeriod } from './tables.ts';
 
 /** A Form as it is filed. Only an import may say that a completion could not be verified. */
 export type FormToFile = Form extends infer F
@@ -55,6 +55,7 @@ export class Memberships {
     names.register('people.person', {
       namesOf: (ids) => this.#numbersOf(ids),
       idOf: (memberNumber) => this.#personWith(memberNumber),
+      everyIdOf: (id) => this.people.everyIdOf(id),
     });
   }
 
@@ -122,7 +123,7 @@ export class Memberships {
     const [found] = await this.database.connection
       .select({ id: membership.id })
       .from(membership)
-      .where(eq(membership.personId, personId));
+      .where(isOf(personId));
     return found?.id;
   }
 
@@ -146,7 +147,7 @@ export class Memberships {
       .from(membership)
       .innerJoin(categoryPeriod, joinedOnDay(categoryPeriod, today))
       .innerJoin(statusPeriod, joinedOnDay(statusPeriod, today))
-      .where(eq(membership.personId, personId));
+      .where(isOf(personId));
     return found;
   }
 
@@ -252,13 +253,21 @@ export class Memberships {
     });
   }
 
-  async #numbersOf(personIds: string[]): Promise<Map<string, string>> {
-    if (personIds.length === 0) return new Map();
+  /** By the ids that were asked for, which may be those of records that were joined with another. */
+  async #numbersOf(ids: string[]): Promise<Map<string, string>> {
+    const present = await this.people.presentIds(ids);
+    if (present.size === 0) return new Map();
     const found = await this.database.connection
       .select({ personId: membership.personId, memberNumber: membership.memberNumber })
       .from(membership)
-      .where(inArray(membership.personId, personIds));
-    return new Map(found.map(({ personId, memberNumber }) => [personId, memberNumber]));
+      .where(and(inArray(membership.personId, [...present.values()]), isNull(membership.mergedInto)));
+    const numbers = new Map(found.map(({ personId, memberNumber }) => [personId, memberNumber]));
+    return new Map(
+      [...present].flatMap(([id, presentId]) => {
+        const number = numbers.get(presentId);
+        return number ? [[id, number]] : [];
+      }),
+    );
   }
 
   /** Whose number this is, in capital letters or not, with the hyphen or without. */
@@ -279,6 +288,8 @@ const standingOn = (day: IsoDate) =>
       person_id: membership.personId,
       member_number: membership.memberNumber,
       old_paper_id: membership.oldPaperId,
+      other_numbers: earlier(membership.memberNumber),
+      other_paper_ids: earlier(membership.oldPaperId),
       category: categoryPeriod.category,
       status: statusPeriod.status,
     })
@@ -286,6 +297,14 @@ const standingOn = (day: IsoDate) =>
     .innerJoin(categoryPeriod, joinedOnDay(categoryPeriod, day))
     .innerJoin(statusPeriod, joinedOnDay(statusPeriod, day))
     .getSQL();
+
+/** Of the Memberships that were joined with this one. Worked out only by a query that reads it. */
+const earlier = (column: AnyPgColumn) => {
+  const other = alias(membership, 'other');
+  return sql<string[]>`ARRAY(
+    SELECT ${sql.identifier('other')}.${sql.identifier(column.name)} FROM ${other}
+    WHERE other.merged_into = ${membership.id} AND other.${sql.identifier(column.name)} IS NOT NULL)`;
+};
 
 const joinedOnDay = (period: typeof categoryPeriod | typeof statusPeriod, day: IsoDate) =>
   and(eq(period.membershipId, membership.id), coversDay(period, day));

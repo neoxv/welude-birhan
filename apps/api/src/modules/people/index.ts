@@ -3,6 +3,7 @@ export { PeopleModule as default } from './people.module.ts';
 export { People, type PersonOnDay } from './people.ts';
 export { NewcomerChecks } from './newcomer-checks.ts';
 export { PeopleFinder } from './people-finder.ts';
+export { PeopleMerge } from './people-merge.ts';
 export { PersonalViews } from './personal-views.ts';
 export { Newcomers } from './newcomers.ts';
 export { Standings } from './standings.ts';
