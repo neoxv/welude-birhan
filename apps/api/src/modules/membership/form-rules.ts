@@ -1,5 +1,14 @@
 import { HttpStatus } from '@nestjs/common';
-import { ageOn, daysAfter, type IsoDate, isMinor, monthsAfter } from '@wbssms/shared/calendar';
+import {
+  ageOn,
+  daysAfter,
+  type IsoDate,
+  isMinor,
+  monthsAfter,
+  type RecordedDate,
+  yearsBefore,
+} from '@wbssms/shared/calendar';
+import { SPECIAL_REGULAR_YEARS } from '@wbssms/shared/decisions';
 import { type FormType, MEMBERSHIP_AGE } from '@wbssms/shared/membership';
 import type { Category, Status } from '@wbssms/shared/standing';
 import { ApiError } from '../../platform/api-error.ts';
@@ -50,6 +59,15 @@ export function objectionTo(
       );
     }
   }
+  return objectionToAge(type, birthDate, day);
+}
+
+/** Why someone of this birth date is too young or too old for a Form on a day. */
+function objectionToAge(
+  type: FormType,
+  birthDate: RecordedDate,
+  day: IsoDate,
+): ApiError | undefined {
   if (day < birthDate.date || ageOn(birthDate.date, day) < MEMBERSHIP_AGE) {
     return new ApiError(
       HttpStatus.BAD_REQUEST,
@@ -72,6 +90,24 @@ export function objectionTo(
     );
   }
   return undefined;
+}
+
+/** The Form that whoever is in a Category filed last. */
+const formFor: Record<Category, FormType> = {
+  child: 'child',
+  candidate: 'temporary',
+  regular: 'permanent',
+  special_regular: 'permanent',
+  honorary: 'honorary',
+};
+
+/**
+ * Whether people of this birth date are in a Category on a day: whether they are of an age for its
+ * Form. A Special Regular Member has to have been so for as long as they must have been Regular.
+ */
+export function fitsCategory(category: Category, birthDate: RecordedDate, day: IsoDate): boolean {
+  const filed = category === 'special_regular' ? yearsBefore(day, SPECIAL_REGULAR_YEARS) : day;
+  return !objectionToAge(formFor[category], birthDate, filed);
 }
 
 /** Why someone without a Section cannot become a Member. */

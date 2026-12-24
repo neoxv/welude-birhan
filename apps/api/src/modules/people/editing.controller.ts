@@ -43,7 +43,10 @@ export class EditingController {
   @ReturnsNothing()
   @Refuses(HttpStatus.BAD_REQUEST, 'The reason is missing, or a detail cannot be right')
   @Refuses(HttpStatus.NOT_FOUND, 'There is no such person')
-  @Refuses(HttpStatus.CONFLICT, 'Someone else has changed the details since they were read')
+  @Refuses(
+    HttpStatus.CONFLICT,
+    'Someone else has changed the details since they were read, or the new age does not fit the Category and is not confirmed',
+  )
   async save(
     @CurrentAccess() access: Access,
     @Param({ schema: PersonPath }) { id }: PersonPath,

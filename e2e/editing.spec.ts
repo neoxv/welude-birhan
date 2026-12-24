@@ -71,6 +71,8 @@ test('an HR Officer corrects details with a reason, and finds the past values', 
   await page.getByLabel('Occupation').selectOption('Teacher');
   await page.getByLabel('Voice').check();
   await page.getByRole('button', { name: 'Save the changes' }).click();
+  // The form has the word too, among its options.
+  await expect(page.getByText(SAVED)).toBeVisible();
   await expect(page.getByRole('main')).toContainText('Teacher');
 
   await tabs(page).getByRole('link', { name: 'Change history' }).click();
@@ -132,6 +134,47 @@ test('of two people who edit the same record, the later one loses nothing that w
   await expect(page.getByText(SAVED)).toBeVisible();
   await expect(page.getByRole('main')).toContainText(/Sub-cityYekaWoreda3/);
   await context.close();
+});
+
+test('a birth date that does not fit the Category is saved once the officer has confirmed it', async ({
+  page,
+  system,
+}) => {
+  await system.setClock('2026-12-20T09:00:00Z');
+  await signInAs(page, 'records_officer');
+  const registered = await page.request.post('/api/members', {
+    data: {
+      ...uniquePerson('Yonas'),
+      personal: { gender: 'male', birthDate: { date: '2007-09-12', precision: 'day' } },
+      contact: { phones: ['0911 23 45 67'] },
+      family: { guardian: { relative: { kind: 'new', ...uniquePerson('Sara') } } },
+      form: {
+        ...{ type: 'permanent', completionVerified: true },
+        ...{ believerDeclared: true, bylawsAccepted: true },
+      },
+    },
+  });
+  await page.goto(`/members/${(await registered.json()).id}`);
+  await page.getByRole('button', { name: 'Edit the name, birth and baptism' }).click();
+  const year = page.getByRole('group', { name: 'Birth date' }).getByLabel('Year');
+  await year.fill('2003');
+  await page.getByLabel('Reason for the change').fill('The baptism paper says so');
+  await page.getByRole('button', { name: 'Save the changes' }).click();
+
+  const warning = page.getByRole('heading', { name: 'The new age does not fit the Category' });
+  const confirm = page.getByRole('button', { name: 'The birth date is right, save it' });
+  await expect(warning).toBeFocused();
+  await expectAccessible(page);
+  // It was asked about 2003, not about whatever is typed afterwards.
+  await year.fill('2004');
+  await confirm.click();
+  await expect(warning).toBeFocused();
+  await expect(page.getByText(SAVED)).toHaveCount(0);
+  await confirm.click();
+
+  await expect(page.getByText(SAVED)).toBeVisible();
+  await expect(page.getByRole('main')).toContainText('1 Meskerem 2004');
+  await expect(warning).toHaveCount(0);
 });
 
 test('spiritual details are for HR alone, and others do not learn that they exist', async ({

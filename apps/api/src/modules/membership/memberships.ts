@@ -17,6 +17,7 @@ import { Sections } from '../settings/index.ts';
 import { refusedDate } from './decision-rules.ts';
 import {
   categoryFrom,
+  fitsCategory,
   objectionTo,
   sectionNeeded,
   statusesAfterPermanentForm,
@@ -51,7 +52,10 @@ export class Memberships {
     @Inject(Standings) standings: Standings,
     @Inject(RecordNames) names: RecordNames,
   ) {
-    standings.register((day) => standingOn(day));
+    standings.register(standingOn, async (personId, birthDate) => {
+      const present = await this.current(personId);
+      return !present || fitsCategory(present.category, birthDate, this.clock.today());
+    });
     names.register('people.person', {
       namesOf: (ids) => this.#numbersOf(ids),
       idOf: (memberNumber) => this.#personWith(memberNumber),
