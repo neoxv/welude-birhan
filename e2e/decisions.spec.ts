@@ -35,7 +35,9 @@ const parts = (page: Page) => ({
   status: page.getByRole('region', { name: 'Membership' }).getByRole('status'),
   open: () => page.getByText('Record a decision', { exact: true }).click(),
   decision: page.getByLabel('Decision', { exact: true }),
+  next: page.getByRole('button', { name: 'Continue' }),
   submit: page.getByRole('button', { name: 'Record the decision' }),
+  summary: page.getByRole('region', { name: 'What will be recorded' }),
   timeline: page.getByRole('table', { name: 'Timeline' }),
 });
 
@@ -51,19 +53,25 @@ test('an HR Head records decisions, and the timeline shows them', async ({ page 
   const profile = await newMember(page);
   await signInAsHrHead(page);
   await page.goto(profile);
-  const { main, status, open, decision, submit, timeline } = parts(page);
+  const { main, status, open, decision, next, submit, summary, timeline } = parts(page);
 
   await open();
   await expect(decision.getByRole('option')).toHaveText([
     ...['Choose', 'Leave', 'Suspension', 'Termination', 'Move to another Section'],
   ]);
   await expect(main).toContainText('0 completed years as a Regular Member are on record');
-  await submit.click();
+  await next.click();
   await expect(decision).toBeFocused();
   await expectAccessible(page);
 
   await decision.selectOption('Leave');
   await fillDate(page, 'Last day', '30', '4 – Tahsas');
+  await next.click();
+  await expect(summary.getByRole('heading')).toBeFocused();
+  await expect(summary).toContainText('Leave');
+  await expect(summary).toContainText('30 Tahsas 2019 E.C.');
+  await expect(summary).toContainText('Active again from 1 Tir 2019 E.C.');
+  await expectAccessible(page);
   await submit.click();
   await expect(status).toHaveText('The decision is recorded.');
   await expect(main).toContainText('On Leave, from 11 Tahsas 2019 E.C. to 30 Tahsas 2019 E.C.');
@@ -74,15 +82,16 @@ test('an HR Head records decisions, and the timeline shows them', async ({ page 
   // A suspension during the leave needs more, and takes its place.
   await open();
   await decision.selectOption('Suspension');
-  await submit.click();
+  await next.click();
   const lastDay = page.getByRole('group', { name: 'Last day' });
   await expect(lastDay.getByLabel('Day')).toBeFocused();
   await fillDate(page, 'Last day', '1', '5 – Tir');
-  await submit.click();
+  await next.click();
   await expect(page.getByLabel('Reason', { exact: true })).toBeFocused();
   await page.getByLabel('Reason', { exact: true }).fill('Disturbed the choir');
   await page.getByLabel('Reference of the decision').fill('MC/31/2019');
   await expectAccessible(page);
+  await next.click();
   await submit.click();
   await expect(main).toContainText('Suspended, from 11 Tahsas 2019 E.C. to 1 Tir 2019 E.C.');
   const suspended = timeline.getByRole('row', { name: /Status: Suspended/ });
@@ -92,14 +101,16 @@ test('an HR Head records decisions, and the timeline shows them', async ({ page 
 
   await open();
   await decision.selectOption('Termination');
-  await submit.click();
+  await next.click();
   const why = page.getByLabel('Reason in the bylaws');
   await expect(why).toBeFocused();
   await why.selectOption({ label: 'Transfer-out' });
   await page.getByLabel('Reference of the decision').fill('MC/40/2019');
-  await submit.click();
+  await next.click();
   await expect(page.getByLabel('Reference of the transfer letter')).toBeFocused();
   await page.getByLabel('Reference of the transfer letter').fill('L/7');
+  await next.click();
+  await expect(summary).toContainText('Transfer-out');
   await submit.click();
   await expect(main).toContainText('Terminated, since 11 Tahsas 2019 E.C.');
 
@@ -118,7 +129,7 @@ test('the day decides what is offered', async ({ page, system }) => {
   const profile = await newMember(page);
   await signInAsHrHead(page);
   await page.goto(profile);
-  const { main, status, open, decision, submit, timeline } = parts(page);
+  const { main, status, open, decision, next, submit, timeline } = parts(page);
 
   await open();
   await fillDate(page, 'First day', '10', '4 – Tahsas');
@@ -126,9 +137,10 @@ test('the day decides what is offered', async ({ page, system }) => {
   await expect(decision.getByRole('option')).toHaveText(['Choose']);
   await fillDate(page, 'First day', '1', '5 – Tir');
   await decision.selectOption('Move to another Section');
-  await submit.click();
+  await next.click();
   await expect(page.getByLabel('New Section')).toBeFocused();
   await page.getByLabel('New Section').selectOption('Adults');
+  await next.click();
   await submit.click();
   await expect(status).toHaveText('The decision is recorded.');
   await expect(timeline.getByRole('row', { name: /Section: Adults 1 Tir 2019/ })).toBeVisible();
@@ -140,6 +152,97 @@ test('the day decides what is offered', async ({ page, system }) => {
   await system.setClock('2027-01-09T09:00:00Z');
   await page.reload();
   await expect(main).toContainText('Adults');
+});
+
+test('nothing is recorded that the page does not show', async ({ page }) => {
+  const profile = await newMember(page);
+  await signInAsHrHead(page);
+  await page.goto(profile);
+  const { main, open, decision, next, submit, summary } = parts(page);
+  const lastDay = page.getByRole('group', { name: 'Last day' });
+  await open();
+
+  // What was typed for one decision is not kept for another, nor for the same one chosen again.
+  await decision.selectOption('Leave');
+  await fillDate(page, 'Last day', '30', '4 – Tahsas');
+  await decision.selectOption('Suspension');
+  await expect(lastDay.getByLabel('Day')).toHaveValue('');
+  await page.getByLabel('Reason', { exact: true }).fill('Disturbed the choir');
+  await page.getByLabel('Reference of the decision').fill('MC/31/2019');
+  await next.click();
+  await expect(lastDay.getByLabel('Day')).toBeFocused();
+  await expect(summary).toHaveCount(0);
+
+  // What only the server finds leads back to the field.
+  await fillDate(page, 'Last day', '10', '4 – Tahsas');
+  await next.click();
+  await submit.click();
+  await expect(lastDay.getByLabel('Day')).toBeFocused();
+  await expect(main).toContainText('The last day is before the first day.');
+  await expect(summary).toHaveCount(0);
+
+  await decision.selectOption('Termination');
+  await page.getByLabel('Reason in the bylaws').selectOption({ label: 'Transfer-out' });
+  await page.getByLabel('Reference of the transfer letter').fill('L/7');
+  // On a day without this choice, it is gone.
+  await fillDate(page, 'First day', '10', '4 – Tahsas');
+  await expect(decision).toHaveValue('');
+  await fillDate(page, 'First day', '11', '4 – Tahsas');
+  await decision.selectOption('Leave');
+  await next.click();
+  await expect(summary).toContainText('Last dayNot known');
+  await expect(summary).toContainText('ReasonNone');
+
+  await page.getByRole('button', { name: 'Change it' }).click();
+  await expect(page.getByRole('group', { name: 'First day' }).getByLabel('Day')).toBeFocused();
+  await page.getByLabel('Reason', { exact: true }).fill('Studies abroad');
+  await next.click();
+  await expect(summary).toContainText('ReasonStudies abroad');
+  await submit.click();
+  await expect(main).toContainText('On Leave, since 11 Tahsas 2019 E.C.');
+});
+
+test('an HR Head calls off what is planned, and nobody else saw it', async ({ page }) => {
+  const profile = await newMember(page);
+  await signInAsHrHead(page);
+  await page.goto(profile);
+  const { main, status, open, decision, next, submit, summary, timeline } = parts(page);
+  const callOff = page.getByText('Call off a planned change', { exact: true });
+  await expect(decision).toHaveCount(1);
+  await expect(callOff).toHaveCount(0);
+  await open();
+  await fillDate(page, 'First day', '1', '5 – Tir');
+  await decision.selectOption('Leave');
+  await next.click();
+  await submit.click();
+  await expect(timeline.getByRole('row', { name: /Status: On Leave/ })).toContainText('1 Tir 2019');
+
+  await signInAs(page, 'records_officer');
+  await page.goto(profile);
+  await expect(main).toContainText('Active, since 11 Tahsas 2019 E.C.');
+  await expect(timeline.getByRole('row', { name: /Status: Active/ })).toContainText('No end yet');
+  await expect(timeline.getByRole('row', { name: /On Leave/ })).toHaveCount(0);
+
+  await signInAsHrHead(page);
+  await page.goto(profile);
+  await callOff.click();
+  await expect(page.getByLabel('Planned change')).toContainText(
+    'Status: On Leave, planned for 1 Tir 2019 E.C.',
+  );
+  await next.click();
+  await expect(page.getByLabel('Reason', { exact: true })).toBeFocused();
+  await page.getByLabel('Reason', { exact: true }).fill('The studies were called off');
+  await next.click();
+  await expect(summary).toContainText('Calling off');
+  await expect(summary).toContainText('Status: On Leave, planned for 1 Tir 2019 E.C.');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Call it off' }).click();
+  await expect(status).toHaveText('The planned change is called off.');
+  const plan = timeline.getByRole('row', { name: /On Leave/ });
+  await expect(plan).toContainText('Called off before it began');
+  await expect(plan).toContainText('The studies were called off');
+  await expect(callOff).toHaveCount(0);
+  await expect(main).toContainText('Active, since 11 Tahsas 2019 E.C.');
 });
 
 test('an HR Head cannot decide about themselves, and others see no reasons', async ({ page }) => {

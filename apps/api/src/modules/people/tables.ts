@@ -85,6 +85,17 @@ export const sectionPeriod = people.table('section_period', {
   reason: text('reason'),
   decisionReference: text('decision_reference'),
   decidedAt: timestamp('decided_at', { withTimezone: true }),
+  /** See `Period` in `platform/database/periods.ts`. */
+  replacedBy: uuid('replaced_by'),
+});
+
+/** A move that was called off before it began. */
+export const calledOffMove = people.table('called_off_move', {
+  id: uuid('id').primaryKey(),
+  sectionPeriodId: uuid('section_period_id').notNull(),
+  reason: text('reason').notNull(),
+  decisionReference: text('decision_reference'),
+  recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
 });
 
 export const familyTie = people.table('family_tie', {

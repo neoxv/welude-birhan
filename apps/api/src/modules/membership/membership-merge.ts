@@ -6,6 +6,7 @@ import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
 import { agree, covering, givingWay, joined } from '../../platform/database/joined-periods.ts';
+import { type Period, withoutPlans } from '../../platform/database/periods.ts';
 import { AuditTrail, changesBetween } from '../audit/index.ts';
 import { type CategoryPeriod, Periods, type StatusPeriod } from './periods.ts';
 import {
@@ -41,34 +42,46 @@ export class MembershipMerge {
     @Inject(Periods) private readonly periods: Periods,
   ) {}
 
-  /** What both records say, and what follows if they are joined. */
-  async compare(one: string, other: string) {
+  /**
+   * What both records say, and what follows if they are joined. Say whether the user may see changes
+   * that are still to come.
+   */
+  async compare(one: string, other: string, { seesPlans }: { seesPlans: boolean }) {
     const sides = [await this.#sideOf(one), await this.#sideOf(other)];
     const having = sides.filter((side) => side !== undefined);
+    const today = this.clock.today();
+    const shown = <T extends Period>(periods: readonly T[] = []): T[] =>
+      seesPlans ? [...periods] : withoutPlans(periods, today);
     const holding = await this.#holding(having);
     const second = having.find((side) => side !== holding);
     return {
       sides: sides.map((side) => ({
         joinedOn: side?.row.joinedOn ?? null,
         oldPaperId: side?.row.oldPaperId ?? null,
-        periods: side ? periodsOf(side) : [],
+        periods: [
+          ...covering(shown(side?.categories)).map(ofCategory),
+          ...covering(shown(side?.statuses)).map(ofStatus),
+        ],
       })),
       memberNumber: having[0] ? firstOf(having).row.memberNumber : null,
       needsStanding: having.length === 2 && !doAgree(having),
       standing: holding
         ? [
-            ...joined(holding.categories, second?.categories ?? []).map(ofCategory),
-            ...joined(holding.statuses, second?.statuses ?? []).map(ofStatus),
+            ...joined(shown(holding.categories), shown(second?.categories)).map(ofCategory),
+            ...joined(shown(holding.statuses), shown(second?.statuses)).map(ofStatus),
           ]
         : [],
+      state: having.length === 2 ? stateOf(having) : null,
       standingOf: having.length === 2 && !doAgree(having) ? (holding?.row.personId ?? null) : null,
     };
   }
 
   /** Whether an HR Head still has to say whose Category and Status are right. */
   async needsStanding(one: string, other: string): Promise<boolean> {
-    const { needsStanding, standingOf } = await this.compare(one, other);
-    return needsStanding && !standingOf;
+    const having = [await this.#sideOf(one), await this.#sideOf(other)].filter(
+      (side) => side !== undefined,
+    );
+    return having.length === 2 && !(await this.#holding(having));
   }
 
   /** Records what an HR Head says. Call it in a transaction that has locked both people. */
@@ -138,13 +151,9 @@ export class MembershipMerge {
 
   /** The other one ends before the one that holds begins, so that no two periods overlap. */
   async #makeRoom(other: Side, holding: Side): Promise<void> {
-    const { connection } = this.database;
-    for (const { id, endsOn } of givingWay(other.categories, holding.categories)) {
-      await connection.update(categoryPeriod).set({ endsOn }).where(eq(categoryPeriod.id, id));
-    }
-    for (const { id, endsOn } of givingWay(other.statuses, holding.statuses)) {
-      await connection.update(statusPeriod).set({ endsOn }).where(eq(statusPeriod.id, id));
-    }
+    const { row, categories, statuses } = other;
+    await this.periods.saveCategories(row.id, categories, givingWay(categories, holding.categories));
+    await this.periods.saveStatuses(row.id, statuses, givingWay(statuses, holding.statuses));
   }
 
   /** The one whose Category and Status hold as soon as it begins. Undefined if nobody knows. */
@@ -213,10 +222,6 @@ const ofCategory = ({ category, startsOn, endsOn }: CategoryPeriod) =>
   ({ kind: 'category', value: category, startsOn, endsOn }) satisfies MergePeriod;
 const ofStatus = ({ status, startsOn, endsOn }: StatusPeriod) =>
   ({ kind: 'status', value: status, startsOn, endsOn }) satisfies MergePeriod;
-const periodsOf = ({ categories, statuses }: Side): MergePeriod[] => [
-  ...covering(categories).map(ofCategory),
-  ...covering(statuses).map(ofStatus),
-];
 
 const standingNeeded = () =>
   new ApiError(

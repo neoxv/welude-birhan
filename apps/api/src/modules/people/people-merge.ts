@@ -14,7 +14,8 @@ import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { CurrentActor } from '../../platform/current-actor.ts';
 import { Database } from '../../platform/database/database.ts';
-import { agree, covering, joined } from '../../platform/database/joined-periods.ts';
+import { agree, covering, firstDayOf, joined } from '../../platform/database/joined-periods.ts';
+import { withoutPlans } from '../../platform/database/periods.ts';
 import { Duplicates } from './duplicates.ts';
 import { Editing } from './editing.ts';
 import { Family } from './family.ts';
@@ -61,15 +62,25 @@ export class PeopleMerge {
     });
   }
 
-  /** What both records say, and what follows if they are joined. */
-  async compare(one: string, other: string, access: Access) {
+  /**
+   * What both records say, and what follows if they are joined. Say whether the user may see changes
+   * that are still to come.
+   */
+  async compare(
+    one: string,
+    other: string,
+    { access, seesPlans }: { access: Access; seesPlans: boolean },
+  ) {
     const ids = [one, other] as const;
     const rows = await this.database.connection
       .select({ id: person.id, learnerFrom: person.learnerFrom })
       .from(person)
       .where(inArray(person.id, [...ids]));
     const { isRelated, ending, guardians } = await this.family.joining(one, other);
-    const sections = await this.#sectionsAfter(one, other);
+    const today = this.clock.today();
+    const shown = (periods: SectionPeriodOnRecord[]) =>
+      seesPlans ? periods : withoutPlans(periods, today);
+    const sections = await this.#sectionsAfter(one, other, shown);
     const sides = [];
     for (const id of ids) {
       const { version, details } = await this.editing.open(id);
@@ -80,7 +91,7 @@ export class PeopleMerge {
         details,
         learnerFrom: rows.find((row) => row.id === id)!.learnerFrom,
         family: await this.family.of(id, access),
-        periods: covering(periods).map(asMergePeriod),
+        periods: covering(shown(periods)).map(asMergePeriod),
       });
     }
     return {
@@ -152,22 +163,25 @@ export class PeopleMerge {
    * only registered in, and a later decision against an earlier one, so that no merge undoes a
    * decision. If nothing was decided and they differ, there are two answers, for an officer to choose.
    */
-  async #sectionsAfter(one: string, other: string) {
+  async #sectionsAfter(
+    one: string,
+    other: string,
+    shown = (periods: SectionPeriodOnRecord[]) => periods,
+  ) {
     const [a, b] = [
       { of: one, periods: await this.sections.of(one) },
       { of: other, periods: await this.sections.of(other) },
     ];
     const after = (holding: typeof a, before: typeof a) => ({
       of: holding.of,
-      periods: joined(holding.periods, before.periods).map(asMergePeriod),
+      periods: joined(shown(holding.periods), shown(before.periods)).map(asMergePeriod),
     });
     if (covering(a.periods).length === 0 && covering(b.periods).length === 0) return [];
     const byDecision = lastDecisionIn(a.periods).localeCompare(lastDecisionIn(b.periods));
     if (byDecision !== 0) return [byDecision > 0 ? after(a, b) : after(b, a)];
     if (agree(a.periods, b.periods, ({ sectionId }) => sectionId)) {
-      const [first = ''] = covering(a.periods).map(({ startsOn }) => startsOn);
-      const [second = ''] = covering(b.periods).map(({ startsOn }) => startsOn);
-      const isFirst = second === '' || (first !== '' && first <= second);
+      const [first, second] = [firstDayOf(a.periods), firstDayOf(b.periods)];
+      const isFirst = second === undefined || (first !== undefined && first <= second);
       return [isFirst ? after(a, b) : after(b, a)];
     }
     return [after(a, b), after(b, a)];

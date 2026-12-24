@@ -1,24 +1,26 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
+import { daysAfter } from '@wbssms/shared/calendar';
 import {
   DecisionKind,
-  NewDecision,
+  type NewDecision,
   type PossibleDecisions,
   referencesFor,
   SPECIAL_REGULAR_YEARS,
 } from '@wbssms/shared/decisions';
 import { Status } from '@wbssms/shared/standing';
-import { useRef, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ApiFailure, command } from '../../api.ts';
 import { useDates } from '../../dates.ts';
 import { readInputs, useWrongFields } from '../../form.ts';
 import { listsQuery, useSettingNames } from '../../school.ts';
 import { DateField, type DateFieldValue } from '../../ui/date-field.tsx';
+import type { Fact } from '../../ui/facts.tsx';
 import { Failure } from '../../ui/failure.tsx';
-import { PartForm } from '../../ui/part-form.tsx';
 import { SelectField } from '../../ui/select-field.tsx';
 import { TextField } from '../../ui/text-field.tsx';
-import { peopleKey, useSectionNames } from '../people/people.ts';
+import { useSectionNames } from '../people/people.ts';
+import { CallOffForm } from './call-off-form.tsx';
+import { DecisionSteps, EndsSpecialRegular } from './decision-steps.tsx';
 import { possibleDecisionsQuery } from './membership.ts';
 import styles from './membership.module.css';
 
@@ -37,16 +39,23 @@ export function DecisionForm({ personId, onDone }: Props) {
   if (error) return <Failure error={error} onRetry={() => void refetch()} />;
   if (!data) return null;
   if (data.blockedBy) return <p>{t(`membership:decisions.blocked.${data.blockedBy}`)}</p>;
+  const { planned } = data;
+  const finish = (message: string | undefined) => {
+    onDone(message);
+    if (message) setRecorded((count) => count + 1);
+  };
   return (
-    <Fields
-      // A new form, and so an empty and closed one, after each decision.
-      key={recorded}
-      personId={personId}
-      onDone={(message) => {
-        onDone(message);
-        if (message) setRecorded((count) => count + 1);
-      }}
-    />
+    // New forms, and so empty and closed ones, after each decision.
+    <Fragment key={recorded}>
+      <Fields personId={personId} onDone={finish} />
+      {planned.length > 0 && (
+        <CallOffForm
+          key={planned.map(({ id }) => id).join()}
+          {...{ personId, planned }}
+          onDone={finish}
+        />
+      )}
+    </Fragment>
   );
 }
 
@@ -75,7 +84,6 @@ function Fields({ personId, onDone }: Props) {
   const { today, showDate } = useDates();
   const sectionName = useSectionNames();
   const settingName = useSettingNames();
-  const queryClient = useQueryClient();
   const form = useRef<HTMLFormElement>(null);
   const [startsOn, setStartsOn] = useState<DateFieldValue>({ date: today, precision: 'day' });
   const [endsOn, setEndsOn] = useState<DateFieldValue>();
@@ -87,23 +95,20 @@ function Fields({ personId, onDone }: Props) {
     enabled: day !== undefined,
   });
   const lists = useQuery(listsQuery);
-  const { isWrong, check, setWrong } = useWrongFields(form);
-  const record = useMutation({
-    mutationFn: (decision: NewDecision) =>
-      command('POST', `/people/${personId}/decisions`, decision),
-    onSuccess: () => {
-      onDone(t('membership:decisions.done'));
-      return queryClient.invalidateQueries({ queryKey: peopleKey });
-    },
-    onError: (error) => {
-      if (error instanceof ApiFailure) setWrong(error.fields.map(({ path }) => path));
-    },
-  });
+  const wrongFields = useWrongFields(form);
+  const { isWrong } = wrongFields;
 
   const { data } = possible;
   const choices = data ? choicesIn(data) : [];
-  // On another day, what was chosen may not be possible any more.
   const choice = choices.find((candidate) => candidate === chosen);
+  /** The fields of a choice are gone with it, and so must be what was typed there. */
+  const choose = (value: string) => {
+    setChosen(value);
+    setEndsOn(undefined);
+    setReasonId('');
+  };
+  // On another day, what was chosen may not be possible any more.
+  if (chosen && !choice) choose('');
   const kind = choice && kindOf(choice);
   const replaced = kind && data?.replaces[kind];
   const reasons = lists.data?.lists.termination_reasons ?? [];
@@ -132,27 +137,83 @@ function Fields({ personId, onDone }: Props) {
   const optional = (needed: boolean, hint: string) =>
     needed ? hint : t('membership:decisions.optional', { hint });
 
+  const effects = (
+    <>
+      {replaced && <p>{t('membership:decisions.replaces', { date: showDate(replaced) })}</p>}
+      {data?.endsSpecialRegular.some((status) => status === choice) && <EndsSpecialRegular />}
+    </>
+  );
+  const facts = (decision: NewDecision): Fact[] => {
+    if (decision.kind === 'calling_off') return [];
+    const none = t('membership:decisions.summary.none');
+    const said: Fact[] = [
+      [t('membership:decisions.which'), choice && t(`membership:decisions.choices.${choice}`)],
+      [t('membership:fields.startsOn'), showDate(decision.startsOn)],
+    ];
+    if (decision.kind === 'section') {
+      said.push([t('membership:decisions.section'), sectionName(decision.sectionId)]);
+    }
+    if ('endsOn' in decision) {
+      const { endsOn: last, status } = decision;
+      said.push([
+        t('membership:fields.endsOn'),
+        last ? showDate(last) : t('membership:decisions.summary.noEnd'),
+      ]);
+      if (status === 'probation' && data?.category === 'candidate') {
+        said.push([
+          t('membership:decisions.summary.afterwards'),
+          t('membership:decisions.summary.untilForm'),
+        ]);
+      } else if (last) {
+        const date = showDate(daysAfter(last, 1));
+        said.push([
+          t('membership:decisions.summary.afterwards'),
+          t('membership:decisions.summary.activeFrom', { date }),
+        ]);
+      }
+    }
+    if ('terminationReasonId' in decision) {
+      const why = reasons.find(({ id }) => id === decision.terminationReasonId);
+      said.push([
+        t('membership:fields.terminationReasonId'),
+        why && settingName('items.termination_reasons', why),
+      ]);
+    }
+    said.push(
+      [t('membership:fields.reason'), decision.reason ?? none],
+      [t('membership:fields.decisionReference'), decision.decisionReference ?? none],
+    );
+    if ('letterReference' in decision && references.length > 1) {
+      said.push([t('membership:fields.letterReference'), decision.letterReference ?? none]);
+    }
+    return said;
+  };
+
   return (
-    <PartForm
+    <DecisionSteps
       title={t('membership:decisions.title')}
       submit={t('membership:decisions.submit')}
-      busy={record.isPending}
-      error={record.error}
+      done={t('membership:decisions.done')}
+      personId={personId}
       form={form}
-      onSubmit={(current) => {
-        onDone(undefined);
-        const decision = check(
-          NewDecision,
-          readInputs(current, {
-            kind,
-            ...(kind === 'status' && { status: choice }),
-            ...(kind === 'category' && { category: choice }),
-            startsOn: dateIn(startsOn),
-            ...(endsOn && mayEnd.includes(choice as MayEnd) && { endsOn: dateIn(endsOn) }),
-          }),
-        );
-        if (decision) record.mutate(decision);
-      }}
+      wrongFields={wrongFields}
+      // What another day would replace is not known yet.
+      isLoading={possible.isPlaceholderData}
+      read={(current) =>
+        readInputs(current, {
+          kind,
+          ...(kind === 'status' && { status: choice }),
+          ...(kind === 'category' && { category: choice }),
+          startsOn: dateIn(startsOn),
+          ...(endsOn && { endsOn: dateIn(endsOn) }),
+        })
+      }
+      missing={(decision) =>
+        'terminationReasonId' in decision ? references.filter((field) => !decision[field]) : []
+      }
+      facts={facts}
+      effects={effects}
+      onDone={onDone}
     >
       <p>{t('membership:decisions.explanation')}</p>
       <DateField
@@ -173,11 +234,11 @@ function Fields({ personId, onDone }: Props) {
           label: t(`membership:decisions.choices.${value}`),
         }))}
         value={choice ?? ''}
-        onChange={(event) => setChosen(event.target.value)}
+        onChange={(event) => choose(event.target.value)}
         hint={choice && t(`membership:decisions.meaning.${choice}`)}
         error={!choice && isWrong('kind') ? t('membership:decisions.whichMissing') : undefined}
       />
-      {replaced && <p>{t('membership:decisions.replaces', { date: showDate(replaced) })}</p>}
+      {effects}
       {choice === 'section' && (
         <SelectField
           label={t('membership:decisions.section')}
@@ -236,7 +297,7 @@ function Fields({ personId, onDone }: Props) {
             })}
         </div>
       )}
-    </PartForm>
+    </DecisionSteps>
   );
 }
 
@@ -244,7 +305,7 @@ function Fields({ personId, onDone }: Props) {
 function Notes({ possible, day }: { possible: PossibleDecisions; day: string }) {
   const { t } = useTranslation();
   const { showDate } = useDates();
-  const { earliest, regularYears } = possible;
+  const { earliest, earliestTermination, regularYears } = possible;
   return (
     <>
       {DecisionKind.options.map((kind) => {
@@ -258,6 +319,16 @@ function Notes({ possible, day }: { possible: PossibleDecisions; day: string }) 
           )
         );
       })}
+      {earliest.status &&
+        earliestTermination &&
+        day >= earliest.status &&
+        day < earliestTermination && (
+          <p>
+            {t('membership:decisions.earliestTermination', {
+              date: showDate(earliestTermination),
+            })}
+          </p>
+        )}
       {regularYears !== null && (
         <p>
           {t('membership:decisions.regularYears', {

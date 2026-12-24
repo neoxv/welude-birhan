@@ -1,59 +1,59 @@
 import { daysAfter, type IsoDate } from '@wbssms/shared/calendar';
+import { isReplaced, type Period } from './periods.ts';
 
-/**
+/*
  * What becomes of dated periods, such as the Statuses of a Member, when two records of one person are
  * joined. On the days on which both have one, those of one record hold, and the other record tells
  * what was so before. Nothing is decided anew, so nobody gets a standing that was never recorded.
  */
-interface Span {
-  startsOn: IsoDate;
-  endsOn: IsoDate | null;
-}
 
-/** Without those that were replaced before they began, and so cover no day. */
-export const covering = <T extends Span>(periods: readonly T[]): T[] =>
+/** Those that cover a day, the first one first. */
+export const covering = <T extends Period>(periods: readonly T[]): T[] =>
   periods
-    .filter(({ startsOn, endsOn }) => endsOn === null || endsOn >= startsOn)
+    .filter((period) => !isReplaced(period))
     .sort((one, other) => one.startsOn.localeCompare(other.startsOn));
 
-export const firstDayOf = (periods: readonly Span[]): IsoDate | undefined =>
+export const firstDayOf = (periods: readonly Period[]): IsoDate | undefined =>
   covering(periods)[0]?.startsOn;
 
 /** Whether both say the same about every day on which both say something, by `valueOf`. */
-export function agree<T extends Span>(
+export function agree<T extends Period>(
   one: readonly T[],
   other: readonly T[],
   valueOf: (period: T) => string,
 ): boolean {
-  const firstDays = [firstDayOf(one), firstDayOf(other)];
-  if (firstDays.includes(undefined)) return true;
-  const from = firstDays.sort().at(-1)!;
-  const [a, b] = [one, other].map((periods) => {
-    const steps: [IsoDate, string][] = [];
+  const [a, b] = [firstDayOf(one), firstDayOf(other)];
+  if (a === undefined || b === undefined) return true;
+  const from = laterOf(a, b);
+  const steps = (periods: readonly T[]) => {
+    const values: [IsoDate, string][] = [];
     for (const period of covering(periods)) {
       if (period.endsOn !== null && period.endsOn < from) continue;
       const value = valueOf(period);
-      if (steps.at(-1)?.[1] !== value) steps.push([laterOf(period.startsOn, from), value]);
+      if (values.at(-1)?.[1] !== value) values.push([laterOf(period.startsOn, from), value]);
     }
-    return JSON.stringify(steps);
-  });
-  return a === b;
+    return JSON.stringify(values);
+  };
+  return steps(one) === steps(other);
 }
 
-/** The periods of the other record that change, so that they end before those that hold begin. */
-export const givingWay = <T extends Span>(periods: readonly T[], holding: readonly Span[]): T[] =>
-  cut(periods, firstDayOf(holding)).filter((period, index) => period !== periods[index]);
+/**
+ * The periods of the other record, so that they end before those that hold begin. One that is left
+ * without a day has given way for good: no decision that is called off brings it back.
+ */
+export function givingWay<T extends Period>(periods: readonly T[], holding: readonly T[]): T[] {
+  const from = firstDayOf(holding);
+  if (from === undefined) return [...periods];
+  return periods.map((period) => {
+    if (isReplaced(period) || (period.endsOn !== null && period.endsOn < from)) return period;
+    return period.startsOn < from
+      ? { ...period, endsOn: daysAfter(from, -1) }
+      : { ...period, endsOn: daysAfter(period.startsOn, -1), replacedBy: null };
+  });
+}
 
 /** Both together, the first one first. */
-export const joined = <T extends Span>(holding: readonly T[], other: readonly T[]): T[] =>
-  covering([...cut(other, firstDayOf(holding)), ...holding]);
-
-/** The periods as they are if something else holds from a day on. */
-const cut = <T extends Span>(periods: readonly T[], from: IsoDate | undefined): T[] =>
-  periods.map((period) =>
-    from !== undefined && (period.endsOn === null || period.endsOn >= from)
-      ? { ...period, endsOn: daysAfter(laterOf(from, period.startsOn), -1) }
-      : period,
-  );
+export const joined = <T extends Period>(holding: readonly T[], other: readonly T[]): T[] =>
+  covering([...givingWay(other, holding), ...holding]);
 
 const laterOf = (one: IsoDate, other: IsoDate): IsoDate => (one > other ? one : other);
