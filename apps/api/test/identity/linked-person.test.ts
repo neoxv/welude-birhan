@@ -47,6 +47,42 @@ test('a System Administrator links an account to a Person, corrects it and takes
   ]);
 });
 
+test('the log tells the links of HR Heads apart', async ({ system }) => {
+  const almaz = await system.signInAsAdministrator();
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const yonas = await register(officer, YONAS);
+  const hana = await register(officer, HANA);
+  const grants = [
+    { role: 'hr_head' },
+    { role: 'hr_head', sectionId: CHILDREN, startsOn: '2027-01-10' },
+    { role: 'hr_head', endsOn: '2026-12-20' },
+    { role: 'hr_officer' },
+  ] as const;
+
+  for (const [index, grant] of grants.entries()) {
+    const { id } = await createUser(almaz, `user-${index}`, [grant]);
+    if (index === 2) system.clock.advance({ days: 1 });
+    for (const personId of [yonas, hana, null]) {
+      expect((await almaz.put(`/api/users/${id}/person`, { personId })).status).toBe(200);
+    }
+    const isHead = index < 2;
+    const logged = (await auditEntries(system)).filter(({ record_id, action }) => {
+      return record_id === id && action.endsWith('linked');
+    });
+    expect(logged.map((entry) => [entry.action, entry.actor_username, entry.person_id])).toEqual(
+      [
+        ['linked', yonas],
+        ['unlinked', yonas],
+        ['linked', hana],
+        ['unlinked', hana],
+      ].map(([what, person]) => [
+        `identity.${isHead ? 'hr_head' : 'person'}_${what}`,
+        ...['almaz', person],
+      ]),
+    );
+  }
+});
+
 test('one Person may have several accounts', async ({ system }) => {
   const almaz = await system.signInAsAdministrator();
   const officer = await signInWith(system, { role: 'records_officer' });

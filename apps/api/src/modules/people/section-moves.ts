@@ -1,13 +1,12 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { ageOn, type IsoDate } from '@wbssms/shared/calendar';
-import type { SectionDecision } from '@wbssms/shared/decisions';
+import type { CallingOff, SectionDecision } from '@wbssms/shared/decisions';
 import { sectionForAge } from '@wbssms/shared/settings';
 import { eq } from 'drizzle-orm';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
-import { isTooFarAhead, type Place, placeFor } from '../../platform/database/periods.ts';
-import { AuditTrail, changesBetween } from '../audit/index.ts';
+import { isTooFarAhead, type Place, placeFor, planState } from '../../platform/database/periods.ts';
 import { Sections } from '../settings/index.ts';
 import type { PersonOnDay } from './people.ts';
 import { type SectionPeriodOnRecord, SectionPeriods } from './section-periods.ts';
@@ -19,7 +18,6 @@ export class SectionMoves {
   constructor(
     @Inject(Database) private readonly database: Database,
     @Inject(Clock) private readonly clock: Clock,
-    @Inject(AuditTrail) private readonly audit: AuditTrail,
     @Inject(Sections) private readonly sections: Sections,
     @Inject(SectionPeriods) private readonly periods: SectionPeriods,
   ) {}
@@ -58,8 +56,11 @@ export class SectionMoves {
     return { ...place, earliest, objection };
   }
 
-  /** Call it in a transaction that has locked the person. */
-  async move(person: PersonOnDay, decision: SectionDecision): Promise<void> {
+  /**
+   * Call it in a transaction that has locked the person, and log it there: with the same words as all
+   * decisions, because Auditors may not know of which kind it was. Gives the id of what was recorded.
+   */
+  async move(person: PersonOnDay, decision: SectionDecision): Promise<string> {
     const { startsOn, reason, decisionReference } = decision;
     const { id: sectionId } = await this.sections.require(decision.sectionId);
     const { present, objection } = await this.placeOn(person, startsOn);
@@ -71,22 +72,26 @@ export class SectionMoves {
         'The person belongs to this Section on that day already',
       );
     }
-    await this.periods.move(person.id, {
+    return this.periods.move(person.id, {
       ...{ sectionId, startsOn, reason, decisionReference },
       decidedAt: this.clock.now(),
     });
-    await this.audit.recordChange({
-      action: 'people.section_moved',
-      recordType: 'people.person',
-      recordId: person.id,
-      personId: person.id,
-      // Auditors may see neither the Section of a person nor why it changed.
-      changes: changesBetween(
-        { sectionId: present?.sectionId ?? null, startsOn: null },
-        { sectionId, startsOn, reason, decisionReference },
-        { sensitive: 'all' },
-      ),
-    });
+  }
+
+  /**
+   * Calls off a planned move under this new id. Says if there is none with this id, or if another follows it. Call it as
+   * `move`.
+   */
+  async callOff(
+    personId: string,
+    id: string,
+    { plannedId, reason, decisionReference }: CallingOff,
+  ): Promise<ReturnType<typeof planState>> {
+    const state = planState(await this.periods.of(personId), plannedId, this.clock.today());
+    if (state === 'last') {
+      await this.periods.callOff(personId, plannedId, { id, reason, decisionReference });
+    }
+    return state;
   }
 }
 

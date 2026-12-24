@@ -17,14 +17,16 @@ import {
 } from '../support/decisions.ts';
 import { ExampleImportModule } from '../support/example-import.ts';
 import {
+  CHILD_FORM,
   CLERGY_FORM,
   file,
   FIRST_SEMESTER,
   PERMANENT_FORM,
   registerMember,
   standingOf,
+  TRANSFER,
 } from '../support/membership.ts';
-import { YONAS } from '../support/people.ts';
+import { bornOn, register, YONAS } from '../support/people.ts';
 import { startTestSystem, type TestSystem } from '../support/system.ts';
 import { signInWith } from '../support/users.ts';
 
@@ -47,6 +49,14 @@ beforeEach(async () => {
   system.clock.set(`${TODAY}T09:00:00Z`);
 });
 afterEach(() => system.stop());
+
+/** Someone who joined with this Form on a day in the past. */
+async function imported(joinedOn: string, form: object, person: object): Promise<string> {
+  const personId = await register(officer, person);
+  const rows = [{ personId, joinedOn, form }];
+  expect((await officer.post('/api/example-import', { rows })).status).toBe(201);
+  return personId;
+}
 
 const statuses = () => periodsOf(head, yonas, 'status');
 const statusOn = async (day: string) => {
@@ -80,6 +90,24 @@ describe('an end that is known', () => {
       ['active', '2026-12-01', '2026-12-04'],
       ['on_leave', '2026-12-05', '2026-12-05'],
       ['active', '2026-12-06', null],
+    ]);
+  });
+
+  test('is at most 5 years ahead', async () => {
+    // 11 Tahsas 2024 and the day after it.
+    const [last, tooLate] = ['2031-12-21', '2031-12-22'] as const;
+    for (const decision of [leave(TODAY, tooLate), suspension('2027-06-01', '2208-12-31')]) {
+      const { status, body } = await decide(head, yonas, decision);
+      expect([status, body.code, body.fields[0].path]).toEqual([
+        ...[400, 'membership.ends_too_late', 'endsOn'],
+      ]);
+    }
+    await record(head, yonas, leave(TODAY, last));
+    expect((await statuses()).at(-1)).toEqual(['active', '2031-12-22', null]);
+    await record(head, yonas, await termination(head, TODAY));
+    expect(await answerTo(head, yonas, readmission(TODAY, tooLate))).toEqual([
+      400,
+      'membership.ends_too_late',
     ]);
   });
 
@@ -246,19 +274,75 @@ test('a change that has not begun gives way to one for an earlier day, and is an
 
 describe('a Form', () => {
   test.each([
-    ['', PERMANENT_FORM],
-    [' of a deacon', CLERGY_FORM],
-  ])('%s does not call off a termination that is still to come', async (_, form) => {
+    ['', PERMANENT_FORM, 'active'],
+    [' of a deacon', CLERGY_FORM, 'probation'],
+  ])('%s does not call off a termination that is still to come', async (_, form, status) => {
     const { id } = await registerMember(officer, YONAS, FIRST_SEMESTER);
     await record(head, id, await termination(head, '2027-01-10'));
 
     expect((await file(officer, id, form)).status).toBe(201);
 
     expect(await standingOf(officer, id)).toMatchObject({
-      ...{ category: 'regular', status: 'probation' },
+      ...{ category: 'regular', status },
     });
     system.clock.set('2027-01-10T09:00:00Z');
     expect((await standingOf(officer, id)).status).toBe('terminated');
+  });
+
+  test('is not followed by a termination from before it, but by a leave on paper that came late', async () => {
+    const id = await imported('2020-01-10', CHILD_FORM, bornOn(YONAS, '2008-06-01'));
+    expect((await file(officer, id, PERMANENT_FORM)).status).toBe(201);
+
+    expect(await possible(head, id, '2026-12-19')).toMatchObject({
+      statuses: ['on_leave', 'suspended'],
+      earliestTermination: TODAY,
+    });
+    expect(await answerTo(head, id, await termination(head, '2026-12-19'))).toEqual([
+      409,
+      'membership.category_changed_later',
+    ]);
+    await record(head, id, leave('2026-06-01', '2026-07-01'), await termination(head, TODAY));
+  });
+
+  test('does not undo the end of a readmission that was recorded from its day on', async () => {
+    const { id } = await registerMember(officer, YONAS, TRANSFER);
+    system.clock.set('2027-01-20T09:00:00Z');
+    expect((await file(officer, id, PERMANENT_FORM)).status).toBe(201);
+    // Neither the Status nor the Category can change from before the Form any more.
+    expect(await answerTo(head, id, await termination(head, '2027-01-05'))).toEqual([
+      409,
+      'membership.later_change',
+    ]);
+
+    await record(
+      head,
+      id,
+      await termination(head, '2027-01-20'),
+      readmission('2027-01-20', '2027-01-25'),
+    );
+
+    expect((await periodsOf(head, id, 'status')).slice(-2)).toEqual([
+      ['probation', '2027-01-20', '2027-01-25'],
+      ['active', '2027-01-26', null],
+    ]);
+  });
+
+  test('that is imported makes nobody Regular on a day on which they had left', async () => {
+    const id = await imported('2020-01-10', CHILD_FORM, bornOn(YONAS, '2005-06-01'));
+    await record(
+      head,
+      id,
+      await termination(head, '2026-12-05'),
+      readmission('2026-12-10', '2026-12-12'),
+    );
+    const commit = async (joinedOn: string) => {
+      const rows = [{ personId: id, joinedOn, form: PERMANENT_FORM }];
+      const { status, body } = await officer.post('/api/example-import', { rows });
+      return [status, body.code];
+    };
+
+    expect(await commit('2026-12-07')).toEqual([409, 'membership.terminated']);
+    expect(await commit('2026-12-04')).toEqual([201, undefined]);
   });
 
   test('that is imported follows the same rule for its day', async () => {

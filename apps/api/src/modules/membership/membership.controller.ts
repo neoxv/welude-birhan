@@ -72,7 +72,9 @@ export class MembershipController {
     @CurrentAccess() access: Access,
   ) {
     const person = await this.people.requireFor(access, 'basic_details.view', id);
-    const membership = await this.memberships.of(id);
+    const membership = await this.memberships.of(id, {
+      withPlans: access.may('decision_details.view', person),
+    });
     // The Forms are personal details.
     if (
       membership &&

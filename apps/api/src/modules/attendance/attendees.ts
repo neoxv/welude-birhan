@@ -45,8 +45,8 @@ export class Attendees {
   }
 
   /** The Session, with when attendance can be taken and how many on its Roster have not come. */
-  async details(session: Session): Promise<SessionDetails> {
-    const roster = await this.roster(session.program, dayOf(session));
+  async details(session: Session, access: Access): Promise<SessionDetails> {
+    const roster = await this.roster(session.program, this.#rosterDay(session, access));
     const records = await this.records.of(session.id);
     return {
       ...session,
@@ -60,7 +60,7 @@ export class Attendees {
    * Session sees names while it is open and attendance can be taken, and not before or after.
    */
   async at(session: Session, access: Access): Promise<SessionPeople> {
-    const day = dayOf(session);
+    const day = this.#rosterDay(session, access);
     const roster = (await this.roster(session.program, day)) ?? [];
     const records = await this.records.of(session.id);
     const expected = new Set(roster.map(({ id }) => id));
@@ -102,5 +102,14 @@ export class Attendees {
       details: { results: items.length },
     });
     return { items, hasMore: found.length > SEARCH_LIMIT };
+  }
+
+  /**
+   * The day whose Sections and standing the Roster shows. That is the Session's, but until it comes,
+   * only HR Officers of the whole school may see on it what is planned for someone.
+   */
+  #rosterDay(session: Session, access: Access): IsoDate {
+    const [day, today] = [dayOf(session), this.clock.today()];
+    return day > today && !access.may('decision_details.view') ? today : day;
   }
 }

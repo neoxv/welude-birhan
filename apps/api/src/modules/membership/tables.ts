@@ -43,6 +43,8 @@ export const categoryPeriod = schema.table('category_period', {
   endsOn: date('ends_on'),
   formId: uuid('form_id'),
   decisionId: uuid('decision_id'),
+  /** See `Period` in `platform/database/periods.ts`. */
+  replacedBy: uuid('replaced_by'),
 });
 
 export const statusPeriod = schema.table('status_period', {
@@ -56,6 +58,7 @@ export const statusPeriod = schema.table('status_period', {
   probationEndsOn: date('probation_ends_on'),
   formId: uuid('form_id'),
   decisionId: uuid('decision_id'),
+  replacedBy: uuid('replaced_by'),
 });
 
 export const decision = schema.table('decision', {
@@ -71,5 +74,15 @@ export const decision = schema.table('decision', {
   reason: text('reason'),
   decisionReference: text('decision_reference'),
   letterReference: text('letter_reference'),
+  recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
+});
+
+/** A decision that was called off before it began: for a reason, or because of another decision. */
+export const calledOff = schema.table('called_off', {
+  id: uuid('id').primaryKey(),
+  decisionId: uuid('decision_id').notNull(),
+  reason: text('reason'),
+  decisionReference: text('decision_reference'),
+  becauseOf: uuid('because_of'),
   recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
 });
