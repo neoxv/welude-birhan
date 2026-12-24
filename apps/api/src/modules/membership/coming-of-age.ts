@@ -1,12 +1,15 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { daysAfter, type IsoDate, turns18, yearsBefore } from '@wbssms/shared/calendar';
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import type { Access } from '@wbssms/shared/access';
+import { daysAfter, type IsoDate, isMinor, turns18, yearsBefore } from '@wbssms/shared/calendar';
 import { and, eq, gte, max } from 'drizzle-orm';
+import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { DailyJobs } from '../../platform/daily-jobs.ts';
 import { Database } from '../../platform/database/database.ts';
 import { SafeLogger } from '../../platform/safe-log.ts';
 import { AuditTrail, changesBetween } from '../audit/index.ts';
 import { People, PeopleByAge } from '../people/index.ts';
+import { terminated } from './form-rules.ts';
 import { Memberships } from './memberships.ts';
 import { Periods } from './periods.ts';
 import { statusPeriod } from './tables.ts';
@@ -62,6 +65,35 @@ export class ComingOfAge {
       if (birthday > this.clock.today()) return;
       const returnedOn = await this.#returnedAfter(birthday, present.id);
       await this.#makeCandidate(present, latestOf(birthday, present.categorySince, returnedOn));
+    });
+  }
+
+  /**
+   * An officer makes a Child a Candidate, for whom the job does not: someone whose exact birth date
+   * nobody knows, but who is 18 even if it is the last possible one. The change dates from today,
+   * because there is no birthday that it could date from.
+   */
+  async confirm(personId: string, access: Access): Promise<void> {
+    await this.database.transaction(async () => {
+      await this.people.lock(personId);
+      const { birthDate } = await this.people.requireFor(access, 'people.register', personId);
+      const present = await this.memberships.current(personId);
+      if (present?.category !== 'child') {
+        throw new ApiError(
+          HttpStatus.CONFLICT,
+          'membership.not_a_child',
+          'Only a Member with the Category Child becomes a Candidate by turning 18',
+        );
+      }
+      if (present.status === 'terminated') throw terminated();
+      if (isMinor(birthDate, this.clock.today())) {
+        throw new ApiError(
+          HttpStatus.CONFLICT,
+          'membership.perhaps_not_18',
+          'The birth date leaves open that the person is under 18',
+        );
+      }
+      await this.#makeCandidate(present, this.clock.today());
     });
   }
 

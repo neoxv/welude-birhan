@@ -29,13 +29,7 @@ export function objectionTo(
     );
   }
   if (category) {
-    if (status === 'terminated') {
-      return new ApiError(
-        HttpStatus.CONFLICT,
-        'membership.terminated',
-        'Whoever left the school returns through a readmission, not a Form',
-      );
-    }
+    if (status === 'terminated') return terminated();
     if (type !== 'permanent') {
       return new ApiError(HttpStatus.CONFLICT, 'membership.already_member', 'Already a Member');
     }
@@ -70,6 +64,13 @@ export function objectionTo(
   }
   return undefined;
 }
+
+export const terminated = () =>
+  new ApiError(
+    HttpStatus.CONFLICT,
+    'membership.terminated',
+    'Whoever left the school returns through a readmission and nothing else',
+  );
 
 export const categoryFrom: Record<FormType, Category> = {
   child: 'child',

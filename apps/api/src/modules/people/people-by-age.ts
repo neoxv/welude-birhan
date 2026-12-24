@@ -1,14 +1,21 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { IsoDate } from '@wbssms/shared/calendar';
+import { type IsoDate, yearsBefore } from '@wbssms/shared/calendar';
 import type { Category } from '@wbssms/shared/standing';
-import { and, eq, inArray, lte, type SQL, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, lte, type SQL, sql } from 'drizzle-orm';
 import { Database } from '../../platform/database/database.ts';
+import { Sections } from '../settings/index.ts';
 import { byName, People, type PersonOnDay } from './people.ts';
 import { covers } from './section-periods.ts';
 import { standing, Standings } from './standings.ts';
 import { person, sectionPeriod } from './tables.ts';
 
 type SectionIds = 'all' | readonly string[];
+
+interface Misplaced {
+  id: string;
+  /** Null if no Section has their age. */
+  fittingSectionId: string | null;
+}
 
 /**
  * Finds people whose age calls for something. Terminated Members are never among them. The caller
@@ -21,6 +28,7 @@ export class PeopleByAge {
     @Inject(Database) private readonly database: Database,
     @Inject(People) private readonly people: People,
     @Inject(Standings) private readonly standings: Standings,
+    @Inject(Sections) private readonly sections: Sections,
   ) {}
 
   /** Members of these Categories who are recorded as born by a day, ordered by name. */
@@ -46,6 +54,31 @@ export class PeopleByAge {
       day,
     );
     return found.map(({ id }) => people.get(id)!);
+  }
+
+  /**
+   * Learners and Members whose Section does not have their age on this day, with the one that does,
+   * ordered by name. An approximate birth date counts by its estimate, as in registration. A child
+   * too young for any Section fits as long as they have none.
+   */
+  async outsideSection(sections: SectionIds, day: IsoDate): Promise<Misplaced[]> {
+    const bands = (await this.sections.on(day)).map(
+      ({ id, minAge, maxAge }) =>
+        sql`WHEN ${and(
+          lte(person.birthDate, yearsBefore(day, minAge)),
+          maxAge === null ? undefined : gt(person.birthDate, yearsBefore(day, maxAge + 1)),
+        )} THEN ${id}::uuid`,
+    );
+    const fitting = sql<string | null>`CASE ${sql.join(bands, sql` `)} END`;
+    return this.#onDay(day, { fittingSectionId: fitting })
+      .where(
+        and(
+          lte(person.learnerFrom, day),
+          sql`${sectionPeriod.sectionId} IS DISTINCT FROM ${fitting}`,
+          isPresent(sections),
+        ),
+      )
+      .orderBy(...byName);
   }
 
   #onDay<T extends Record<string, SQL>>(day: IsoDate, more: T) {
