@@ -46,7 +46,8 @@
     "heading": {
       "unknown": "Column {{column}} has a heading that is not in the template, or none.",
       "twice": "Column {{column}} has the same heading as another one.",
-      "missing": "The column “{{column}}” is not in the file."
+      "missing": "The column “{{column}}” is not in the file.",
+      "more": "There are more columns like these."
     }
   },
   "batches": {
@@ -142,6 +143,7 @@
     "missing": "This is needed.",
     "formula": "There is a formula in the cell. Write the value itself.",
     "cell_error": "The spreadsheet shows an error in this cell. Write the value again.",
+    "cell_damaged": "This cell is damaged. Write the value again.",
     "changed_to_date": "The spreadsheet turned this into a date of its own. Set the cell to text and write it again.",
     "changed_number": "The number is so long that the spreadsheet changed it. Set the cell to text and write it again.",
     "merged": "The cell is merged with others. Separate them and fill in each one.",

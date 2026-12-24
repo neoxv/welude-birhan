@@ -67,6 +67,7 @@ export const ImportProblemReason = z.enum([
   'missing',
   'formula',
   'cell_error',
+  'cell_damaged',
   'changed_to_date',
   'changed_number',
   'merged',
@@ -159,7 +160,7 @@ export const ImportBatch = z.object({
   /** The username. */
   uploadedBy: z.string(),
   counts: z.object({ rows: z.int(), error: z.int(), duplicate: z.int(), ready: z.int() }),
-  /** Rows with the example of the template, which were left out. */
+  /** Rows with the example of the template, which were left out. The first 20 of them. */
   exampleRows: z.array(z.int()),
   /** Columns that are not in the file, and so count as empty. */
   absentColumns: z.array(ImportColumn),
@@ -184,6 +185,9 @@ export const ImportRows = z.object({
 });
 export type ImportRows = z.infer<typeof ImportRows>;
 
-/** What is wrong with a heading. In a refusal, `path` is the letter of the column or its id. */
-export const HeadingProblem = z.enum(['unknown', 'twice', 'missing']);
+/**
+ * What is wrong with a heading. In a refusal, `path` is the letter of the column or its id. The last
+ * is `more`, without a path, if there are more than are listed.
+ */
+export const HeadingProblem = z.enum(['unknown', 'twice', 'missing', 'more']);
 export type HeadingProblem = z.infer<typeof HeadingProblem>;

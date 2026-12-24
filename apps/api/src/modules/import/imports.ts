@@ -26,6 +26,8 @@ import { EXAMPLE, headingOf } from './template.ts';
 const PAGE_SIZE = 50;
 const LATEST = 100;
 const ROWS_AT_ONCE = 500;
+/** What is shown of a name. One that is longer is wrong anyway. */
+const MOST_OF_NAME = 60;
 
 /** A file of which one of these columns is missing altogether cannot be meant for this. */
 const NEEDED: ImportColumn[][] = [
@@ -241,6 +243,7 @@ function nameIn(cells: PeopleRow['cells'], of: 'person' | 'guardian'): string {
   return columns
     .map((column) => cells[column])
     .filter((cell) => typeof cell === 'string')
+    .map((name) => (name.length > MOST_OF_NAME ? `${name.slice(0, MOST_OF_NAME)}…` : name))
     .join(' ');
 }
 
