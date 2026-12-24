@@ -80,8 +80,7 @@
     "state": "Result",
     "findings": "What was found",
     "nameless": "No name",
-    "nothing": "Nothing to say",
-    "pages": "Pages"
+    "nothing": "Nothing to say"
   },
   "states": {
     "ready": "Ready",

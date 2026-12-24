@@ -1,5 +1,5 @@
 import type { TestClient } from './client.ts';
-import { answered } from './people.ts';
+import { answered, named, register } from './people.ts';
 import { queryAsOwner } from './postgres.ts';
 import type { TestSystem } from './system.ts';
 
@@ -60,6 +60,22 @@ export async function importMember(
     rows: [{ personId, joinedOn, form }],
   });
   if (status !== 201) throw new Error(`Not imported: ${status} ${JSON.stringify(body)}`);
+}
+
+/** A Regular Member with this name. Gives their id. */
+export const memberNamed = async (officer: TestClient, givenName: string) =>
+  (await registerMember(officer, named(givenName), PERMANENT_FORM)).id;
+
+/** Someone new who joined with this Form on a day in the past. Gives their id. */
+export async function registerAsMemberSince(
+  officer: TestClient,
+  person: object,
+  joinedOn: string,
+  form: object,
+): Promise<string> {
+  const personId = await register(officer, person);
+  await importMember(officer, personId, joinedOn, form);
+  return personId;
 }
 
 /** What the profile says at first sight. */

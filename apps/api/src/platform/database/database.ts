@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { OnApplicationShutdown } from '@nestjs/common';
+import { type OnApplicationShutdown, Logger } from '@nestjs/common';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 
@@ -38,8 +38,8 @@ export class Database implements OnApplicationShutdown {
   constructor(url: string) {
     this.#pool = new pg.Pool({ connectionString: url, max: 10 });
     // Without a listener, losing an idle connection (a database restart) would end the process.
-    this.#pool.on('error', (error) =>
-      console.error('Idle database connection lost:', error.message),
+    this.#pool.on('error', (error: NodeJS.ErrnoException) =>
+      new Logger(Database.name).error(`Idle connection lost: ${error.code ?? error.name}`),
     );
     // The same for one in use, such as by a long transaction. Its query fails too, which says enough.
     this.#pool.on('connect', (client) => client.on('error', () => {}));

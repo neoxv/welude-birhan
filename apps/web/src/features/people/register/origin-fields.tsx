@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { Foldable } from '../../../ui/foldable.tsx';
 import { TextField } from '../../../ui/text-field.tsx';
 import type { PartProps } from './draft.ts';
 import styles from './register.module.css';
@@ -7,8 +8,7 @@ import styles from './register.module.css';
 export function OriginFields({ isWrong }: PartProps) {
   const { t } = useTranslation();
   return (
-    <details className={styles.optional}>
-      <summary>{t('people:form.origin')}</summary>
+    <Foldable title={t('people:form.origin')}>
       <div className={styles.part}>
         <div className={styles.fields}>
           <TextField
@@ -25,6 +25,6 @@ export function OriginFields({ isWrong }: PartProps) {
           />
         </div>
       </div>
-    </details>
+    </Foldable>
   );
 }

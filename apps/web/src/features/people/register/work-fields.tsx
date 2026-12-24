@@ -2,7 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import type { ListName } from '@wbssms/shared/settings';
 import { useTranslation } from 'react-i18next';
 import { listsQuery, useSettingNames } from '../../../school.ts';
+import { Choices } from '../../../ui/choices.tsx';
 import { Failure } from '../../../ui/failure.tsx';
+import { Foldable } from '../../../ui/foldable.tsx';
 import { SelectField } from '../../../ui/select-field.tsx';
 import { TextField } from '../../../ui/text-field.tsx';
 import type { PartProps } from './draft.ts';
@@ -28,8 +30,7 @@ export function WorkFields({ isWrong }: PartProps) {
   );
 
   return (
-    <details className={styles.optional}>
-      <summary>{t('people:form.work')}</summary>
+    <Foldable title={t('people:form.work')}>
       <div className={styles.part}>
         {error && <Failure error={error} onRetry={() => void refetch()} />}
         <div className={styles.fields}>
@@ -43,8 +44,7 @@ export function WorkFields({ isWrong }: PartProps) {
           {choice('occupationId', 'occupations')}
           {choice('employmentId', 'employment')}
         </div>
-        <fieldset className={styles.choices}>
-          <legend>{t('people:fields.skillIds')}</legend>
+        <Choices legend={t('people:fields.skillIds')}>
           <div>
             {offered('skills').map(({ value, label }) => (
               <label key={value}>
@@ -53,8 +53,8 @@ export function WorkFields({ isWrong }: PartProps) {
               </label>
             ))}
           </div>
-        </fieldset>
+        </Choices>
       </div>
-    </details>
+    </Foldable>
   );
 }

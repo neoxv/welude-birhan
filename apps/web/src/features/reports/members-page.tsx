@@ -19,11 +19,12 @@ import { DayForm } from './day-form.tsx';
 import { listQuery, memberReportAddress, summaryQuery, useDayInAddress } from './reports.ts';
 import { SaveFiles } from './save-files.tsx';
 import { SummaryTables } from './summary-tables.tsx';
+import { OnlySections } from '../people/only-sections.tsx';
 import styles from './reports.module.css';
 
 /** Who belongs to the school, as a summary and as a list, with the search of the register. */
 export function MembersPage() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const access = useAccess();
   const { today } = useDates();
   const sectionName = useSectionNames();
@@ -57,13 +58,7 @@ export function MembersPage() {
 
   return (
     <Page title={t('reports:members.title')}>
-      {sections !== 'all' && (
-        <p>
-          {t('reports:members.sections', {
-            sections: new Intl.ListFormat(i18n.language).format(sections.map(sectionName)),
-          })}
-        </p>
-      )}
+      <OnlySections sections={sections} text="reports:members.sections" />
       <DayForm key={day} day={day} addressOf={(other) => memberReportAddress(search, other)} />
       {choices && (
         <>

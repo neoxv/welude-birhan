@@ -9,9 +9,9 @@ import { Page } from '../../ui/page.tsx';
 import { Pages } from '../../ui/pages.tsx';
 import { Tabs } from '../../ui/tabs.tsx';
 import { useAccess } from '../identity/session.ts';
-import { useSectionNames } from '../people/people.ts';
 import { followUpQuery, useCounts } from './follow-up.ts';
 import styles from './follow-up.module.css';
+import { OnlySections } from '../people/only-sections.tsx';
 import { type FollowUpList, FollowUpTable, useFollowUpLists } from './lists.tsx';
 
 /** One tab for each list that the user acts on. The first one opens by itself. */
@@ -43,9 +43,8 @@ export function FollowUpPage() {
 }
 
 function OpenList({ list }: { list: FollowUpList }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const access = useAccess();
-  const sectionName = useSectionNames();
   const [parameters] = useSearchParams();
   const page = Math.max(1, Math.trunc(Number(parameters.get('page'))) || 1);
   const { data, error, refetch } = useQuery(followUpQuery(list.path, page));
@@ -57,13 +56,7 @@ function OpenList({ list }: { list: FollowUpList }) {
     <section className={styles.list} aria-labelledby="list">
       <h2 id="list">{t(list.title)}</h2>
       <p>{t(list.explanation)}</p>
-      {sections !== 'all' && (
-        <p>
-          {t('followUp:onlySections', {
-            sections: new Intl.ListFormat(i18n.language).format(sections.map(sectionName)),
-          })}
-        </p>
-      )}
+      <OnlySections sections={sections} />
       <Notice>{done}</Notice>
       {error && <Failure error={error} onRetry={() => void refetch()} />}
       <p role="status" ref={status} tabIndex={-1}>

@@ -41,3 +41,7 @@ export async function signInWith(system: TestSystem, ...grants: GrantDetails[]) 
   const { credentials } = await createUser(administrator, username, grants);
   return system.signIn(credentials);
 }
+
+/** The same with one role, in one Section or for the whole school. */
+export const signInAs = (system: TestSystem, role: Role, sectionId?: string) =>
+  signInWith(system, { role, ...(sectionId && { sectionId }) });

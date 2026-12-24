@@ -10,16 +10,15 @@ import {
   openSession,
 } from '../support/attendance.ts';
 import { auditEntries, whileChangesWait } from '../support/audit.ts';
-import type { TestClient } from '../support/client.ts';
 import { leave, record, signInAsHrHead, suspension, termination } from '../support/decisions.ts';
 import {
-  PERMANENT_FORM,
   HONORARY_FORM,
   registerMember,
   setCategory,
   TRANSFER,
+  memberNamed,
 } from '../support/membership.ts';
-import { HANA, moveToSection, register, YONAS } from '../support/people.ts';
+import { HANA, moveToSection, register, YONAS, named } from '../support/people.ts';
 import { JUNIORS } from '../support/settings.ts';
 import type { TestSystem } from '../support/system.ts';
 import { test } from '../support/test.ts';
@@ -27,9 +26,6 @@ import { CHILDREN, signInWith, YOUTH } from '../support/users.ts';
 
 const SESSIONS = '/api/attendance/sessions';
 
-const named = (givenName: string) => ({ ...YONAS, givenName });
-const member = async (officer: TestClient, givenName: string) =>
-  (await registerMember(officer, named(givenName), PERMANENT_FORM)).id;
 const refusal = ({ status, body }: { status: number; body: { code?: string } }) => [
   status,
   body.code,
@@ -52,9 +48,13 @@ describe('closing a Session', () => {
     const came = await register(officer, named('Came'));
     await register(officer, named('Learner'));
     await registerMember(officer, named('Probation'), TRANSFER);
-    await record(head, await member(officer, 'Away'), leave('2026-12-20', '2026-12-20'));
-    await record(head, await member(officer, 'Leaving'), leave('2026-12-21'));
-    await record(head, await member(officer, 'Suspended'), suspension('2026-12-20', '2026-12-31'));
+    await record(head, await memberNamed(officer, 'Away'), leave('2026-12-20', '2026-12-20'));
+    await record(head, await memberNamed(officer, 'Leaving'), leave('2026-12-21'));
+    await record(
+      head,
+      await memberNamed(officer, 'Suspended'),
+      suspension('2026-12-20', '2026-12-31'),
+    );
     await checkIn(operator, id, came);
     system.clock.advance({ minutes: 5 });
     const { user } = (await operator.get('/api/session')).body;
@@ -120,10 +120,10 @@ describe('closing a Session', () => {
     const { officer, operator, id } = await lesson(system);
     const head = await signInAsHrHead(system);
     await register(officer, HANA);
-    await record(head, await member(officer, 'Left'), await termination(head, '2026-12-20'));
+    await record(head, await memberNamed(officer, 'Left'), await termination(head, '2026-12-20'));
     await setCategory(
       system,
-      await member(officer, 'Longserving'),
+      await memberNamed(officer, 'Longserving'),
       'special_regular',
       '2026-12-20',
     );
@@ -225,9 +225,9 @@ describe('a Session that was left open', () => {
   test('can be closed much later, by the Section and Status on its own day', async ({ system }) => {
     const { officer, id } = await lesson(system);
     const head = await signInAsHrHead(system);
-    await record(head, await member(officer, 'Away'), leave('2026-12-20', '2026-12-27'));
-    await record(head, await member(officer, 'Later'), leave('2026-12-21'));
-    await record(head, await member(officer, 'Left'), await termination(head, '2026-12-21'));
+    await record(head, await memberNamed(officer, 'Away'), leave('2026-12-20', '2026-12-27'));
+    await record(head, await memberNamed(officer, 'Later'), leave('2026-12-21'));
+    await record(head, await memberNamed(officer, 'Left'), await termination(head, '2026-12-21'));
     await moveToSection(system, await register(officer, named('Moved')), CHILDREN, '2026-12-21');
     await moveToSection(system, await register(officer, HANA), YOUTH, '2026-12-21');
 
@@ -284,10 +284,10 @@ test('what is recorded about a closed Session does not follow later decisions', 
   const { officer, operator, id } = await lesson(system);
   const head = await signInAsHrHead(system);
   const [ill, left, moved, came] = [
-    await member(officer, 'Ill'),
-    await member(officer, 'Left'),
+    await memberNamed(officer, 'Ill'),
+    await memberNamed(officer, 'Left'),
     await register(officer, named('Moved')),
-    await member(officer, 'Came'),
+    await memberNamed(officer, 'Came'),
   ];
   const joined = await register(officer, HANA);
   await checkIn(operator, id, came);

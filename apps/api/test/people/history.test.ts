@@ -6,15 +6,11 @@ import { registerWithGuardian } from '../support/family.ts';
 import { HANA, moveToSection, register, YONAS } from '../support/people.ts';
 import { queryAsOwner } from '../support/postgres.ts';
 import { JUNIORS } from '../support/settings.ts';
-import type { TestSystem } from '../support/system.ts';
 import { test } from '../support/test.ts';
-import { CHILDREN, signInWith, YOUTH } from '../support/users.ts';
+import { CHILDREN, YOUTH, signInAs } from '../support/users.ts';
 
 type Change = { field: string; old: unknown; new: unknown };
 type Entry = { names: Change[]; personal?: Change[]; reason?: string | null };
-
-const signInAs = (system: TestSystem, role: Role, sectionId?: string) =>
-  signInWith(system, { role, ...(sectionId && { sectionId }) });
 
 test('the latest change comes first, and one that filled a gap has no reason', async ({
   system,
@@ -69,7 +65,7 @@ test('each role sees the changes of what it may see, and no sign of the others',
       [['givenName'], ['kebele'], 'She now lives with her aunt'],
       [[], ['phones'], 'Her aunt in Adama called'],
     ]);
-    expect(JSON.stringify(items), role).not.toMatch(/spiritual|confessor|Abba/i);
+    expect(JSON.stringify(items), role).not.toMatch(/spiritual|confessor|Tesfa/i);
   }
 
   // Of the basic details only the names, and of the change in between not that there was one. A

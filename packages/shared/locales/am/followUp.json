@@ -2,7 +2,6 @@
   "title": "የክትትል ዝርዝሮች",
   "tabs": "ዝርዝሮች",
   "tab": "{{title}} ({{number}})",
-  "onlySections": "የሚያዩት የእነዚህን የዕድሜ ክፍሎች ሰዎች ብቻ ነው፦ {{sections}}።",
   "empty": "ዛሬ በዚህ ዝርዝር ውስጥ ማንም የለም።",
   "count_one": "{{count}} ሰው",
   "count_other": "{{count}} ሰዎች",

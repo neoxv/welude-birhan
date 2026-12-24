@@ -13,11 +13,12 @@ import { useAccess } from '../identity/session.ts';
 import { useSectionNames } from './people.ts';
 import styles from './people.module.css';
 import { addressOf, searchQuery, useSearchAddress } from './search/people-search.ts';
+import { OnlySections } from './only-sections.tsx';
 import { ActiveFilters, SearchForm } from './search/search-form.tsx';
 
 /** The register of people, as far as the user may see it. */
 export function PeoplePage() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const access = useAccess();
   const sectionName = useSectionNames();
   const { search, page } = useSearchAddress();
@@ -62,13 +63,7 @@ export function PeoplePage() {
         )
       }
     >
-      {sections !== 'all' && (
-        <p>
-          {t('people:list.onlySections', {
-            sections: new Intl.ListFormat(i18n.language).format(sections.map(sectionName)),
-          })}
-        </p>
-      )}
+      <OnlySections sections={sections} />
       {(sectionList.error ?? lists.error) && (
         <Failure
           error={sectionList.error ?? lists.error}

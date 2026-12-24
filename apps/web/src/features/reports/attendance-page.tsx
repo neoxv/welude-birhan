@@ -22,11 +22,12 @@ import { AttendedSessions, AttendingPeople } from './attendance-lists.tsx';
 import { RateExplained, useNumberColumns, useShownRate } from './attendance-numbers.tsx';
 import { PeriodForm } from './period-form.tsx';
 import { SaveFiles } from './save-files.tsx';
+import { OnlySections } from '../people/only-sections.tsx';
 import styles from './reports.module.css';
 
 /** Who came to the Sessions of a period. The address holds the period and the filters. */
 export function AttendancePage() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const access = useAccess();
   const { calendar, showDate } = useDates();
   const sectionName = useSectionNames();
@@ -43,13 +44,7 @@ export function AttendancePage() {
 
   return (
     <Page title={t('attendanceReports:title')}>
-      {sections !== 'all' && (
-        <p>
-          {t('attendanceReports:sections', {
-            sections: new Intl.ListFormat(i18n.language).format(sections.map(sectionName)),
-          })}
-        </p>
-      )}
+      <OnlySections sections={sections} text="attendanceReports:sections" />
       <PeriodForm
         key={`${calendar} ${period.from} ${period.to}`}
         period={period}

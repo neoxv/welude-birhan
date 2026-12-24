@@ -25,8 +25,9 @@ import {
   registerMember,
   standingOf,
   TRANSFER,
+  registerAsMemberSince,
 } from '../support/membership.ts';
-import { bornOn, register, YONAS } from '../support/people.ts';
+import { bornOn, YONAS } from '../support/people.ts';
 import { startTestSystem, type TestSystem } from '../support/system.ts';
 import { signInWith } from '../support/users.ts';
 
@@ -49,14 +50,6 @@ beforeEach(async () => {
   system.clock.set(`${TODAY}T09:00:00Z`);
 });
 afterEach(() => system.stop());
-
-/** Someone who joined with this Form on a day in the past. */
-async function imported(joinedOn: string, form: object, person: object): Promise<string> {
-  const personId = await register(officer, person);
-  const rows = [{ personId, joinedOn, form }];
-  expect((await officer.post('/api/example-import', { rows })).status).toBe(201);
-  return personId;
-}
 
 const statuses = () => periodsOf(head, yonas, 'status');
 const statusOn = async (day: string) => {
@@ -290,7 +283,12 @@ describe('a Form', () => {
   });
 
   test('is not followed by a termination from before it, but by a leave on paper that came late', async () => {
-    const id = await imported('2020-01-10', CHILD_FORM, bornOn(YONAS, '2008-06-01'));
+    const id = await registerAsMemberSince(
+      officer,
+      bornOn(YONAS, '2008-06-01'),
+      '2020-01-10',
+      CHILD_FORM,
+    );
     expect((await file(officer, id, PERMANENT_FORM)).status).toBe(201);
 
     expect(await possible(head, id, '2026-12-19')).toMatchObject({
@@ -328,7 +326,12 @@ describe('a Form', () => {
   });
 
   test('that is imported makes nobody Regular on a day on which they had left', async () => {
-    const id = await imported('2020-01-10', CHILD_FORM, bornOn(YONAS, '2005-06-01'));
+    const id = await registerAsMemberSince(
+      officer,
+      bornOn(YONAS, '2005-06-01'),
+      '2020-01-10',
+      CHILD_FORM,
+    );
     await record(
       head,
       id,

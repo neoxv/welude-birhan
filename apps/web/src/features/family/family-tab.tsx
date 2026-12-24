@@ -8,6 +8,7 @@ import { Link } from 'react-router';
 import { command } from '../../api.ts';
 import { useDates } from '../../dates.ts';
 import { readInputs, useWrongFields } from '../../form.ts';
+import { CheckField } from '../../ui/check-field.tsx';
 import { Button } from '../../ui/button.tsx';
 import { Failure } from '../../ui/failure.tsx';
 import { Notice } from '../../ui/notice.tsx';
@@ -234,18 +235,12 @@ function AddRelative({ personId, onDone }: ChangeProps) {
       >
         <OnlyOwnSections />
         <RelativeFields prefix="" isWrong={isWrong} />
-        <div>
-          <label className={styles.check}>
-            <input
-              type="checkbox"
-              checked={isPrimaryGuardian}
-              aria-describedby="primary-guardian-hint"
-              onChange={(event) => setIsPrimaryGuardian(event.target.checked)}
-            />
-            {t('family:add.primary')}
-          </label>
-          <p id="primary-guardian-hint">{t('family:add.primaryHint')}</p>
-        </div>
+        <CheckField
+          label={t('family:add.primary')}
+          hint={t('family:add.primaryHint')}
+          checked={isPrimaryGuardian}
+          onChange={(event) => setIsPrimaryGuardian(event.target.checked)}
+        />
       </PartForm>
     </>
   );

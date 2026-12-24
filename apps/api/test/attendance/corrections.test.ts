@@ -14,8 +14,8 @@ import { auditEntries, whileChangesWait } from '../support/audit.ts';
 import type { TestClient } from '../support/client.ts';
 import { leave, record, signInAsHrHead, termination } from '../support/decisions.ts';
 import { familyOf } from '../support/family.ts';
-import { HONORARY_FORM, PERMANENT_FORM, registerMember } from '../support/membership.ts';
-import { HANA, moveToSection, register, YONAS } from '../support/people.ts';
+import { HONORARY_FORM, registerMember, memberNamed } from '../support/membership.ts';
+import { HANA, moveToSection, register, YONAS, named } from '../support/people.ts';
 import { queryAsOwner } from '../support/postgres.ts';
 import { JUNIORS } from '../support/settings.ts';
 import type { TestSystem } from '../support/system.ts';
@@ -24,9 +24,6 @@ import { CHILDREN, signInWith, YOUTH } from '../support/users.ts';
 
 const SESSIONS = '/api/attendance/sessions';
 
-const named = (givenName: string) => ({ ...YONAS, givenName });
-const member = async (officer: TestClient, givenName: string) =>
-  (await registerMember(officer, named(givenName), PERMANENT_FORM)).id;
 const refusal = ({ status, body }: { status: number; body?: { code?: string } }) => [
   status,
   body?.code,
@@ -39,8 +36,8 @@ async function lesson(system: TestSystem) {
   const operator = await signInWith(system, { role: 'attendance_operator' });
   const programId = await createProgram(system, 'Bible study', [YOUTH]);
   const id = await openSession(operator, programId);
-  const abel = await member(officer, 'Abel');
-  const yonas = await member(officer, 'Yonas');
+  const abel = await memberNamed(officer, 'Abel');
+  const yonas = await memberNamed(officer, 'Yonas');
   await checkIn(operator, id, abel);
   await closeSession(operator, id);
   return { officer, operator, programId, id, abel, yonas };
@@ -240,7 +237,7 @@ describe('someone who came and was not checked in', () => {
   test('is found by name and added, by the rules of check-in', async ({ system }) => {
     const { officer, id } = await lesson(system);
     const hana = await register(officer, HANA);
-    const left = await member(officer, 'Left');
+    const left = await memberNamed(officer, 'Left');
     const head = await signInAsHrHead(system);
     await record(head, left, await termination(head, '2026-12-20'));
     const [guardian] = (await familyOf(officer, hana)).relatives;

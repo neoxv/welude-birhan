@@ -34,6 +34,7 @@ All checks except `test:speed` can run at the same time, in any number of worktr
 ```
 apps/api/src/modules/<module>/   one folder per module of the spec
 apps/api/src/platform/           clock, database, errors, contracts: usable by every module
+apps/api/src/commands/           programs for whoever runs the system, such as `migrate` and `setup`
 apps/api/migrations/<module>/    SQL files
 apps/api/assets/                 fonts for PDF files
 apps/api/test/<module>/          API tests; helpers in test/support
@@ -555,7 +556,7 @@ The attendance module owns Programs, Sessions and the records of who came. Its p
 
 **Closing** (`POST /api/attendance/sessions/:id/close`) is for everyone with `sessions.run` for the Program, from the beginning of the Session on, and has no end. In one transaction it gives everyone on the Roster who has no record one that says Excused, if they were On Leave on the day of the Session, or Absent. At an open Program it adds nobody. It cannot be undone.
 
-- **From then on nothing is worked out again.** Each `record` keeps `is_expected` and `section_id` as they were at closing, so no decision, move or registration changes a closed Session, even one with effect from an earlier day. Read these columns for a closed Session, never the Roster of today. A report (#25) can count them by `status`, `person_id`, `section_id` and, through the Session, Program, in one query. Leave out records whose `status` is null, and for a rate those that are not `is_expected`.
+- **From then on nothing is worked out again.** Each `record` keeps `is_expected` and `section_id` as they were at closing, so no decision, move or registration changes a closed Session, even one with effect from an earlier day. Read these columns for a closed Session, never the Roster of today. How the reports count them is in `attendance-figures.ts`, and nowhere else.
 - **A Session left open** is listed above the Sessions of every week, for everyone who may run it, until someone closes it (`GET /api/attendance/left-open-sessions`). It never closes by itself, because nobody would know whether attendance was really taken.
 - **A Session that was never opened** is shown as Not opened once its window is over. It cannot be closed, marks nobody Absent and counts in no report, so nobody has to dismiss it.
 - The log has one entry for the closing and none for each person, because those would tell an Auditor who did not come.
@@ -622,8 +623,8 @@ The import module owns the files in which volunteers typed paper forms: the temp
 - **Nobody commits a row about themselves**: one whose person is, or was ever said to be, the user goes back with `import.own_record`, and another officer commits it.
 - **Several rows of one person** (`one-person.ts`): if they say different things about the Membership, all of them go back. Otherwise the details come from the row with the Membership, or the first one. A guardian and consent are taken from the first row that has them, and a row with others gets a notice. A row that is committed after another one of the same person is compared with it: it goes back if it contradicts the Membership, and otherwise changes nothing.
 - **The guardian of someone who was on record only for another person** takes the place of the present primary guardian, as by hand (`Family.giveGuardian`). The row then has the notice `guardian_replaced`, and the comparison names the present one before the officer answers. A row that names the present one is accepted. One that names another relative, such as a sister, goes back with `import.guardian_is_relative` until she is made the primary guardian in the profile.
-- **An import cannot be undone.** Mistakes are corrected as for anyone else: in the profile, by a decision, or by merging two people (#21).
-- **Where someone came from** is in `import.row`: `person_id` and `guardian_id`, with the commit. `GET /import/origins/:personId` shows it to officers and Auditors. Merging two people (#21) has to move both columns to the person who stays.
+- **An import cannot be undone.** Mistakes are corrected as for anyone else: in the profile, by a decision, or by joining two records.
+- **Where someone came from** is in `import.row`: `person_id` and `guardian_id`, with the commit. `GET /import/origins/:personId` shows it to officers and Auditors. When two people are joined, `import-merge.ts` moves both columns to the one who is kept.
 - **The order of locks**: a commit and an answer about a row enter `Duplicates.recording` before they lock rows of a file. Whatever else locks those rows has to do the same.
 - **The audit trail** has one entry for the commit, and one for each person who is new, became a Member or was named as a guardian, with the batch and the row. An answer that somebody on record is the same person has an entry about them (`import.same_person`, `import.same_guardian`), and so does taking it back. The name of the file may name a person, so it is not in the log and no name for `import.batch` is registered with `RecordNames`. An Auditor who opens the entry of a person sees it from `GET /import/origins/:personId`.
 
@@ -823,7 +824,8 @@ In a browser test, find the field with `page.getByRole('group', { name: 'Birth d
 - **What comes late must not push away what somebody is about to press**, or the click is lost. If two parts of a page ask for their own data, show the lower one only once the upper one has come or failed, or put the late one below. `e2e/slow-connection.spec.ts` presses with the mouse while an answer is still to come.
 - `form.ts` reads a form whose inputs are named after the fields of a contract, and goes to the first one that is wrong.
 - `<ButtonLink>` leads to another page and looks like a button. Say what has just been done with `<Notice>`. List things with `<Table>`. Show names with their values in `<Facts>`. Build new kinds of input on `<Field>`, which gives them their label and hint, and an error that screen readers announce. Warn with `<Warning>`. If something appears when a field is left, wrap it in `afterPress` from `ui/press.ts`: it would otherwise move the button that the user is pressing.
-- Lead to the parts of a page with `<Tabs>`, and through a long list with `<Pages>`.
+- Lead to the parts of a page with `<Tabs>`, and through a long list with `<Pages>`. In the API, `pageOf` and `PAGE_SIZE` in `platform/pages.ts` make the pages.
+- Several boxes to tick go into `<Choices>`, and what can wait into `<Foldable>`. A page that is about some Sections only says so with `<OnlySections>` of the people feature.
 - Look in `ui/` before making a component, and put a new one there when a second feature needs it. Each has a CSS module beside it.
 - Take colours, spacing and type sizes from `styles/tokens.css`, never as literal values. Green carries the interface, gold only edges a green area, red means an error and nothing else, and amber marks a warning. Say the same with a sign and in words, because some people cannot tell these colours apart.
-- Anything to tap is at least `var(--touch)` high. The one layout breakpoint is `48rem`.
+- Anything to tap is at least `var(--touch)` high. The one layout breakpoint is `48rem`. Only two wide parts beside each other, as on the page for duplicates, go below each other earlier.

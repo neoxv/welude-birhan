@@ -19,6 +19,7 @@ import {
   PERMANENT_FORM,
   registerMember,
   standingOf,
+  importMember,
 } from '../support/membership.ts';
 import { bornOn, HANA, register, YONAS } from '../support/people.ts';
 import { startTestSystem, type TestSystem } from '../support/system.ts';
@@ -41,10 +42,7 @@ afterAll(() => system.stop());
 /** Someone born in 1970 whose Forms, with the days on which they were filed, are imported. */
 async function imported(...forms: [joinedOn: string, form: object][]): Promise<string> {
   const personId = await register(officer, bornOn(YONAS, '1970-01-01'));
-  for (const [joinedOn, form] of forms) {
-    const rows = [{ personId, joinedOn, form }];
-    expect((await officer.post('/api/example-import', { rows })).status).toBe(201);
-  }
+  for (const [joinedOn, form] of forms) await importMember(officer, personId, joinedOn, form);
   return personId;
 }
 
