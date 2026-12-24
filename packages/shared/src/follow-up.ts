@@ -44,6 +44,14 @@ export const BirthDatesToReview = listOf({
 });
 export type BirthDatesToReview = z.infer<typeof BirthDatesToReview>;
 
+/**
+ * Members whose age does not fit their Category, ordered by name: a corrected birth date shows that
+ * they are too young for it. A Child of 18 or older is on one of the lists above instead. It shows no
+ * age, for the same reason as that of the birth dates.
+ */
+export const AgesUnlikeCategory = listOf({});
+export type AgesUnlikeCategory = z.infer<typeof AgesUnlikeCategory>;
+
 /** What ends a Probation: the day itself, a Permanent Form, or a decision that is planned already. */
 export const AfterProbation = z.enum(['active', 'permanent_form', 'planned']);
 export type AfterProbation = z.infer<typeof AfterProbation>;

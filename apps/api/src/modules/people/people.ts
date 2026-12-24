@@ -12,6 +12,7 @@ import {
   asc,
   count,
   eq,
+  gte,
   inArray,
   isNotNull,
   isNull,
@@ -105,6 +106,30 @@ export class People {
       .where(inArray(sectionPeriod.sectionId, [...sectionIds]))
       .orderBy(...byName);
     return found.map(personOnDay);
+  }
+
+  /**
+   * When people belonged to one of these Sections, of all periods that touch these days. For a report
+   * on many days, where asking for each day would take too long.
+   */
+  async periodsInSections(
+    sectionIds: readonly string[],
+    { from, to }: { from: IsoDate; to: IsoDate },
+  ): Promise<{ personId: string; startsOn: IsoDate; endsOn: IsoDate | null }[]> {
+    return this.database.connection
+      .select({
+        personId: sectionPeriod.personId,
+        startsOn: sectionPeriod.startsOn,
+        endsOn: sectionPeriod.endsOn,
+      })
+      .from(sectionPeriod)
+      .where(
+        and(
+          inArray(sectionPeriod.sectionId, [...sectionIds]),
+          lte(sectionPeriod.startsOn, to),
+          or(isNull(sectionPeriod.endsOn), gte(sectionPeriod.endsOn, from)),
+        ),
+      );
   }
 
   /**

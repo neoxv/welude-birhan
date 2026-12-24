@@ -1,6 +1,7 @@
 import { setTimeout } from 'node:timers/promises';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { PERIOD, sessionsOf, summaryOf } from '../support/attendance-reports.ts';
 import { auditEntries, untilWaiting } from '../support/audit.ts';
 import type { TestClient } from '../support/client.ts';
 import { CHILD_FORM, registerMember } from '../support/membership.ts';
@@ -243,4 +244,23 @@ test('on a small computer one file is made at a time, and each user has a turn',
   const order = (await logged()).map(({ actor_username }) => names.indexOf(actor_username!));
   // The other one asked last, and does not wait for all three.
   expect(order).toEqual([0, 1, 0, 0]);
+});
+
+test('reports about attendance have the same line for files, and open on the page meanwhile', async () => {
+  const eager = await signInWith(system, { role: 'hr_officer' });
+  system.clock.set(`${PERIOD.to}T09:00:00Z`);
+  const summaryAsFile = () => save(eager, 'attendance/summary', { ...PERIOD, format: 'xlsx' });
+  const { files } = await whileFilesAreMade(async (begun) => {
+    const files = [listAsFile(eager)];
+    await begun(1);
+    files.push(...[1, 2, 3].map(summaryAsFile));
+    await arrive();
+    const { status, body } = await summaryAsFile();
+    expect([status, body.code]).toEqual([429, 'reports.too_many_files']);
+    // The page asks for both at once.
+    const [summary, sessions] = await Promise.all([summaryOf(eager), sessionsOf(eager)]);
+    expect([summary.sessions, sessions.total]).toEqual([0, 0]);
+    return { files };
+  });
+  for (const { status } of await Promise.all(files)) expect(status).toBe(200);
 });

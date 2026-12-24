@@ -60,7 +60,11 @@
   "names": {
     "member_list": "የአባላት እና የተማሪዎች ዝርዝር",
     "member_summary": "የአባላት እና የተማሪዎች ማጠቃለያ",
-    "school_totals": "የትምህርት ቤቱ ጠቅላላ ብዛት"
+    "school_totals": "የትምህርት ቤቱ ጠቅላላ ብዛት",
+    "attendance_summary": "የተገኝነት ማጠቃለያ",
+    "attendance_sessions": "ተገኝነት በክፍለ ጊዜ",
+    "attendance_people": "ተገኝነት በሰው",
+    "school_attendance": "የትምህርት ቤቱ ተገኝነት"
   },
   "formats": {
     "xlsx": "ኤክሴል (Excel)",
@@ -95,7 +99,11 @@
     "educationLevelId": "የትምህርት ደረጃ",
     "occupationId": "ሙያ",
     "employmentId": "የሥራ ሁኔታ",
-    "profile": "መገለጫ"
+    "profile": "መገለጫ",
+    "from": "የጊዜው የመጀመሪያ ቀን",
+    "programId": "መርሐ ግብር",
+    "missedInARow": "በተከታታይ የቀረ፣ ቢያንስ",
+    "year": "ዓመት"
   },
   "values": {
     "report": "$t(reports:names.{{value}})",

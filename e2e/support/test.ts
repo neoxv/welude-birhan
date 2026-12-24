@@ -10,7 +10,7 @@ const repository = join(import.meta.dirname, '../..');
 
 export { ADMINISTRATOR, type Page };
 
-interface System {
+export interface System {
   url: string;
   setClock: (now: string) => Promise<void>;
   /**

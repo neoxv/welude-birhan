@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { type IsoDate, yearsBefore } from '@wbssms/shared/calendar';
 import type { Category } from '@wbssms/shared/standing';
-import { and, eq, gt, inArray, lte, type SQL, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, lte, or, type SQL, sql } from 'drizzle-orm';
 import { Database } from '../../platform/database/database.ts';
 import { Sections } from '../settings/index.ts';
 import { byName, People, type PersonOnDay } from './people.ts';
@@ -40,20 +40,24 @@ export class PeopleByAge {
       day,
     }: { categories: readonly Category[]; sections: SectionIds; day: IsoDate },
   ): Promise<PersonOnDay[]> {
-    const found = await this.#onDay(day, {})
-      .where(
-        and(
-          lte(person.birthDate, birthDate),
-          inArray(standing.category, [...categories]),
-          isPresent(sections),
-        ),
-      )
-      .orderBy(...byName);
-    const people = await this.people.byIds(
-      found.map(({ id }) => id),
-      day,
+    const isMeant = and(
+      lte(person.birthDate, birthDate),
+      inArray(standing.category, [...categories]),
     );
-    return found.map(({ id }) => people.get(id)!);
+    return this.#members(isMeant, sections, day);
+  }
+
+  /** Members who are recorded as born after the day that goes with their Category, by name. */
+  async membersBornAfter(
+    birthDates: Record<Category, IsoDate>,
+    { sections, day }: { sections: SectionIds; day: IsoDate },
+  ): Promise<PersonOnDay[]> {
+    const isMeant = or(
+      ...Object.entries(birthDates).map(([category, birthDate]) =>
+        and(eq(standing.category, category as Category), gt(person.birthDate, birthDate)),
+      ),
+    );
+    return this.#members(isMeant, sections, day);
   }
 
   /**
@@ -79,6 +83,21 @@ export class PeopleByAge {
         ),
       )
       .orderBy(...byName);
+  }
+
+  async #members(
+    isMeant: SQL | undefined,
+    sections: SectionIds,
+    day: IsoDate,
+  ): Promise<PersonOnDay[]> {
+    const found = await this.#onDay(day, {})
+      .where(and(isMeant, isPresent(sections)))
+      .orderBy(...byName);
+    const people = await this.people.byIds(
+      found.map(({ id }) => id),
+      day,
+    );
+    return found.map(({ id }) => people.get(id)!);
   }
 
   #onDay<T extends Record<string, SQL>>(day: IsoDate, more: T) {

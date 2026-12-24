@@ -11,14 +11,14 @@ import type { ReportFormat } from '@wbssms/shared/reports';
 import { NoAccess, requireAccess, type User } from '../../platform/access.ts';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
-import { CSV, type FileType, fileToSave, XLSX } from '../../platform/contract.ts';
+import { CSV, type FileType, fileToSave, Refuses, XLSX } from '../../platform/contract.ts';
 import { CurrentRequest } from '../../platform/current-request.ts';
 import { textsIn } from '../../platform/texts.ts';
 import { AuditTrail, type Json, SENSITIVE } from '../audit/index.ts';
 import { People, PersonalViews, type PersonOnDay } from '../people/index.ts';
 import { makeFile } from './make-file.ts';
 import { type ReportContent, sheetOf, type Writer } from './report-content.ts';
-import { Turns } from './turns.ts';
+import { FileTurns } from './turns.ts';
 
 export interface WantedFile {
   /** Its name in the audit log, such as `member_list`. Its text is at `reports:names.<report>`. */
@@ -34,6 +34,10 @@ export interface WantedFile {
 
 /** So many files one user can have on the way: one that is being made, and the others waiting. */
 const EACH = 4;
+
+/** Every route that gives a report as a file declares this. */
+export const RefusesTooMany = () =>
+  Refuses(HttpStatus.TOO_MANY_REQUESTS, 'The user already has as many files on the way as allowed');
 
 /** What web servers write in their logs when nobody is there to read an answer. */
 const CLIENT_CLOSED_REQUEST = 499;
@@ -53,7 +57,7 @@ export class ReportFiles {
     @Inject(AuditTrail) private readonly audit: AuditTrail,
     @Inject(People) private readonly people: People,
     @Inject(PersonalViews) private readonly views: PersonalViews,
-    @Inject(Turns) private readonly turns: Turns,
+    @Inject(FileTurns) private readonly turns: FileTurns,
   ) {}
 
   /**
@@ -81,7 +85,7 @@ export class ReportFiles {
     const details = { report, format, day, ...forLog({ ...search, ...filters }) };
     const { left } = this.request;
     try {
-      return await this.turns.take(id, left, async () => {
+      return await this.turns.take({ who: id, left }, async () => {
         await this.#requireStill(access);
         const t = textsIn(language);
         const writer: Writer = { t, showDate: (value) => formatDate(value, calendar, t) };

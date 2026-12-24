@@ -17,6 +17,7 @@ import { Sections } from '../settings/index.ts';
 import { refusedDate } from './decision-rules.ts';
 import {
   categoryFrom,
+  fitsCategory,
   hasLeft,
   objectionTo,
   sectionNeeded,
@@ -52,7 +53,12 @@ export class Memberships {
     @Inject(Standings) standings: Standings,
     @Inject(RecordNames) names: RecordNames,
   ) {
-    standings.register((day) => standingOn(day));
+    standings.register(standingOn, async (personId, birthDate) => {
+      const present = await this.current(personId);
+      if (!present) return true;
+      const cameByAge = (await this.cameByAge([personId])).has(personId);
+      return fitsCategory({ ...present, cameByAge }, birthDate, this.clock.today());
+    });
     names.register('people.person', {
       namesOf: (ids) => this.#numbersOf(ids),
       idOf: (memberNumber) => this.#personWith(memberNumber),
@@ -168,6 +174,24 @@ export class Memberships {
       .innerJoin(statusPeriod, joinedOnDay(statusPeriod, today))
       .where(isOf(personId));
     return found;
+  }
+
+  /** Those of these people who are Candidates today because they turned 18, and not by a Form. */
+  async cameByAge(personIds: string[]): Promise<Set<string>> {
+    if (personIds.length === 0) return new Set();
+    const found = await this.database.connection
+      .select({ personId: membership.personId })
+      .from(membership)
+      .innerJoin(categoryPeriod, joinedOnDay(categoryPeriod, this.clock.today()))
+      .where(
+        and(
+          inArray(membership.personId, personIds),
+          eq(categoryPeriod.category, 'candidate'),
+          isNull(categoryPeriod.formId),
+          isNull(categoryPeriod.decisionId),
+        ),
+      );
+    return new Set(found.map(({ personId }) => personId));
   }
 
   /** The day of a Form that follows another is bound by the same rule as that of a decision. */

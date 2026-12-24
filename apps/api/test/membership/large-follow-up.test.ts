@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { FOLLOW_UP_LISTS, type FollowUpList } from '../support/follow-up.ts';
+import { LISTS_BY_ROLE } from '../support/follow-up.ts';
 import { queryAsOwner } from '../support/postgres.ts';
 import { startTestSystem, type TestSystem } from '../support/system.ts';
 import { CHILDREN, signInWith } from '../support/users.ts';
@@ -41,7 +41,7 @@ beforeAll(async () => {
 afterAll(() => system.stop());
 
 test('every list comes quickly, however long it is', async () => {
-  for (const [list, role] of Object.entries(FOLLOW_UP_LISTS) as [FollowUpList, 'hr_head'][]) {
+  for (const { list, role } of LISTS_BY_ROLE) {
     const officer = await signInWith(system, { role });
     for (const page of [1, 1, 2]) {
       const started = performance.now();

@@ -1,13 +1,20 @@
+import type { Role } from '@wbssms/shared/identity';
 import type { TestClient } from './client.ts';
 
-/** The paths of the follow-up lists, and the role that acts on each. */
+/** The paths of the follow-up lists, and the roles that act on each. */
 export const FOLLOW_UP_LISTS = {
-  'turned-18': 'records_officer',
-  'birth-dates': 'records_officer',
-  probations: 'hr_officer',
-  sections: 'hr_head',
-} as const;
+  'turned-18': ['records_officer'],
+  'birth-dates': ['records_officer'],
+  ages: ['records_officer', 'hr_officer'],
+  probations: ['hr_officer'],
+  sections: ['hr_head'],
+} as const satisfies Record<string, readonly Role[]>;
 export type FollowUpList = keyof typeof FOLLOW_UP_LISTS;
+
+/** Each list with each role that acts on it. */
+export const LISTS_BY_ROLE = Object.entries(FOLLOW_UP_LISTS).flatMap(([list, roles]) =>
+  roles.map((role) => ({ list: list as FollowUpList, role })),
+);
 
 /** The first page of a follow-up list, which the user must be allowed to read. */
 export async function followUp(browser: TestClient, list: FollowUpList) {
