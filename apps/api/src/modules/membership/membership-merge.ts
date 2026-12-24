@@ -1,34 +1,48 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import type { MergePeriod, StandingChoice } from '@wbssms/shared/merging';
-import { and, desc, eq, inArray, or } from 'drizzle-orm';
-import { ApiError } from '../../platform/api-error.ts';
+import { randomUUID } from 'node:crypto';
+import { Inject, Injectable } from '@nestjs/common';
+import type { MergePeriod } from '@wbssms/shared/merging';
+import { eq, inArray, or } from 'drizzle-orm';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
 import {
   afterJoining,
   agree,
+  asItCounts,
+  begunChanges,
   covering,
+  type HrHeadSaid,
   joined,
+  NOTHING_SAID,
+  type PlanEvent,
+  plannedChanges,
   plansToKeep,
+  type Recorded,
 } from '../../platform/database/joined-periods.ts';
 import { type Period, withoutPlans } from '../../platform/database/periods.ts';
-import { AuditTrail, changesBetween } from '../audit/index.ts';
+import { regularTime } from './decision-rules.ts';
 import { type CategoryPeriod, Periods, type StatusPeriod } from './periods.ts';
+import { Plans } from './plans.ts';
 import {
+  calledOff,
   categoryPeriod,
   decision,
   form,
   isOf,
   membership,
-  standingChoice,
   statusPeriod,
 } from './tables.ts';
 
-interface Side {
-  row: typeof membership.$inferSelect;
+interface Timeline {
   categories: CategoryPeriod[];
   statuses: StatusPeriod[];
+}
+/** The Membership of one of the two, with the periods that count. */
+interface Side extends Timeline {
+  row: typeof membership.$inferSelect;
+  /** All that is on record, also what does not count. */
+  stored: Timeline;
+  /** Plans that were called off and count all the same, to be recorded once more. */
+  again: (typeof decision.$inferInsert)[];
 }
 
 /**
@@ -44,34 +58,95 @@ export class MembershipMerge {
   constructor(
     @Inject(Database) private readonly database: Database,
     @Inject(Clock) private readonly clock: Clock,
-    @Inject(AuditTrail) private readonly audit: AuditTrail,
     @Inject(Periods) private readonly periods: Periods,
+    @Inject(Plans) private readonly plans: Plans,
   ) {}
+
+  /** What an HR Head has to know before the two are joined, and may have to decide. */
+  async question(one: string, other: string) {
+    const sides = await this.#sidesOf([one, other]);
+    const today = this.clock.today();
+    const recorded: Recorded[] = [];
+    for (const { row } of sides) {
+      const { personId } = row;
+      const decisions = await this.#decisionsOf(row.id);
+      const isPlan = (id: string) =>
+        decisions.some((made) => made.id === id && made.startsOn > today);
+      recorded.push(
+        ...decisions.map(({ id, recordedBy }) => ({
+          id,
+          personId,
+          recordedBy,
+          isPlan: isPlan(id),
+        })),
+        ...(await this.#callingsOff(row.id))
+          // The other ones follow from a decision, which is there itself.
+          .filter(({ becauseOf }) => !becauseOf)
+          .map(({ id, recordedBy, decisionId }) => ({
+            ...{ id, personId, recordedBy, isPlan: isPlan(decisionId) },
+          })),
+      );
+    }
+    const isContested = sides.length === 2 && !this.#doAgree(sides);
+    return {
+      isContested,
+      changesRegularTime: sides.length === 2 && !isContested && this.#changesRegularTime(sides),
+      begun: sides.flatMap(({ categories, statuses }) => [
+        ...begunChanges(categories, today),
+        ...begunChanges(statuses, today),
+      ]),
+      planned: sides.flatMap(({ categories, statuses }) => [
+        ...plannedChanges(categories, today),
+        ...plannedChanges(statuses, today),
+      ]),
+      recorded,
+    };
+  }
+
+  /** Whether they would be a Regular Member on other days than one of the two was. */
+  #changesRegularTime(sides: Side[]): boolean {
+    const today = this.clock.today();
+    const [one, other] = sides.map(({ categories, statuses }) => ({
+      categories: covering(withoutPlans(categories, today)),
+      statuses: covering(withoutPlans(statuses, today)),
+    })) as [Timeline, Timeline];
+    const [first, second] = firstOf(sides) === sides[0] ? [one, other] : [other, one];
+    const timeOf = ({ categories, statuses }: Timeline) =>
+      JSON.stringify(regularTime(categories, statuses));
+    const together = {
+      categories: joined(first.categories, second.categories),
+      statuses: joined(first.statuses, second.statuses),
+    };
+    return [one, other].some((side) => timeOf(side) !== timeOf(together));
+  }
 
   /**
    * What both records say, and what follows if they are joined. Say whether the user may see changes
-   * that are still to come.
+   * that are still to come, and what an HR Head has said.
    */
-  async compare(one: string, other: string, { seesPlans }: { seesPlans: boolean }) {
-    const sides = [await this.#sideOf(one), await this.#sideOf(other)];
+  async compare(
+    one: string,
+    other: string,
+    { seesPlans, said }: { seesPlans: boolean; said: HrHeadSaid },
+  ) {
+    const having = await this.#sidesOf([one, other], said);
     const today = this.clock.today();
     const shown = <T extends Period>(periods: readonly T[] = []): T[] =>
       covering(seesPlans ? periods : withoutPlans(periods, today));
-    const having = sides.filter((side) => side !== undefined);
-    const isOpen = having.length === 2 && !this.#doAgree(having);
-    const holding = await this.#holding(having);
+    const holding = this.#holding(having, said);
     return {
-      sides: sides.map((side) => ({
-        joinedOn: side?.row.joinedOn ?? null,
-        oldPaperId: side?.row.oldPaperId ?? null,
-        periods: [
-          ...shown(side?.categories).map(ofCategory),
-          ...shown(side?.statuses).map(ofStatus),
-        ],
-      })),
+      sides: [one, other].map((id) => {
+        const side = having.find(({ row }) => row.personId === id);
+        return {
+          joinedOn: side?.row.joinedOn ?? null,
+          oldPaperId: side?.row.oldPaperId ?? null,
+          periods: [
+            ...shown(side?.stored.categories).map(ofCategory),
+            ...shown(side?.stored.statuses).map(ofStatus),
+          ],
+        };
+      }),
       memberNumber: having[0] ? firstOf(having).row.memberNumber : null,
-      needsStanding: isOpen,
-      standingOf: isOpen ? (holding?.row.personId ?? null) : null,
       standing: holding ? await this.#joined(having, holding, seesPlans) : [],
     };
   }
@@ -101,13 +176,13 @@ export class MembershipMerge {
   /** The periods of both once they are joined. */
   async #after(holding: Side, other: Side) {
     const today = this.clock.today();
-    const decisions = await this.database.connection
-      .select({ id: decision.id, recordedAt: decision.recordedAt })
-      .from(decision)
-      .where(inArray(decision.membershipId, [holding.row.id, other.row.id]));
+    const decisions = [
+      ...(await this.#decisionsOf(holding.row.id, other.row.id)),
+      ...[holding, other].flatMap(({ again }) => again),
+    ];
     const recordedAt = ({ changeId }: Period) =>
       decisions.find(({ id }) => id === changeId)?.recordedAt;
-    // Whoever says which one is right has seen what is planned.
+    // An HR Head who says which one is right says so of its plans too.
     const isChosen = !this.#doAgree([holding, other]);
     const after = <T extends Period>(ofHolding: T[], ofOther: T[]) =>
       afterJoining(
@@ -125,59 +200,25 @@ export class MembershipMerge {
     };
   }
 
-  /** Whether an HR Head still has to say whose Category and Status are right. */
-  async needsStanding(one: string, other: string): Promise<boolean> {
-    const having = [await this.#sideOf(one), await this.#sideOf(other)].filter(
-      (side) => side !== undefined,
-    );
-    return having.length === 2 && !(await this.#holding(having));
-  }
-
-  /** Records what an HR Head says. Call it in a transaction that has locked both people. */
-  async chooseStanding({ rightId, otherId, reason, decisionReference }: StandingChoice) {
-    const [right, other] = [await this.#sideOf(rightId), await this.#sideOf(otherId)];
-    if (!right || !other || this.#doAgree([right, other])) {
-      throw new ApiError(
-        HttpStatus.CONFLICT,
-        'merging.standing_agrees',
-        'There is nothing to decide about these two Memberships',
-      );
-    }
-    const id = randomUUID();
-    await this.database.connection.insert(standingChoice).values({
-      ...{ id, rightId: right.row.id, otherId: other.row.id, state: stateOf([right, other]) },
-      ...{ reason, decisionReference, recordedAt: this.clock.now() },
-    });
-    for (const personId of [rightId, otherId]) {
-      await this.audit.recordChange({
-        action: 'membership.standing_chosen',
-        recordType: 'membership.standing_choice',
-        recordId: id,
-        personId,
-        changes: changesBetween(
-          null,
-          { isRight: personId === rightId, reason, decisionReference },
-          { sensitive: 'all' },
-        ),
-      });
-    }
-  }
-
   /**
    * Gives the Membership of one record to another of the same person. Call it within
-   * `PeopleMerge.whileJoining`. It refuses the merge if only an HR Head can say what is right.
+   * `PeopleMerge.whileJoining`, once it is known that no HR Head has to be asked any more.
    */
-  async join(from: string, to: string): Promise<void> {
-    const [ofTo, ofFrom] = [await this.#sideOf(to), await this.#sideOf(from)];
+  async join(from: string, to: string, said: HrHeadSaid): Promise<void> {
+    const both = await this.#sidesOf([to, from], said);
     const { connection } = this.database;
-    if (ofFrom && ofTo) {
-      const both = [ofTo, ofFrom];
-      const holding = await this.#holding(both);
-      if (!holding) throw standingNeeded();
-      await this.#makeRoom(
-        holding,
-        both.find((side) => side !== holding)!,
-      );
+    for (const { again } of both) {
+      if (again.length > 0) await connection.insert(decision).values(again);
+    }
+    const [only, second] = both;
+    if (only && !second) await this.#save(only, only);
+    if (second) {
+      const holding = this.#holding(both, said);
+      if (!holding) throw new Error('No HR Head has said whose Category and Status are right');
+      const other = both.find((side) => side !== holding)!;
+      const after = await this.#after(holding, other);
+      await this.#save(holding, after.holding);
+      await this.#save(other, after.other);
       const kept = firstOf(both).row;
       const { id: otherId, oldPaperId } = both.find(({ row }) => row !== kept)!.row;
       for (const table of [categoryPeriod, statusPeriod, form, decision]) {
@@ -193,36 +234,22 @@ export class MembershipMerge {
       if (!kept.oldPaperId && oldPaperId) {
         await connection.update(membership).set({ oldPaperId }).where(eq(membership.id, kept.id));
       }
+      await this.plans.settleAfterJoining(kept.id);
     }
     // Also those that were joined earlier, whose numbers lead to the person.
     await connection.update(membership).set({ personId: to }).where(eq(membership.personId, from));
   }
 
   /** Lets no two periods overlap once they are all of one Membership. */
-  async #makeRoom(holding: Side, other: Side): Promise<void> {
-    const after = await this.#after(holding, other);
-    for (const [side, to] of [
-      [holding, after.holding],
-      [other, after.other],
-    ] as const) {
-      await this.periods.saveCategories(side.row.id, side.categories, to.categories);
-      await this.periods.saveStatuses(side.row.id, side.statuses, to.statuses);
-    }
+  async #save({ row, stored }: Side, after: Timeline): Promise<void> {
+    await this.periods.saveCategories(row.id, stored.categories, after.categories);
+    await this.periods.saveStatuses(row.id, stored.statuses, after.statuses);
   }
 
   /** The one whose Category and Status hold as soon as it begins. Undefined if nobody knows. */
-  async #holding(having: Side[]): Promise<Side | undefined> {
+  #holding(having: Side[], { rightId }: HrHeadSaid): Side | undefined {
     if (having.length < 2 || this.#doAgree(having)) return having[0] && firstOf(having);
-    const ids = having.map(({ row }) => row.id);
-    const [said] = await this.database.connection
-      .select({ rightId: standingChoice.rightId, state: standingChoice.state })
-      .from(standingChoice)
-      .where(and(inArray(standingChoice.rightId, ids), inArray(standingChoice.otherId, ids)))
-      .orderBy(desc(standingChoice.recordedAt))
-      .limit(1);
-    // Whatever was recorded since then, the HR Head has not seen.
-    if (said?.state !== stateOf(having)) return undefined;
-    return having.find(({ row }) => row.id === said.rightId);
+    return having.find(({ row }) => row.personId === rightId);
   }
 
   /**
@@ -245,14 +272,69 @@ export class MembershipMerge {
     );
   }
 
-  async #sideOf(personId: string): Promise<Side | undefined> {
-    const [row] = await this.database.connection.select().from(membership).where(isOf(personId));
-    if (!row) return undefined;
-    return {
-      row,
-      categories: await this.periods.categories(row.id),
-      statuses: await this.periods.statuses(row.id),
+  /** The Memberships of these people, as many as have one. */
+  async #sidesOf(personIds: readonly string[], said = NOTHING_SAID): Promise<Side[]> {
+    const sides: Side[] = [];
+    for (const personId of personIds) {
+      const [row] = await this.database.connection.select().from(membership).where(isOf(personId));
+      if (!row) continue;
+      const stored = {
+        categories: await this.periods.categories(row.id),
+        statuses: await this.periods.statuses(row.id),
+      };
+      sides.push({ row, stored, ...(await this.#counting(row.id, stored, said)) });
+    }
+    return sides;
+  }
+
+  /** The periods as they count, by what an HR Head has said. */
+  async #counting(membershipId: string, stored: Timeline, said: HrHeadSaid) {
+    const today = this.clock.today();
+    const again: Side['again'] = [];
+    if (said.notCounting.size === 0) return { ...stored, again };
+    const decisions = await this.#decisionsOf(membershipId);
+    const events: PlanEvent[] = [
+      ...decisions.map(({ id, recordedAt }) => ({ changeId: id, at: recordedAt })),
+      ...(await this.#callingsOff(membershipId)).map((off) => ({
+        ...{ changeId: off.decisionId, at: off.recordedAt },
+        ...{ calledOffBy: off.id, becauseOf: off.becauseOf },
+      })),
+    ];
+    const newId = new Map<string, string>();
+    const asNew = <T extends CategoryPeriod | StatusPeriod>(period: T): T => {
+      const { changeId } = period;
+      if (!newId.has(changeId)) {
+        const made = { ...decisions.find(({ id }) => id === changeId)!, id: randomUUID() };
+        newId.set(changeId, made.id);
+        again.push(made);
+      }
+      const id = newId.get(changeId)!;
+      return { ...period, id: randomUUID(), decisionId: id, changeId: id };
     };
+    const categories = asItCounts(stored.categories, said, events, asNew, today);
+    const statuses = asItCounts(stored.statuses, said, events, asNew, today);
+    return { categories, statuses, again };
+  }
+
+  #decisionsOf(...membershipIds: string[]) {
+    return this.database.connection
+      .select()
+      .from(decision)
+      .where(inArray(decision.membershipId, membershipIds));
+  }
+
+  #callingsOff(membershipId: string) {
+    return this.database.connection
+      .select({
+        id: calledOff.id,
+        decisionId: calledOff.decisionId,
+        becauseOf: calledOff.becauseOf,
+        recordedAt: calledOff.recordedAt,
+        recordedBy: calledOff.recordedBy,
+      })
+      .from(calledOff)
+      .innerJoin(decision, eq(decision.id, calledOff.decisionId))
+      .where(eq(decision.membershipId, membershipId));
   }
 }
 
@@ -264,34 +346,7 @@ const firstOf = (sides: Side[]): Side =>
       one.row.memberNumber.localeCompare(other.row.memberNumber),
   )[0]!;
 
-/** Stands for both timelines, whichever comes first. */
-const stateOf = (sides: Side[]): string =>
-  createHash('sha256')
-    .update(
-      JSON.stringify(
-        sides
-          .map(({ row, categories, statuses }) => [
-            row.id,
-            covering(categories).map(({ category, startsOn, endsOn }) => [
-              ...[category, startsOn, endsOn],
-            ]),
-            covering(statuses).map(({ status, startsOn, endsOn, probationEndsOn }) => [
-              ...[status, startsOn, endsOn, probationEndsOn],
-            ]),
-          ])
-          .sort(([one], [other]) => (one! < other! ? -1 : 1)),
-      ),
-    )
-    .digest('hex');
-
 const ofCategory = ({ category, startsOn, endsOn }: CategoryPeriod) =>
   ({ kind: 'category', value: category, startsOn, endsOn }) satisfies MergePeriod;
 const ofStatus = ({ status, startsOn, endsOn }: StatusPeriod) =>
   ({ kind: 'status', value: status, startsOn, endsOn }) satisfies MergePeriod;
-
-const standingNeeded = () =>
-  new ApiError(
-    HttpStatus.CONFLICT,
-    'merging.standing_needed',
-    'The two Memberships do not agree. An HR Head has to say which one is right first',
-  );

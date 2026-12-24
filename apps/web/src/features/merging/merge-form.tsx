@@ -13,13 +13,14 @@ import { fullName } from '@wbssms/shared/people';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { request } from '../../api.ts';
+import { ApiFailure, request } from '../../api.ts';
 import { readInputs, useWrongFields } from '../../form.ts';
 import { Button } from '../../ui/button.tsx';
 import { type Fact, Facts } from '../../ui/facts.tsx';
 import { Failure } from '../../ui/failure.tsx';
 import { TextField } from '../../ui/text-field.tsx';
 import { type Field, useShownDetails } from '../editing/shown-details.ts';
+import { UnlikeCategory } from '../editing/unlike-category.tsx';
 import { comparisonKey, useShownPeriod } from './merging.ts';
 import styles from './merging.module.css';
 import { Options } from './options.tsx';
@@ -46,7 +47,8 @@ export function MergeForm({ comparison, onJoined }: Props) {
   const join = useMutation({
     mutationFn: (answers: Merge) => request(Merged, 'POST', '/merges', answers),
     onSuccess: ({ id }) => onJoined(id),
-    onError: () => {
+    onError: (error) => {
+      if (isAboutAge(error)) return;
       setReady(undefined);
       // The records may be others than those that were compared.
       void queryClient.invalidateQueries({ queryKey: comparisonKey });
@@ -90,6 +92,7 @@ export function MergeForm({ comparison, onJoined }: Props) {
           answers={ready}
           comparison={comparison}
           onChange={() => {
+            join.reset();
             flushSync(() => setReady(undefined));
             form.current?.querySelector<HTMLElement>('input')?.focus();
           }}
@@ -156,13 +159,24 @@ export function MergeForm({ comparison, onJoined }: Props) {
           error={isWrong('reason') ? t('merging:choose.reasonWrong') : undefined}
         />
       </div>
-      {join.error && <Failure error={join.error} />}
+      {join.error && !isAboutAge(join.error) && <Failure error={join.error} />}
+      {ready && isAboutAge(join.error) && (
+        <UnlikeCategory
+          asked={join.error}
+          busy={join.isPending}
+          onConfirm={() => join.mutate({ ...ready, ageConfirmed: true })}
+        />
+      )}
       <Button type="submit" look="main" busy={join.isPending}>
         {t(ready ? 'merging:summary.submit' : 'merging:choose.next')}
       </Button>
     </form>
   );
 }
+
+/** The birth date that was chosen does not fit the Category, and may still be right. */
+const isAboutAge = (error: unknown): error is ApiFailure =>
+  error instanceof ApiFailure && error.code === 'editing.age_unlike_category';
 
 const contested = ([one, other]: MergeComparison['sides']): MergeField[] =>
   MergeField.options.filter(

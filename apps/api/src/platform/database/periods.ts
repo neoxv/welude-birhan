@@ -196,7 +196,8 @@ export function stepsBetween<T extends Period>(before: readonly T[], after: read
 }
 
 const byFirstDay = (one: Period, other: Period) => one.startsOn.localeCompare(other.startsOn);
-const inForce = <T extends Period>(periods: readonly T[]): T[] =>
+/** Those that cover a day, the first one first. */
+export const inForce = <T extends Period>(periods: readonly T[]): T[] =>
   periods.filter((period) => !isReplaced(period)).sort(byFirstDay);
 const replaced = <T extends Period>(period: T): T => ({
   ...period,

@@ -19,7 +19,15 @@ import {
   registerMember,
   standingOf,
 } from '../support/membership.ts';
-import { compare, comparisonOf, join, merge, pairsFor } from '../support/merging.ts';
+import {
+  answer,
+  answerFrom,
+  compare,
+  comparisonOf,
+  join,
+  merge,
+  pairsFor,
+} from '../support/merging.ts';
 import { register, YONAS } from '../support/people.ts';
 import { startTestSystem, type TestSystem } from '../support/system.ts';
 import { CHILDREN, createUser, signInWith, YOUTH } from '../support/users.ts';
@@ -45,12 +53,8 @@ const found = async (text: string) =>
   (await officer.post('/api/people/search', { text })).body.items.map(
     ({ id }: { id: string }) => id,
   );
-const saysRight = async (browser: TestClient, rightId: string, otherId: string, more = {}) =>
-  browser.post('/api/duplicate-pairs/standing', {
-    ...{ rightId, otherId, reason: 'By the minutes of the council' },
-    state: (await comparisonOf(browser, rightId, otherId)).state,
-    ...more,
-  });
+const saysRight = (browser: TestClient, rightId: string, otherId: string) =>
+  answer(browser, rightId, otherId, { rightId });
 
 test('a Learner who is kept takes over the Membership of the other', async () => {
   const learner = await register(officer, YONAS);
@@ -67,6 +71,7 @@ describe('two Memberships', () => {
   test('that agree go on as the one that began first', async () => {
     const first = await memberOn('2026-02-01', { ...PERMANENT_FORM, oldPaperId: 'WB/12/2015' });
     const second = await memberOn('2026-03-01', { ...PERMANENT_FORM, oldPaperId: 'WB/98/2016' });
+    await answerFrom(head, first.id, second.id);
 
     await join(officer, { kept: second.id, merged: first.id });
 
@@ -96,9 +101,9 @@ describe('two Memberships', () => {
     const pair = { kept: former.id, merged: again.id };
     // `register` says that whoever is alike is somebody else, and the list leaves them out.
     const { outcome } = await comparisonOf(officer, pair.kept, pair.merged);
-    expect(outcome).toMatchObject({ needsStanding: true, standing: [] });
+    expect(outcome).toMatchObject({ needsHrHead: true, standing: [] });
     const refused = await merge(officer, pair);
-    expect([refused.status, refused.body.code]).toEqual([409, 'merging.standing_needed']);
+    expect([refused.status, refused.body.code]).toEqual([409, 'merging.hr_head_needed']);
     expect((await saysRight(officer, again.id, former.id)).status).toBe(403);
 
     expect((await saysRight(head, again.id, former.id)).status).toBe(204);
@@ -134,7 +139,7 @@ describe('two Memberships', () => {
     await fileForm(officer, second.id, PERMANENT_FORM);
     await record(head, first.id, leave('2026-03-01'));
     const { status, body } = await merge(officer, { kept: first.id, merged: second.id });
-    expect([status, body.code]).toEqual([409, 'merging.standing_needed']);
+    expect([status, body.code]).toEqual([409, 'merging.hr_head_needed']);
   });
 
   test('are not for an HR Head who is one of the two people, or may be', async () => {
@@ -145,16 +150,16 @@ describe('two Memberships', () => {
       { role: 'hr_head' },
     ]);
     const selam = await system.signIn(credentials);
-    expect((await comparisonOf(selam, first.id, second.id)).mayChooseStanding).toBe(false);
+    expect((await comparisonOf(selam, first.id, second.id)).question).toBeNull();
     expect((await saysRight(selam, first.id, second.id)).status).toBe(403);
     await linkAccount(system, id, second.id);
     expect((await saysRight(selam, first.id, second.id)).status).toBe(403);
   });
 
   test('that agree leave an HR Head nothing to say', async () => {
-    const [first, second] = [await memberOn('2026-02-01'), await memberOn('2026-03-01')];
+    const [first, second] = [await memberOn('2026-02-01'), await memberOn('2026-02-01')];
     const { status, body } = await saysRight(head, first.id, second.id);
-    expect([status, body.code]).toEqual([409, 'merging.standing_agrees']);
+    expect([status, body.code]).toEqual([409, 'merging.nothing_to_decide']);
   });
 });
 
@@ -172,7 +177,7 @@ test('an HR Head gets the pairs that wait for them, and no others', async () => 
     return id;
   };
   const { id: yonas } = await memberOn('2026-02-01');
-  const abel = await corrected('2026-03-01');
+  const abel = await corrected('2026-02-01');
   const { version } = (await officer.get(`/api/people/${abel}/details`)).body;
   await officer.patch(`/api/people/${abel}/details`, {
     ...{ version, reason: 'Misheard', changes: { givenName: 'Yonas' } },
@@ -182,15 +187,15 @@ test('an HR Head gets the pairs that wait for them, and no others', async () => 
 
   expect(await ids(officer)).toEqual([[yonas, abel].sort()]);
   expect(await ids(head)).toEqual([]);
-  await record(head, yonas, leave('2026-03-01'));
+  await record(head, yonas, leave('2026-02-01'));
   expect(await ids(head)).toEqual([[yonas, abel].sort()]);
-  expect((await pairsFor(officer))[0]!.needsStanding).toBe(true);
+  expect((await pairsFor(officer))[0]!.needsHrHead).toBe(true);
 });
 
 describe('what is planned', () => {
   test('is not shown to the officer, who joins the records all the same', async () => {
     const first = await memberOn('2026-02-01');
-    const second = await memberOn('2026-03-01');
+    const second = await memberOn('2026-02-01');
     const pair = { kept: first.id, merged: second.id };
     const before = (await comparisonOf(officer, pair.kept, pair.merged)).state;
     await record(head, second.id, leave('2026-06-01'), move(YOUTH, '2026-07-01'));
@@ -211,7 +216,7 @@ describe('what is planned', () => {
 
   test('and called off stays on record, and the last plan can still be called off', async () => {
     const first = await memberOn('2026-02-01');
-    const second = await memberOn('2026-03-01');
+    const second = await memberOn('2026-02-01');
     await record(head, second.id, leave('2026-06-01'));
     await callOff(head, second.id, 'status', { reason: 'They will stay' });
 
@@ -226,9 +231,9 @@ describe('what is planned', () => {
 
   test('can still be called off, and what was so before goes on', async () => {
     const first = await memberOn('2026-02-01');
-    const second = await memberOn('2026-03-01');
+    const second = await memberOn('2026-02-01');
     await record(head, first.id, leave('2026-07-01'));
-    on('2026-03-02');
+    on('2026-02-02');
     // The later decision about the same person counts.
     await record(head, second.id, leave('2026-06-01'));
     await join(officer, { kept: first.id, merged: second.id });
@@ -281,9 +286,7 @@ test('nothing but the ids of both people is told by the log', async () => {
   const [first, second] = [await memberOn('2026-02-01'), await memberOn('2026-03-01')];
   await record(head, first.id, leave('2026-03-01'));
   await saysRight(head, first.id, second.id);
-  const [entry] = await auditEntries(system, 'membership.standing_chosen');
-  expect(entry!.changes).toEqual({
-    ...{ isRight: { sensitive: true }, reason: { sensitive: true } },
-  });
+  const [entry] = await auditEntries(system, 'merging.hr_head_answered');
+  expect(entry!.changes).toEqual({ answer: { sensitive: true } });
   expect((await compare(officer, first.id, crypto.randomUUID())).status).toBe(404);
 });

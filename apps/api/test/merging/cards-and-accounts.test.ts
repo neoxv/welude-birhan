@@ -3,7 +3,7 @@ import { cancel, cardOf, codesOf, ExampleScannerModule, print, scan } from '../s
 import type { TestClient } from '../support/client.ts';
 import { answerTo, leave, linkAccount, record, signInAsHrHead } from '../support/decisions.ts';
 import { PERMANENT_FORM, registerMember } from '../support/membership.ts';
-import { comparisonOf, join, merge } from '../support/merging.ts';
+import { answerFrom, comparisonOf, join, merge } from '../support/merging.ts';
 import { register, YONAS } from '../support/people.ts';
 import { startTestSystem, type TestSystem } from '../support/system.ts';
 import { createUser, signInWith } from '../support/users.ts';
@@ -69,6 +69,7 @@ test('an HR Head cannot decide about themselves after a merge either', async () 
   expect(await answerTo(selam, written, leave('2026-12-20'))).toEqual([204]);
   await record(head, own, leave('2026-12-20'));
 
+  await answerFrom(head, own, written);
   await join(officer, { kept: written, merged: own });
 
   const ended = await answerTo(selam, written, leave('2026-12-20'));
