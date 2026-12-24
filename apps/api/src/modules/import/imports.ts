@@ -17,7 +17,9 @@ import { and, asc, count, desc, eq, getTableColumns, inArray, type SQL, sql } fr
 import type { User } from '../../platform/access.ts';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
+import { forChunks } from '../../platform/database/chunks.ts';
 import { Database } from '../../platform/database/database.ts';
+import { PAGE_SIZE } from '../../platform/pages.ts';
 import { AuditTrail } from '../audit/index.ts';
 import { People } from '../people/index.ts';
 import { datesIn } from './read-row.ts';
@@ -28,9 +30,7 @@ import { type FoundDuplicate, RowChecks } from './row-checks.ts';
 import { batch, commit, possibleDuplicate, row } from './tables.ts';
 import { EXAMPLE, headingOf } from './template.ts';
 
-const PAGE_SIZE = 50;
 const LATEST = 100;
-const ROWS_AT_ONCE = 500;
 const DUPLICATES_AT_ONCE = 10_000;
 /** What is shown of a name. One that is longer is wrong anyway. */
 const MOST_OF_NAME = 60;
@@ -80,12 +80,10 @@ export class Imports {
         exampleRows: sheet.exampleRows,
         absentColumns: sheet.absentColumns,
       });
-      for (const some of chunks(rows, ROWS_AT_ONCE)) {
-        await connection.insert(row).values(some.map((each) => ({ ...each, batchId: id })));
-      }
-      for (const some of chunks(duplicates, DUPLICATES_AT_ONCE)) {
-        await connection.execute(insertOf(some));
-      }
+      await forChunks(rows, (some) =>
+        connection.insert(row).values(some.map((each) => ({ ...each, batchId: id }))),
+      );
+      await forChunks(duplicates, (some) => connection.execute(insertOf(some)), DUPLICATES_AT_ONCE);
       await this.audit.recordChange({
         action: 'import.file_checked',
         recordType: 'import.batch',
@@ -336,10 +334,4 @@ function insertOf(duplicates: readonly FoundDuplicate[]): SQL {
   );
   return sql`INSERT INTO ${possibleDuplicate}
     SELECT * FROM jsonb_populate_recordset(NULL::${possibleDuplicate}, ${JSON.stringify(values)}::jsonb)`;
-}
-
-function* chunks<T>(items: readonly T[], size: number): Generator<T[]> {
-  for (let start = 0; start < items.length; start += size) {
-    yield items.slice(start, start + size);
-  }
 }

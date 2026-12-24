@@ -159,15 +159,15 @@ export class Merges {
       await this.linkMerge.moveAll(mergedId, keptId);
       await this.importMerge.moveAll(mergedId, keptId);
       await this.peopleMerge.join(answers, said);
-      for (const personId of ids) {
-        await this.audit.recordChange({
+      await this.audit.recordChanges(
+        ids.map((personId) => ({
           action: personId === keptId ? 'merging.kept' : 'merging.merged',
           recordType: 'people.person',
           recordId: personId,
           personId,
           details: { with: personId === keptId ? mergedId : keptId },
-        });
-      }
+        })),
+      );
       // Holds up everyone at the door until the transaction ends, so nothing slow may follow it.
       await this.attendanceMerge.moveAll(mergedId, keptId);
     });

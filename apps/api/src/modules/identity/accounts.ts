@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { hash, verify } from '@node-rs/argon2';
 import type { PasswordChange } from '@wbssms/shared/identity';
-import { and, eq, gte, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import type { Actor } from '../../platform/current-actor.ts';
@@ -10,6 +10,7 @@ import { Database } from '../../platform/database/database.ts';
 import { AuditTrail, changesBetween, SENSITIVE } from '../audit/index.ts';
 import { AccountProtection } from './account-protection.ts';
 import { type AccountRow, lockAccount, userNotFound } from './account-row.ts';
+import { grantsInForce } from './grants-in-force.ts';
 import { Sessions } from './sessions.ts';
 import { account, roleGrant } from './tables.ts';
 import { type CodeRefusal, type SecondStep, TwoStep } from './two-step.ts';
@@ -85,9 +86,7 @@ export class Accounts {
             eq(account.username, username),
             isNull(account.deactivatedAt),
             eq(roleGrant.role, 'system_administrator'),
-            isNull(roleGrant.withdrawnAt),
-            lte(roleGrant.startsOn, today),
-            or(isNull(roleGrant.endsOn), gte(roleGrant.endsOn, today)),
+            grantsInForce(today),
           ),
         );
       if (!found) return false;

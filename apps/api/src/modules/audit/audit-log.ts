@@ -11,10 +11,10 @@ import type { PgColumn } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import { ApiError } from '../../platform/api-error.ts';
 import { Database } from '../../platform/database/database.ts';
+import { PAGE_SIZE } from '../../platform/pages.ts';
 import { PERSON, RecordNames } from './record-names.ts';
 import { entry } from './tables.ts';
 
-const PAGE_SIZE = 50;
 const DAY = 86_400_000;
 
 /** Reads the audit trail, for Auditors. */

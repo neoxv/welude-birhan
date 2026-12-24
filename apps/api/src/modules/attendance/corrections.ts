@@ -1,6 +1,6 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { Access } from '@wbssms/shared/access';
-import type { FoundPeople, NewCorrection } from '@wbssms/shared/attendance';
+import { type FoundPeople, type NewCorrection, hasCome } from '@wbssms/shared/attendance';
 import type { User } from '../../platform/access.ts';
 import { ApiError } from '../../platform/api-error.ts';
 import { LinkedPeople } from '../identity/index.ts';
@@ -40,7 +40,7 @@ export class Corrections {
       await this.linkedPeople.requireSomeoneElse(person.id, 'attendance.correct');
       const before = (await this.records.of(sessionId)).get(person.id);
       const expected = ifMissing(person, session.program);
-      if (status === 'present' || status === 'late') {
+      if (hasCome(status)) {
         // Whoever was let in or expected then can have come, whatever was decided since.
         if (!before?.status) await this.admission.requireAdmitted(person);
       } else if (status !== expected) {

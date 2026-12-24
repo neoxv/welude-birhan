@@ -1,10 +1,11 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { CurrentSession } from '@wbssms/shared/identity';
-import { and, eq, gte, isNull, lt, lte, ne, or } from 'drizzle-orm';
+import { and, eq, isNull, lt, ne, or } from 'drizzle-orm';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
 import { AccountProtection } from './account-protection.ts';
+import { grantsInForce } from './grants-in-force.ts';
 import { account, roleGrant, session } from './tables.ts';
 
 /** Activity is saved when it is this many milliseconds newer, to spare the database some writes. */
@@ -62,15 +63,7 @@ export class Sessions {
       })
       .from(session)
       .innerJoin(account, eq(account.id, session.accountId))
-      .leftJoin(
-        roleGrant,
-        and(
-          eq(roleGrant.accountId, account.id),
-          isNull(roleGrant.withdrawnAt),
-          lte(roleGrant.startsOn, today),
-          or(isNull(roleGrant.endsOn), gte(roleGrant.endsOn, today)),
-        ),
-      )
+      .leftJoin(roleGrant, and(eq(roleGrant.accountId, account.id), grantsInForce(today)))
       .where(
         and(
           eq(session.tokenHash, hashToken(token)),

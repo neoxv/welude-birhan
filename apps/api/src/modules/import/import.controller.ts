@@ -46,6 +46,8 @@ import { UploadFilter } from './upload.filter.ts';
 
 const BatchPath = z.object({ id: z.uuid() });
 type BatchPath = z.infer<typeof BatchPath>;
+const PersonPath = z.object({ id: z.uuid() });
+type PersonPath = z.infer<typeof PersonPath>;
 const RowPath = BatchPath.extend({ number: z.coerce.number().int().positive().max(2_000_000) });
 type RowPath = z.infer<typeof RowPath>;
 
@@ -170,7 +172,7 @@ export class ImportController {
   @Allow('import.upload', 'audit_log.view')
   @Get('origins/:id')
   @Returns(ImportOrigins)
-  origins(@Param({ schema: BatchPath }) { id }: BatchPath) {
+  origins(@Param({ schema: PersonPath }) { id }: PersonPath) {
     return this.decisions.originsOf(id);
   }
 

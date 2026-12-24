@@ -7,7 +7,7 @@ import {
   turns18,
 } from '@wbssms/shared/calendar';
 import type { StatusDecision } from '@wbssms/shared/decisions';
-import type { Category } from '@wbssms/shared/standing';
+import { type Category, isRegular } from '@wbssms/shared/standing';
 import { placeFor, withChange } from '../../platform/database/periods.ts';
 import { statusesDecided } from './decision-rules.ts';
 import type { ExistingMember } from './existing-members.ts';
@@ -47,8 +47,9 @@ export function standingOnPaper(
 ): StandingOnPaper {
   const joinedOn = member.joinedOn.date;
   const history = new History(today);
-  const isRegular = member.category === 'regular' || member.category === 'special_regular';
-  const regularFrom = isRegular ? (member.regularSince?.date ?? joinedOn) : undefined;
+  const regularFrom = isRegular(member.category)
+    ? (member.regularSince?.date ?? joinedOn)
+    : undefined;
   const cameOfAge = turns18(birthDate).latest;
   const wasChild = isMinor(birthDate, joinedOn);
 

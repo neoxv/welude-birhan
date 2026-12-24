@@ -9,6 +9,7 @@ import type {
 import { and, asc, eq, sql } from 'drizzle-orm';
 import type { User } from '../../platform/access.ts';
 import { Clock } from '../../platform/clock.ts';
+import { forChunks } from '../../platform/database/chunks.ts';
 import { Database } from '../../platform/database/database.ts';
 import { AuditTrail, changesBetween } from '../audit/index.ts';
 import { correction, record } from './tables.ts';
@@ -17,9 +18,6 @@ export type KeptRecord = typeof record.$inferSelect;
 type NewRecord = Omit<typeof record.$inferInsert, 'id' | 'status'> & {
   status: AttendanceStatus;
 };
-
-/** PostgreSQL takes at most 65,535 values in one statement. */
-const ROWS_AT_ONCE = 1_000;
 
 /** What is recorded about each person at each Session. */
 @Injectable()
@@ -123,18 +121,18 @@ export class Records {
       }),
       ...{ sectionId, isExpected },
     }));
-    for (let start = 0; start < rows.length; start += ROWS_AT_ONCE) {
-      await this.database.connection
+    await forChunks(rows, (some) =>
+      this.database.connection
         .insert(record)
-        .values(rows.slice(start, start + ROWS_AT_ONCE))
+        .values(some)
         .onConflictDoUpdate({
           target: [record.sessionId, record.personId],
           set: {
             sectionId: sql`excluded.${sql.identifier(record.sectionId.name)}`,
             isExpected: sql`excluded.${sql.identifier(record.isExpected.name)}`,
           },
-        });
-    }
+        }),
+    );
   }
 
   /** Changes or adds what is recorded about someone, and keeps what it was. Call it in a transaction. */

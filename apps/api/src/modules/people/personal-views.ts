@@ -1,9 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { isMinor } from '@wbssms/shared/calendar';
+import { isMinor, type RecordedDate } from '@wbssms/shared/calendar';
 import { Clock } from '../../platform/clock.ts';
 import { AuditTrail } from '../audit/index.ts';
 import { Family } from './family.ts';
-import type { PersonOnDay } from './people.ts';
+
+/** Someone whose details are shown. Without a birth date it is not known that they are a child. */
+interface Seen {
+  id: string;
+  birthDate?: RecordedDate | null | undefined;
+}
 
 /** Logs who looks at details that the school protects. */
 @Injectable()
@@ -20,11 +25,13 @@ export class PersonalViews {
    * family is shown as well.
    */
   async record(
-    seen: PersonOnDay | readonly PersonOnDay[],
+    seen: Seen | readonly Seen[],
     how: 'as guardian' | 'with family' = 'as guardian',
   ): Promise<void> {
     const people = [seen].flat();
-    const children = people.filter(({ birthDate }) => isMinor(birthDate, this.clock.today()));
+    const children = people.filter(({ birthDate }) =>
+      isMinor(birthDate ?? null, this.clock.today()),
+    );
     await this.audit.recordEvents(
       children.map(({ id }) => ({
         action: 'people.child_details_viewed',

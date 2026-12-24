@@ -1,14 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Access, Permission } from '@wbssms/shared/access';
-import type {
-  AttendanceStatus,
-  Correction,
-  FoundPeople,
-  NotHere,
-  Program,
-  Session,
-  SessionDetails,
-  SessionPeople,
+import {
+  type Correction,
+  type FoundPeople,
+  type NotHere,
+  type Program,
+  type Session,
+  type SessionDetails,
+  type SessionPeople,
+  hasCome,
 } from '@wbssms/shared/attendance';
 import { dateInAddisAbaba, type IsoDate } from '@wbssms/shared/calendar';
 import { Clock } from '../../platform/clock.ts';
@@ -41,8 +41,6 @@ export function ifMissing(
   if (!isInSection || !isExpected(person)) return null;
   return person.status === 'on_leave' ? 'excused' : 'absent';
 }
-
-const hasCome = (status: AttendanceStatus): boolean => status === 'present' || status === 'late';
 
 /** Someone who is expected at a Session or on record there. */
 interface PersonAt {
@@ -214,7 +212,7 @@ export class Attendees {
     access: Access,
     permission: Permission = 'sessions.run',
   ): Promise<FoundPeople> {
-    const found = await this.people.withName(name, {
+    const found = await this.people.registeredNamed(name, {
       day: dayOf(session),
       sections: access.sections(permission),
       limit: SEARCH_LIMIT + 1,

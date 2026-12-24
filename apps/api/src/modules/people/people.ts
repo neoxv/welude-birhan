@@ -26,6 +26,7 @@ import { requireAccess } from '../../platform/access.ts';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
+import { PAGE_SIZE } from '../../platform/pages.ts';
 import { isIncomplete, knownColumns, missingDetails } from './completeness.ts';
 import { NameSearch } from './name-search.ts';
 import { birthDateOf, detailsOf } from './person-details.ts';
@@ -64,8 +65,6 @@ export interface PersonalInList {
   birthDate: RecordedDate | null;
   phones: string[];
 }
-
-const PAGE_SIZE = 50;
 
 /** Any number that nothing else locks. */
 export const MERGE_LOCK = 121;
@@ -165,7 +164,7 @@ export class People {
    * The first few people with this name, or a part of it, in any spelling; the best matches first.
    * Everyone on record, whether registered or not.
    */
-  async named(name: string): Promise<PersonOnDay[]> {
+  async anyoneNamed(name: string): Promise<PersonOnDay[]> {
     const named = await this.names.find(name);
     if (!named) return [];
     const found = await this.#onDay(this.clock.today())
@@ -179,7 +178,7 @@ export class People {
    * The first Learners and Members with this name, or a part of it, in any spelling; the best matches
    * first. Leaves out people who are on record only for another person.
    */
-  async withName(
+  async registeredNamed(
     name: string,
     { day, sections, limit }: { day: IsoDate; sections: 'all' | readonly string[]; limit: number },
   ): Promise<PersonOnDay[]> {

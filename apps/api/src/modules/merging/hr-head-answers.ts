@@ -102,16 +102,16 @@ export class HrHeadAnswers {
       byTheOther: byTheOther.map((change) => change.id),
       ...{ recordedAt: this.clock.now(), recordedBy: user.id },
     });
-    for (const personId of [one, other]) {
-      await this.audit.recordChange({
+    await this.audit.recordChanges(
+      [one, other].map((personId) => ({
         action: 'merging.hr_head_answered',
         recordType: 'merging.hr_head_answer',
         recordId: id,
         personId,
         // The same whatever was asked, because Auditors may not know the standing of a person.
         changes: { answer: SENSITIVE },
-      });
-    }
+      })),
+    );
   }
 
   /** What is on record about each of these pairs. */

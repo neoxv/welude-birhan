@@ -8,7 +8,7 @@ import {
 } from '@wbssms/shared/calendar';
 import { referencesFor, StatusDecision } from '@wbssms/shared/decisions';
 import type { FormType } from '@wbssms/shared/membership';
-import type { Category, Status } from '@wbssms/shared/standing';
+import { type Category, type Status, isRegular } from '@wbssms/shared/standing';
 import { ApiError } from '../../platform/api-error.ts';
 import { placeFor } from '../../platform/database/periods.ts';
 import {
@@ -78,9 +78,6 @@ export function checkExistingMember(
 type Objecting = (field: keyof ExistingMember, error: ApiError | undefined) => void;
 type Rule = (day: IsoDate) => ApiError | undefined;
 
-const isRegular = ({ category }: ExistingMember) =>
-  category === 'regular' || category === 'special_regular';
-
 /** Nothing speaks of a decision, so the Forms led to this Status. */
 const isActiveByForm = ({ status, statusReason, statusDecision }: ExistingMember) =>
   status === 'active' && !statusReason && !statusDecision;
@@ -120,7 +117,7 @@ function checkJoining(
     .flatMap((later) => (later ? [spanOf(later).last] : []))
     .filter((end) => end >= first)
     .reduce((earliest, end) => (end < earliest ? end : earliest), today);
-  const wasRegularAtOnce = isRegular(member) && !regularSince;
+  const wasRegularAtOnce = isRegular(member.category) && !regularSince;
   // Someone who is Regular now may have joined as a child, long before the Permanent Form.
   const type = wasRegularAtOnce ? 'permanent' : beganWith[category];
   // Whoever is Active by the Form with which they joined has been so since that day.
@@ -149,7 +146,7 @@ function checkCategory(
   today: IsoDate,
   object: Objecting,
 ): void {
-  if (isRegular(member)) {
+  if (isRegular(member.category)) {
     const { regularSince, joinedOn, status, statusSince } = member;
     // Nobody becomes Regular after they have left. Both may lie in the same year.
     const left = status === 'terminated' && statusSince ? spanOf(statusSince).last : today;
@@ -230,7 +227,7 @@ function checkStatus(
   }
   const isFirstProbation =
     status === 'probation' &&
-    (category === 'candidate' || (isRegular(member) && member.churchEducation));
+    (category === 'candidate' || (isRegular(member.category) && member.churchEducation));
   if (status === 'active' || isFirstProbation) return;
 
   // Any other Status comes from a decision, and needs what a decision would need today.

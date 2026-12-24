@@ -12,7 +12,7 @@ import { Database } from '../../platform/database/database.ts';
 import { isReplaced, type Period, withoutPlans } from '../../platform/database/periods.ts';
 import { SectionMoves } from '../people/index.ts';
 import { Memberships } from './memberships.ts';
-import { Periods } from './periods.ts';
+import { Periods, isByAge } from './periods.ts';
 import { calledOff, decision, form } from './tables.ts';
 
 /** How the Status, Category and Section of a person went on from one day to the next. */
@@ -81,14 +81,16 @@ export class Timelines {
     const statuses = visible(await this.periods.statuses(membershipId));
     const categories = visible(await this.periods.categories(membershipId));
     return [
-      ...statuses.map((period) => ({ ...period, kind: 'status' as const, value: period.status })),
+      ...statuses.map((period) => ({
+        ...period,
+        ...{ kind: 'status' as const, value: period.status, cameOfAge: false },
+      })),
       ...categories.map((period) => ({
         ...period,
-        ...{ kind: 'category' as const, value: period.category },
+        ...{ kind: 'category' as const, value: period.category, cameOfAge: isByAge(period) },
       })),
     ].flatMap((period, _, all) => {
-      const { kind, value, changeId, formId, decisionId, replacedBy } = period;
-      const cameOfAge = kind === 'category' && !formId && !decisionId;
+      const { kind, value, cameOfAge, changeId, formId, decisionId, replacedBy } = period;
       const isAutomatic =
         cameOfAge ||
         all.some(

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
+import { hasCome } from '@wbssms/shared/attendance';
 import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { Database } from '../../platform/database/database.ts';
 import type { KeptRecord } from './records.ts';
@@ -99,5 +100,5 @@ const CAME = 2;
 /** How much a record says: that someone came, that they did not, or nothing. */
 function weight({ status }: KeptRecord): number {
   if (status === null) return 0;
-  return status === 'present' || status === 'late' ? CAME : 1;
+  return hasCome(status) ? CAME : 1;
 }

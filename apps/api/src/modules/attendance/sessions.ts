@@ -162,8 +162,8 @@ export class Sessions {
     }));
     return this.database.transaction(async () => {
       await this.#insert(created);
-      for (const { id, startsAt } of created) {
-        await this.audit.recordChange({
+      await this.audit.recordChanges(
+        created.map(({ id, startsAt }) => ({
           action: 'attendance.session_created',
           recordType: 'attendance.session',
           recordId: id,
@@ -172,8 +172,8 @@ export class Sessions {
             { programId, startsAt: startsAt.toISOString(), location },
             { sensitive: [] },
           ),
-        });
-      }
+        })),
+      );
       return this.#select(
         inArray(
           session.id,

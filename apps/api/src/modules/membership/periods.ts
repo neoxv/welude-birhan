@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { daysAfter, type IsoDate } from '@wbssms/shared/calendar';
 import type { Category, Status } from '@wbssms/shared/standing';
-import { asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
 import {
@@ -41,8 +41,19 @@ export type NewStatuses = readonly [NewStatus, ...NewStatus[]];
  * Whether the person became a Candidate by turning 18. No paper says so, and it holds only for someone
  * who was still a Member then.
  */
-export const isByAge = ({ category, formId, decisionId }: CategoryPeriod): boolean =>
+export const isByAge = ({
+  category,
+  formId,
+  decisionId,
+}: Pick<CategoryPeriod, 'category' | 'formId' | 'decisionId'>): boolean =>
   category === 'candidate' && !formId && !decisionId;
+
+/** The same in a query of `category_period`. */
+export const areByAge = and(
+  eq(categoryPeriod.category, 'candidate'),
+  isNull(categoryPeriod.formId),
+  isNull(categoryPeriod.decisionId),
+)!;
 
 /** Whether the person turned 18 as a Member after this day, on which they had left as it turns out. */
 export const isTakenBackBy = (period: CategoryPeriod, leftOn: IsoDate): boolean =>

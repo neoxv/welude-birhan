@@ -16,12 +16,11 @@ import { alias } from 'drizzle-orm/pg-core';
 import { Clock } from '../../platform/clock.ts';
 import { coversDay } from '../../platform/database/covers-day.ts';
 import { Database } from '../../platform/database/database.ts';
+import { pageOf } from '../../platform/pages.ts';
 import { People, PeopleByAge, type PersonOnDay } from '../people/index.ts';
 import { fitsCategory, youngBornAfter } from './form-rules.ts';
 import { Memberships } from './memberships.ts';
 import { membership, statusPeriod } from './tables.ts';
-
-const PAGE_SIZE = 50;
 
 /** Those who still owe a Permanent Form. */
 const BEFORE_REGULAR: readonly Category[] = ['child', 'candidate'];
@@ -175,9 +174,3 @@ type KnownPerson = PersonOnDay & { birthDate: NonNullable<PersonOnDay['birthDate
 /** Whether only an officer can say that this Member is 18. */
 const needsReview = ({ category, birthDate }: KnownPerson): boolean =>
   category === 'child' && isApproximate(birthDate);
-
-const pageOf = <T>(all: readonly T[], page: number) => ({
-  items: all.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
-  total: all.length,
-  pageSize: PAGE_SIZE,
-});

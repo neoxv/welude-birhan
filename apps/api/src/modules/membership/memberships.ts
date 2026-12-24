@@ -27,7 +27,7 @@ import {
 } from './form-rules.ts';
 import { evidenceIn } from './evidence.ts';
 import { MemberNumbers } from './member-numbers.ts';
-import { isByAge, Periods } from './periods.ts';
+import { isByAge, Periods, areByAge } from './periods.ts';
 import {
   categoryPeriod,
   decision,
@@ -200,15 +200,7 @@ export class Memberships {
       .select({ personId: membership.personId })
       .from(membership)
       .innerJoin(categoryPeriod, joinedOnDay(categoryPeriod, this.clock.today()))
-      .where(
-        and(
-          inArray(membership.personId, personIds),
-          isNull(membership.mergedInto),
-          eq(categoryPeriod.category, 'candidate'),
-          isNull(categoryPeriod.formId),
-          isNull(categoryPeriod.decisionId),
-        ),
-      );
+      .where(and(inArray(membership.personId, personIds), isNull(membership.mergedInto), areByAge));
     return new Set(found.map(({ personId }) => personId));
   }
 

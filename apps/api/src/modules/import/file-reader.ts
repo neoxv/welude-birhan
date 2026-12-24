@@ -1,19 +1,14 @@
-import { Worker } from 'node:worker_threads';
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import type { ApiErrorBody } from '@wbssms/shared/errors';
 import { ApiError } from '../../platform/api-error.ts';
+import { runInWorker, WorkerFailure, workerBeside } from '../../platform/worker.ts';
 import type { PeopleSheet, Template } from './people-sheet.ts';
 import type { Answer, Job } from './reading.worker.ts';
 import type { FileProblem } from './workbook.ts';
 
-/** TypeScript during development and in tests, JavaScript once it is built. */
-const PROGRAM = new URL(
-  import.meta.url.endsWith('.ts') ? './reading.worker.ts' : './reading.worker.js',
-  import.meta.url,
-);
+const PROGRAM = workerBeside(import.meta.url, 'reading.worker');
 /** A full template of 5,000 rows takes about a second, and several on a slow or busy computer. */
-const TIME_LIMIT = 10_000;
-const MEMORY_LIMIT_MB = 384;
+const LIMITS = { time: 10_000, memoryMb: 384 };
 const FILES_AT_ONCE = 2;
 
 /**
@@ -43,28 +38,14 @@ export class FileReader {
     throw refusalOf(answer.problem, answer.fields);
   }
 
-  #run(job: Job): Promise<Answer> {
-    return new Promise((resolve) => {
-      const worker = new Worker(PROGRAM, {
-        workerData: job,
-        resourceLimits: { maxOldGenerationSizeMb: MEMORY_LIMIT_MB },
-        // Nothing about the server is of use to it.
-        env: {},
-      });
-      const answer = (value: Answer) => {
-        clearTimeout(timer);
-        resolve(value);
-        void worker.terminate();
-      };
-      const giveUp = (reason: string) => {
-        this.#logger.warn(`Gave up reading a file: ${reason}`);
-        answer({ problem: 'too_large', fields: undefined });
-      };
-      const timer = setTimeout(() => giveUp('it took too long'), TIME_LIMIT);
-      worker.on('message', answer);
-      // Only the code, because the message could repeat what is in the file.
-      worker.on('error', (error) => giveUp((error as NodeJS.ErrnoException).code ?? error.name));
-    });
+  async #run(job: Job): Promise<Answer> {
+    try {
+      return await runInWorker<Answer>(PROGRAM, job, LIMITS);
+    } catch (error) {
+      if (!(error instanceof WorkerFailure)) throw error;
+      this.#logger.warn(`Gave up reading a file: ${error.message}`);
+      return { problem: 'too_large', fields: undefined };
+    }
   }
 }
 

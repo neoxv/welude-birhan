@@ -18,17 +18,21 @@ export const Attendance = z.object({
 });
 export type Attendance = z.infer<typeof Attendance>;
 
+type Expected = Pick<Attendance, 'present' | 'late' | 'absent'>;
+
 /**
- * The attendance rate in whole percent: of the times that someone was expected and not excused, how
- * often they came, late or not. Null if there was no such time, which is not the same as 0%.
+ * The attendance rate in percent: of the times that someone was expected and not excused, how often
+ * they came, late or not. Null if there was no such time, which is not the same as 0%.
  */
-export function attendanceRate({
-  present,
-  late,
-  absent,
-}: Pick<Attendance, 'present' | 'late' | 'absent'>): number | null {
+export function exactAttendanceRate({ present, late, absent }: Expected): number | null {
   const counted = present + late + absent;
-  return counted === 0 ? null : Math.round((100 * (present + late)) / counted);
+  return counted === 0 ? null : (100 * (present + late)) / counted;
+}
+
+/** The same in whole percent, which is what people see. */
+export function attendanceRate(attendance: Expected): number | null {
+  const rate = exactAttendanceRate(attendance);
+  return rate === null ? null : Math.round(rate);
 }
 
 /** Which Sessions and which people a report on attendance is about. Both days are included. */

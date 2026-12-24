@@ -21,6 +21,10 @@ export const Programs = z.object({ items: z.array(Program) });
 /** How someone was at a Session. The first two came; the others are filled in when it closes. */
 export const AttendanceStatus = z.enum(['present', 'late', 'excused', 'absent']);
 export type AttendanceStatus = z.infer<typeof AttendanceStatus>;
+/** Whether someone came, late or not. */
+export const hasCome = (
+  status: AttendanceStatus | null | undefined,
+): status is 'present' | 'late' => status === 'present' || status === 'late';
 /** What someone is who was expected and did not come. */
 export const NotHere = AttendanceStatus.extract(['excused', 'absent']);
 export type NotHere = z.infer<typeof NotHere>;

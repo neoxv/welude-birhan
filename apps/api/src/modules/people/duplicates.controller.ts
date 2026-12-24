@@ -1,17 +1,17 @@
 import { Body, Controller, HttpStatus, Inject, Param, Post } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { Access } from '@wbssms/shared/access';
-import { isMinor, recordBirth } from '@wbssms/shared/calendar';
+import { recordBirth } from '@wbssms/shared/calendar';
 import { DuplicateSearch, PossibleDuplicates, SamePerson } from '@wbssms/shared/duplicates';
 import { z } from 'zod';
 import { AllowInSection, CurrentAccess } from '../../platform/access.ts';
 import { Clock } from '../../platform/clock.ts';
 import { Refuses, Returns, ReturnsNothing } from '../../platform/contract.ts';
-import { AuditTrail } from '../audit/index.ts';
 import { Duplicates } from './duplicates.ts';
 import { Family } from './family.ts';
 import { reasonsBetween } from './known-people.ts';
 import { People } from './people.ts';
+import { PersonalViews } from './personal-views.ts';
 
 const PersonPath = z.object({ id: z.uuid() });
 
@@ -23,7 +23,7 @@ export class DuplicatesController {
     @Inject(Family) private readonly family: Family,
     @Inject(People) private readonly people: People,
     @Inject(Clock) private readonly clock: Clock,
-    @Inject(AuditTrail) private readonly audit: AuditTrail,
+    @Inject(PersonalViews) private readonly views: PersonalViews,
   ) {}
 
   /**
@@ -50,17 +50,7 @@ export class DuplicatesController {
       birthDate: (typed.birthDate && recordBirth(typed.birthDate, today)) ?? null,
     };
     const items = await this.duplicates.find(someone, this.family.reach(as, access), onRecordAs);
-    for (const { id, birthDate } of items) {
-      if (isMinor(birthDate ?? null, today)) {
-        await this.audit.recordEvent({
-          action: 'people.child_details_viewed',
-          recordType: 'people.person',
-          recordId: id,
-          personId: id,
-        });
-      }
-      await this.family.recordGuardianView(id, 'with family');
-    }
+    await this.views.record(items, 'with family');
     const newGuardian = guardian && {
       ...guardian,
       birthDate: null,
