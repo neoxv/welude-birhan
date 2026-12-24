@@ -1,3 +1,9 @@
 /** The public interface of the attendance module: everything other modules may use. */
 export { AttendanceModule as default } from './attendance.module.ts';
 export { AttendanceMerge } from './merge.ts';
+export {
+  type AttendanceAsked,
+  AttendanceFigures,
+  type PersonFigures,
+  type SessionFigures,
+} from './attendance-figures.ts';

@@ -1,0 +1,101 @@
+{
+  "title": "Attendance",
+  "about": "Who comes to the Sessions and who stays away, by person, Session, Section and Program.",
+  "sections": "This report is about the people of {{sections}}, on the days on which they belonged there.",
+  "period": {
+    "label": "Period",
+    "how": "How to choose the period",
+    "calendar": "Month or year",
+    "other": "Other days",
+    "month": "Month",
+    "wholeYear": "The whole year",
+    "year": "Year",
+    "from": "First day",
+    "to": "Last day",
+    "days": "{{from}} to {{to}}",
+    "show": "Show this period",
+    "missing": "Enter this day",
+    "inFuture": "A report is about today or a day in the past.",
+    "backwards": "The last day is before the first day.",
+    "explanation": "Both days are included. A Session counts on the day on which it begins, also if it goes on all night."
+  },
+  "filters": {
+    "allPrograms": "All Programs",
+    "allSections": "All Sections",
+    "sectionHint": "The Section to which people belonged on the day of each Session."
+  },
+  "numbers": {
+    "present": "Present",
+    "late": "Late",
+    "excused": "Excused",
+    "absent": "Absent",
+    "rate": "Rate in %",
+    "visits": "Came as a guest",
+    "percent": "{{rate}}%",
+    "noRate": "No data"
+  },
+  "rate": {
+    "title": "How the attendance rate is calculated",
+    "explanation": "The rate is how often people came, of the times they were expected: Present and Late, divided by Present, Late and Absent. Excused is left out.",
+    "late": "Late counts as having come.",
+    "excused": "Excused, for whoever was On Leave, neither lowers nor raises the rate.",
+    "expected": "Learners and Members are expected at the Programs for their Section, and Suspended Members too. Terminated, Special Regular and Honorary Members are not.",
+    "guest": "Whoever comes without being expected, such as to an open Program or to that of another Section, is counted as a guest. That has no part in the rate.",
+    "closed": "Only closed Sessions count, with all corrections. One that is still open, or was never opened, does not.",
+    "noData": "Without any time that counts there is no rate, which is not the same as 0%.",
+    "missed": "Absent in a row is how often someone was Absent since they last came as expected, by the end of the period. Excused Sessions are passed over."
+  },
+  "summary": {
+    "title": "Summary",
+    "rate": "Attendance rate"
+  },
+  "lists": "Lists",
+  "people": {
+    "title": "People",
+    "missedInARow": "Absent in a row",
+    "lastCameOn": "Last came",
+    "everyone": "Everyone",
+    "atLeast": "At least {{count}} times",
+    "missedHint": "Whoever was expected less often is not found.",
+    "order": "Order",
+    "orders": {
+      "name": "By name",
+      "rate": "Lowest rate first"
+    },
+    "none": "Nobody was found.",
+    "standing": "Section and Status are those of the last day of the period, or of the last day here for someone who has moved to another Section."
+  },
+  "sessions": {
+    "title": "Sessions",
+    "count_one": "{{count}} closed Session",
+    "count_other": "{{count}} closed Sessions",
+    "none": "There was no closed Session in this period."
+  },
+  "save": {
+    "people": "The people",
+    "sessions": "The Sessions"
+  },
+  "history": {
+    "title": "Attendance",
+    "limited": "Only Sessions on days on which the person belonged to your Section are shown.",
+    "none": "Nothing is recorded about this person in this period.",
+    "asGuest": "{{status}}, as a guest",
+    "never": "Not in this period"
+  },
+  "school": {
+    "title": "Attendance of the school",
+    "about": "How often people came, by month, without names. Only Locked Sessions of months that are over are counted, because those numbers no longer change.",
+    "counted": "What is counted",
+    "month": "Month",
+    "year": "Year",
+    "show": "Show this year",
+    "came": "Came",
+    "didNotCome": "Did not come",
+    "few": "Too few people",
+    "none": "No month of this year is over yet.",
+    "together": "Did not come is one number, because telling Absent from Excused would tell who was On Leave. With fewer than 10 people expected in a month, it is left out, also from the total. So no attendance rate is shown here."
+  },
+  "errors": {
+    "ends_before_start": "The last day is before the first day. Check the period."
+  }
+}
