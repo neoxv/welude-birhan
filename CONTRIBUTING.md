@@ -305,7 +305,11 @@ await this.memberships.file(personId, form, access, { joinedOn }); // for an imp
 - `MemberNumbers.issue` locks the count of a letter and year until the transaction ends, so registrations with the same letter wait for each other. Call it late and do nothing slow after it. Whoever issues many in one transaction locks the people first and goes by letter and year, or two such transactions can block each other.
 - When a count is used up, `issue` refuses with `membership.numbers_used_up` until more digits are allowed.
 
-**Turning 18.** `ComingOfAge` makes a Child a Candidate as a daily job, from the 18th Ethiopian birthday on, and leaves the Status alone. It leaves out whoever is Terminated; someone readmitted later is a Candidate from the day of coming back. It never changes someone whose birth date is approximate. The source of the new Category is `'age'`: no Form and no decision, which is how the timeline knows. What is planned for later stays planned. Whoever corrects a birth date or imports a Child has nothing to call: the next run finds them.
+**Turning 18.** `ComingOfAge` makes a Child a Candidate as a daily job, from the 18th Ethiopian birthday on, and leaves the Status alone. It leaves out whoever is Terminated; someone readmitted later is a Candidate from the day of coming back. A termination or a return that is still to come changes nothing: until then the person is here. It never changes someone whose birth date is approximate. The source of the new Category is `'age'`: no Form and no decision, which is how the timeline knows. What is planned for later stays planned. Whoever corrects a birth date or imports a Child has nothing to call: the next run finds them.
+
+No paper says that someone turned 18, so the change does not stop a Termination from before it, which may reach the school later. Such a Termination takes the place of the change (`undoComingOfAge`), and HR Officers and HR Heads still see the change on the timeline. If the person is readmitted, they become a Candidate again by the same rules.
+
+The Category on the day of a readmission decides what follows a Probation with a last day. Someone who had left as a Child is still one on that day, even if they are 18 by now. So they become Active after the last day by themselves, although the job makes them a Candidate meanwhile, while someone who had left as a Candidate stays on Probation until the Permanent Form. Both are on the list "Turned 18" until then.
 
 **The follow-up lists** in `follow-up.ts` are worked out for today whenever they are asked for. Each has a permission of its own, `follow_up.…`, for the role that acts on it. To show one to another role, add the permission to that role in `access.ts`; the menu, the page and the home page follow.
 
@@ -330,7 +334,7 @@ An HR Head records what was decided on paper with `POST /api/people/:id/decision
 - Not before a change of the same kind that has begun, because that one was decided on what was so then. The day of that change itself is possible: the change then covers no day, but stays on record.
 - A change that is still to come gives way for good to one for an earlier day. The page says so first.
 - What follows by itself, such as Active after a leave, is part of the same change. So an early return, or a suspension during a leave, replaces both. After the suspension the leave does not go on; it can be recorded again.
-- Status and Category do not wait for each other, because paper arrives late: a leave can be recorded from before a later Form. But a Termination cannot be from before the last change of Category, and no Form makes anyone Regular on a day on which they are Terminated.
+- Status and Category do not wait for each other, because paper arrives late: a leave can be recorded from before a later Form. But a Termination cannot be from before the last change of Category that a Form or a decision led to, and no Form makes anyone Regular on a day on which they are Terminated.
 - Attendance has no say. Someone who is Terminated from last month may have been recorded as Present since. No decision alters what is recorded about a Session.
 - A Form filed for an existing Member, also by an import, follows the same rule. It is a change of the day on which it is filed, even if Active follows only when a fixed Probation is over. It leaves what is planned for later as it is.
 

@@ -143,7 +143,7 @@ export const PossibleDecisions = z.object({
   sections: z.array(z.uuid()),
   /** The first day that a decision of each kind can have. Null if there can be none. */
   earliest: dayOfEach,
-  /** The first day of a Termination, which must not be before the last change of Category. */
+  /** The first day of a Termination: not before a Form or a decision that changed the Category. */
   earliestTermination: IsoDate.nullable(),
   /** The first day of a change that is still to come and would be replaced. Null if there is none. */
   replaces: dayOfEach,
