@@ -231,7 +231,7 @@ export function minorsBornFrom(
 }
 
 /** The first and the last day that a recorded date may stand for. */
-function spanOf({ date, precision }: RecordedDate): { first: IsoDate; last: IsoDate } {
+export function spanOf({ date, precision }: RecordedDate): { first: IsoDate; last: IsoDate } {
   if (precision === 'day') return { first: date, last: date };
   if (precision === 'age') return { first: date, last: dateOf(dayNumberOf(date) + HALF_A_YEAR) };
   const isGregorian = date.endsWith(gregorianMiddle[precision]);

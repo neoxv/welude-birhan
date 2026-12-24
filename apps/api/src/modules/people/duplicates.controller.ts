@@ -11,6 +11,7 @@ import { AuditTrail } from '../audit/index.ts';
 import { Duplicates } from './duplicates.ts';
 import { Family } from './family.ts';
 import { reasonsBetween } from './known-people.ts';
+import { People } from './people.ts';
 
 const PersonPath = z.object({ id: z.uuid() });
 
@@ -20,6 +21,7 @@ export class DuplicatesController {
   constructor(
     @Inject(Duplicates) private readonly duplicates: Duplicates,
     @Inject(Family) private readonly family: Family,
+    @Inject(People) private readonly people: People,
     @Inject(Clock) private readonly clock: Clock,
     @Inject(AuditTrail) private readonly audit: AuditTrail,
   ) {}
@@ -31,20 +33,23 @@ export class DuplicatesController {
   @AllowInSection('people.register', 'personal_details.edit')
   @Post('search')
   @Returns(PossibleDuplicates)
+  @Refuses(HttpStatus.NOT_FOUND, 'There is nobody with the id in onRecordAs')
   async search(
     @CurrentAccess() access: Access,
-    @Body({ schema: DuplicateSearch }) { as, guardianId, guardian, ...search }: DuplicateSearch,
+    @Body({ schema: DuplicateSearch }) search: DuplicateSearch,
   ): Promise<PossibleDuplicates> {
+    const { as, guardianId, guardian, onRecordAs, ...typed } = search;
     const today = this.clock.today();
+    if (onRecordAs) await this.people.requireFor(access, 'people.register', onRecordAs);
     const guardianPhones = guardianId
       ? await this.family.phonesOfChosen(guardianId, access)
-      : search.guardianPhones;
+      : typed.guardianPhones;
     const someone = {
-      ...search,
+      ...typed,
       guardianPhones,
-      birthDate: (search.birthDate && recordBirth(search.birthDate, today)) ?? null,
+      birthDate: (typed.birthDate && recordBirth(typed.birthDate, today)) ?? null,
     };
-    const items = await this.duplicates.find(someone, this.family.reach(as, access));
+    const items = await this.duplicates.find(someone, this.family.reach(as, access), onRecordAs);
     for (const { id, birthDate } of items) {
       if (isMinor(birthDate ?? null, today)) {
         await this.audit.recordEvent({
@@ -59,7 +64,7 @@ export class DuplicatesController {
     const newGuardian = guardian && {
       ...guardian,
       birthDate: null,
-      phones: search.guardianPhones,
+      phones: typed.guardianPhones,
       guardianPhones: [],
     };
     return { items, guardianReasons: newGuardian ? reasonsBetween(someone, newGuardian) : [] };

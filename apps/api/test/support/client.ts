@@ -22,6 +22,13 @@ export class TestClient {
   patch = (path: string, body?: unknown) => this.request('PATCH', path, body);
   delete = (path: string, body?: unknown) => this.request('DELETE', path, body);
 
+  /** Sends a file the way a form does. */
+  upload(path: string, file: Uint8Array, name = 'people.xlsx'): Promise<TestResponse> {
+    const form = new FormData();
+    form.append('file', new Blob([new Uint8Array(file)]), name);
+    return this.request('POST', path, form);
+  }
+
   /** A second browser holding the same cookies, for example a copy of a stolen session. */
   copy(): TestClient {
     const copy = new TestClient(this.#url);
@@ -39,11 +46,12 @@ export class TestClient {
     if (this.#cookies.size > 0) {
       headers.set('cookie', [...this.#cookies].map((cookie) => cookie.join('=')).join('; '));
     }
-    if (body !== undefined) headers.set('content-type', 'application/json');
+    const isForm = body instanceof FormData;
+    if (body !== undefined && !isForm) headers.set('content-type', 'application/json');
     const response = await fetch(new URL(path, this.#url), {
       method,
       headers,
-      ...(body !== undefined && { body: JSON.stringify(body) }),
+      ...(body !== undefined && { body: isForm ? body : JSON.stringify(body) }),
     });
     for (const cookie of response.headers.getSetCookie()) {
       const [pair = ''] = cookie.split(';');
@@ -58,5 +66,5 @@ export class TestClient {
 function bodyOf(response: Response): Promise<unknown> {
   const type = response.headers.get('content-type') ?? '';
   if (type.includes('application/json')) return response.json();
-  return type.startsWith('application/pdf') ? response.bytes() : response.text();
+  return /^application\/(pdf|vnd)/.test(type) ? response.bytes() : response.text();
 }

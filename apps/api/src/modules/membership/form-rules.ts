@@ -11,6 +11,9 @@ import type { NewStatuses } from './periods.ts';
 const TRANSFER_MONTHS = 3;
 const CLERGY_MONTHS = 6;
 
+/** What the rules need to know about someone who files a Form. */
+export type Applicant = Pick<PersonOnDay, 'birthDate' | 'isLearner' | 'category' | 'status'>;
+
 /**
  * Why this person cannot file such a Form on that day, or undefined if they can. The age is that of
  * the estimate if the birth date is approximate, except that someone counts as a child until they
@@ -18,7 +21,7 @@ const CLERGY_MONTHS = 6;
  */
 export function objectionTo(
   type: FormType,
-  { birthDate, isLearner, category, status }: PersonOnDay,
+  { birthDate, isLearner, category, status }: Applicant,
   day: IsoDate,
 ): ApiError | undefined {
   if (!birthDate || !(isLearner || category)) {
@@ -70,6 +73,14 @@ export function objectionTo(
   }
   return undefined;
 }
+
+/** Why someone without a Section cannot become a Member. */
+export const sectionNeeded = () =>
+  new ApiError(
+    HttpStatus.CONFLICT,
+    'membership.section_needed',
+    'The Member Number begins with the letter of a Section, and no Section has this age',
+  );
 
 export const categoryFrom: Record<FormType, Category> = {
   child: 'child',

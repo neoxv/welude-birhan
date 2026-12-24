@@ -70,9 +70,11 @@ export const Address = z.object({
 });
 export type Address = z.infer<typeof Address>;
 
+export const MAX_PHONES = 5;
+
 export const ContactDetails = z.object({
   /** The first is the one to call. */
-  phones: z.array(PhoneNumber).max(5),
+  phones: z.array(PhoneNumber).max(MAX_PHONES),
   address: Address.prefault({}),
   /** Whom to call if something happens. */
   emergencyContact: optional(z.object({ name: PersonName, phone: PhoneNumber })),
@@ -141,6 +143,12 @@ export const NewPerson = Names.extend({
   work: WorkDetails.prefault({}),
   family: NewFamily.prefault({}),
   notDuplicateOf: NotDuplicateOf,
+  /**
+   * Someone on record only for another person, such as a guardian, who is registered now and stays
+   * the same person. Names and details on record already stay as they are, whatever is sent; only
+   * what is missing is added, and further phones.
+   */
+  onRecordAs: z.uuid().optional(),
 });
 export type NewPerson = z.infer<typeof NewPerson>;
 

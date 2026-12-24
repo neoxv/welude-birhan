@@ -19,9 +19,11 @@ import { Database } from '../../platform/database/database.ts';
 import { violates } from '../../platform/database/violation.ts';
 import { AuditTrail, changesBetween } from '../audit/index.ts';
 import { Lists } from '../settings/index.ts';
-import { knownColumns, missingDetails } from './completeness.ts';
+import { knownColumns } from './completeness.ts';
 import { Duplicates, type Reach } from './duplicates.ts';
-import { byName, nameBegins, OFFERED, People } from './people.ts';
+import { lackingEssentials, requireGivenBy, requireGiver } from './newcomer-rules.ts';
+import { NameSearch } from './name-search.ts';
+import { byName, OFFERED, People } from './people.ts';
 import { birthDateOf, changesOf, columnsOfRelative } from './person-details.ts';
 import { covers } from './section-periods.ts';
 import { consent, familyTie, person, sectionPeriod } from './tables.ts';
@@ -30,6 +32,8 @@ type Tie = Pick<
   typeof familyTie.$inferSelect,
   'id' | 'personId' | 'relativeId' | 'relationshipId' | 'isPrimaryGuardian'
 >;
+
+class ConnectedMeanwhile extends Error {}
 
 /** Who is related to whom, who is responsible for a child, and what those adults agreed to. */
 @Injectable()
@@ -41,6 +45,7 @@ export class Family {
     @Inject(Lists) private readonly lists: Lists,
     @Inject(People) private readonly people: People,
     @Inject(Duplicates) private readonly duplicates: Duplicates,
+    @Inject(NameSearch) private readonly names: NameSearch,
   ) {}
 
   /**
@@ -135,27 +140,32 @@ export class Family {
   }
 
   /**
-   * People with this name whom the user may choose as a relative, ordered by name. Showing the phone
-   * of a child's guardian is logged, like any view of one.
+   * People with this name whom the user may choose as a relative, the best matches first. Of the
+   * parents and guardians outside the user's Sections it tells only names and phones, as a family
+   * does. Showing the phone of a child's guardian is logged, like any view of one.
    */
   async candidates(name: string, access: Access): Promise<Relatives> {
     const day = this.clock.today();
+    const named = await this.names.find(name);
+    if (!named) return { items: [] };
     const found = await this.database.connection
       .select({ id: person.id, phones: person.phones })
       .from(person)
       .leftJoin(sectionPeriod, and(eq(sectionPeriod.personId, person.id), covers(day)))
-      .where(and(nameBegins(name), await this.#withinReach(access)))
-      .orderBy(...byName)
+      .where(and(named.matches, await this.#withinReach(access)))
+      .orderBy(named.distance, ...byName)
       .limit(OFFERED);
     const people = await this.people.byIds(found.map(({ id }) => id));
     const items = found.map(({ id, phones }) => {
-      const summary = people.get(id)!;
-      return { ...summary, phones: isMinor(summary.birthDate, day) ? [] : phones };
+      const { givenName, fatherName, grandfatherName, sectionId, birthDate } = people.get(id)!;
+      return {
+        ...{ id, givenName, fatherName, grandfatherName },
+        sectionId: access.may('basic_details.view', { sectionId }) ? sectionId : null,
+        phones: isMinor(birthDate, day) ? [] : phones,
+      };
     });
-    for (const item of items) {
-      if (item.phones.length > 0 && access.may('personal_details.view', item)) {
-        await this.recordGuardianView(item.id, 'as guardian');
-      }
+    for (const { id, phones: shown } of items) {
+      if (shown.length > 0) await this.recordGuardianView(id, 'as guardian');
     }
     return { items };
   }
@@ -165,6 +175,7 @@ export class Family {
    * the transaction that records them.
    */
   async begin(personId: string, family: NewFamily, access: Access): Promise<string | undefined> {
+    requireGiver(family);
     let guardianId: string | undefined;
     const { guardian, consent: given } = family;
     if (guardian) {
@@ -175,13 +186,6 @@ export class Family {
         access,
       );
       if (given) await this.#saveConsent(personId, guardianId, given);
-    } else if (given) {
-      throw new ApiError(
-        HttpStatus.BAD_REQUEST,
-        'family.not_responsible',
-        'Consent needs a guardian who gives it',
-        [{ path: 'family.guardian', message: 'must be there' }],
-      );
     }
     await this.requireEssentials(personId);
     return guardianId;
@@ -323,22 +327,83 @@ export class Family {
       .select(knownColumns)
       .from(person)
       .where(eq(person.id, personId));
-    const missing = missingDetails(known!, this.clock.today());
-    if (missing.includes('primaryGuardian')) {
+    const [lacking] = lackingEssentials(known!, this.clock.today());
+    if (lacking) throw lacking;
+  }
+
+  /**
+   * Refuses the request if someone looks after others and is not an adult. Call it in the transaction
+   * that records a birth date for someone who had none, once the person is locked.
+   */
+  async requireAdultIfResponsible(personId: string): Promise<void> {
+    const { birthDate } = await this.people.require(personId);
+    if (!isMinor(birthDate, this.clock.today())) return;
+    if ((await this.#lookedAfterBy(personId)).length === 0) return;
+    throw new ApiError(
+      HttpStatus.BAD_REQUEST,
+      'family.guardian_too_young',
+      'The person is a parent or guardian, who must be 18 or older',
+      [{ path: 'personal.birthDate', message: 'must be that of an adult' }],
+    );
+  }
+
+  /**
+   * Makes changes to this person, and to anyone connected with them, wait for the end of the
+   * transaction. Call it before reading what a change to their birth date or phones depends on. If
+   * the change is to connect them with someone else on record, say so with `others`.
+   */
+  async lockWithRelatives(personId: string, ...others: string[]): Promise<void> {
+    const around = async () => {
+      const ties = await this.#tiesOf(personId);
+      return [personId, ...others, ...ties.flatMap((tie) => [tie.personId, tie.relativeId])];
+    };
+    for (let ids = await around(); ; ids = await around()) {
+      try {
+        // Locks are given back when the part of a transaction in which they were taken fails.
+        await this.database.transaction(async () => {
+          await this.#lock(...ids);
+          // Someone may have been connected while this waited. To lock them as well would be out of
+          // order, so begin again. Once the person is locked, nobody else can be connected.
+          if ((await around()).some((id) => !ids.includes(id))) throw new ConnectedMeanwhile();
+        });
+        return;
+      } catch (error) {
+        if (!(error instanceof ConnectedMeanwhile)) throw error;
+      }
+    }
+  }
+
+  /**
+   * Refuses a change to someone's birth date or phones that does not fit what they are to others: a
+   * parent or guardian stays an adult, and everyone keeps their essentials. Call it once the change
+   * is made, in its transaction, which began with `lockWithRelatives`.
+   */
+  async requireFitting(personId: string): Promise<void> {
+    const { birthDate } = await this.people.require(personId);
+    const lookedAfter = await this.#lookedAfterBy(personId);
+    if (lookedAfter.length > 0 && isMinor(birthDate, this.clock.today())) {
       throw new ApiError(
         HttpStatus.BAD_REQUEST,
-        'family.guardian_required',
-        'Someone under 18 needs a primary guardian',
-        [{ path: 'family.guardian', message: 'must be there' }],
+        'family.guardian_under_18',
+        'The person is on record as a parent or guardian, who must be 18 or older',
+        [{ path: 'changes.birthDate', message: 'must be that of an adult' }],
       );
     }
-    if (known!.learnerFrom && known!.phones.length === 0 && !known!.guardianPhone) {
-      throw new ApiError(
-        HttpStatus.BAD_REQUEST,
-        'family.phone_missing',
-        'One phone is needed, of the person or of the guardian',
-        [{ path: 'contact.phones.0', message: 'must be there' }],
-      );
+    await this.requireEssentials(personId);
+    for (const tie of lookedAfter) {
+      if (!tie.isPrimaryGuardian) continue;
+      try {
+        await this.requireEssentials(tie.personId);
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.code !== 'family.phone_missing') throw error;
+        // What is missing is a detail of someone else than the person who is being changed.
+        throw new ApiError(
+          HttpStatus.BAD_REQUEST,
+          'family.phone_of_guardian',
+          'Someone whose primary guardian this is has no other phone',
+          [{ path: 'changes.phones.0', message: 'must be there' }],
+        );
+      }
     }
   }
 
@@ -542,14 +607,7 @@ export class Family {
   }
 
   async #saveConsent(personId: string, givenBy: string, given: NewConsent): Promise<void> {
-    if (given.givenOn > this.clock.today()) {
-      throw new ApiError(
-        HttpStatus.BAD_REQUEST,
-        'family.consent_in_future',
-        'Consent cannot be given after today',
-        [{ path: 'family.consent.givenOn', message: 'must not be in the future' }],
-      );
-    }
+    requireGivenBy(this.clock.today(), given.givenOn);
     const id = randomUUID();
     const details = { givenBy, method: given.method, givenOn: given.givenOn };
     await this.database.connection
@@ -562,6 +620,16 @@ export class Family {
       personId,
       changes: changesBetween(null, details, { sensitive: 'all' }),
     });
+  }
+
+  /** The ties to those for whom this person is responsible, as their parent or guardian. */
+  async #lookedAfterBy(personId: string): Promise<Tie[]> {
+    const { responsible } = await this.#relationships();
+    return (await this.#tiesOf(personId)).filter(
+      (tie) =>
+        tie.relativeId === personId &&
+        (tie.isPrimaryGuardian || responsible.includes(tie.relationshipId)),
+    );
   }
 
   /** The present ties of a person, in both directions. */

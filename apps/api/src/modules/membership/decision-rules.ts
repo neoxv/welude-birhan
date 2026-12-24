@@ -73,7 +73,12 @@ export function objectionToSpecialRegular({
       'Only a Regular Member becomes Special Regular',
     );
   }
-  if (daysAfter(day, -regular.days) >= yearsBefore(day, SPECIAL_REGULAR_YEARS)) {
+  return objectionToRegularTime(regular.days, day);
+}
+
+/** Why so many days as a Regular Member before this one are not enough for Special Regular. */
+export function objectionToRegularTime(days: number, day: IsoDate): ApiError | undefined {
+  if (daysAfter(day, -days) >= yearsBefore(day, SPECIAL_REGULAR_YEARS)) {
     return new ApiError(
       HttpStatus.CONFLICT,
       'membership.regular_too_short',

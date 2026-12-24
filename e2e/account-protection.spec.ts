@@ -209,6 +209,8 @@ for (const { how, end } of [
     await page.goto('/members');
     const person = page.getByRole('row', { name: new RegExp(fatherName) });
     await expect(person).toBeVisible();
+    // A request that is still under way would find the session gone before the user does anything.
+    await page.waitForLoadState('networkidle');
 
     await system.setClock('2026-12-20T09:31:00Z');
     await end(page);
@@ -218,11 +220,11 @@ for (const { how, end } of [
     // Whatever the page still remembers would show while the server has not answered yet.
     let answer = () => {};
     const answered = new Promise<void>((resolve) => (answer = resolve));
-    await page.route('**/api/people?*', async (route) => {
+    await page.route('**/api/people/search', async (route) => {
       await answered;
       await route.continue();
     });
-    const asked = page.waitForRequest('**/api/people?*');
+    const asked = page.waitForRequest('**/api/people/search');
     await fillIn(page, second);
     if (page.url().endsWith('/login')) await page.waitForURL((url) => url.pathname !== '/login');
     if (!page.url().endsWith('/members')) {
@@ -283,7 +285,12 @@ test('a page that cannot reach the server hides itself all the same', async ({ p
   await page.route('**/api/**', (route) => route.abort());
   await page.clock.runFor('31:00');
 
-  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  // Signing in asks for the session once more. If that answer is slow, it counts for every check so
+  // far, and the next one hides the page.
+  await expect(async () => {
+    await page.clock.runFor('00:10');
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible({ timeout: 500 });
+  }).toPass({ timeout: 10_000 });
 });
 
 test('a System Administrator unlocks a user and resets the password', async ({ page }) => {

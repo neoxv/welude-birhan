@@ -1,8 +1,15 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { TestClient } from '../support/client.ts';
 import { ExampleRosterModule } from '../support/example-roster.ts';
-import { fileForm, PERMANENT_FORM, registerMember, TRANSFER } from '../support/membership.ts';
+import {
+  CHILD_FORM,
+  fileForm,
+  PERMANENT_FORM,
+  registerMember,
+  TRANSFER,
+} from '../support/membership.ts';
 import { bornOn, HANA, moveToSection, register, YONAS } from '../support/people.ts';
+import { found } from '../support/searching.ts';
 import { JUNIORS } from '../support/settings.ts';
 import { startTestSystem, type TestSystem } from '../support/system.ts';
 import { CHILDREN, signInWith, YOUTH } from '../support/users.ts';
@@ -86,6 +93,49 @@ test('the standing of people is that of the day, by id and by Section', async ()
   }
   // On a day before they joined they were not a Member, and not registered either.
   expect(await ask(`people?ids=${id}`, '2026-12-19')).toEqual([[null, null, null, false]]);
+});
+
+test('a report finds the people whom the same search of the register finds', async () => {
+  const hana = await registerMember(officer, HANA, CHILD_FORM);
+  await registerMember(officer, YONAS, TRANSFER);
+  await register(officer, { ...YONAS, givenName: 'Abel' });
+  await moveToSection(system, hana.id, JUNIORS, '2026-12-27');
+  const report = async (browser: TestClient, wanted: object, day?: string) => {
+    const { status, body } = await browser.post('/api/example-roster/report', {
+      search: wanted,
+      day,
+    });
+    if (status !== 200) return [status, body.code];
+    return body.items.map(({ givenName }: { givenName: string }) => givenName);
+  };
+
+  for (const wanted of [
+    ...[{}, { text: 'yonas' }, { text: 'Tesfay' }, { sectionId: YOUTH }, { kind: 'learner' }],
+    ...[{ maxAge: 17 }, { gender: 'male' }, { profile: 'incomplete' }, { category: 'child' }],
+  ]) {
+    const inRegister = await found(officer, wanted);
+    expect((await report(officer, wanted)).sort(), JSON.stringify(wanted)).toEqual(
+      inRegister.sort(),
+    );
+  }
+  // On another day, by where people belonged and how old they were then.
+  expect(await report(officer, { sectionId: CHILDREN })).toEqual(['Hana']);
+  expect(await report(officer, { sectionId: CHILDREN }, '2026-12-27')).toEqual([]);
+  expect(await report(officer, { sectionId: JUNIORS }, '2026-12-27')).toEqual(['Hana']);
+
+  // As in the register, and only where they may see reports.
+  const both = await signInWith(
+    system,
+    { role: 'system_administrator' },
+    { role: 'section_head', sectionId: CHILDREN },
+  );
+  // Tigist is the HR Head who recorded the move.
+  expect(await found(both, {})).toEqual(['Abel', 'Hana', 'Sara', 'Tigist', 'Yonas']);
+  expect(await report(both, {})).toEqual(['Hana']);
+  expect(await report(both, { maxAge: 99 })).toEqual(['Hana']);
+  const administrator = await signInWith(system, { role: 'system_administrator' });
+  expect(await report(administrator, {})).toEqual([]);
+  expect(await report(administrator, { gender: 'male' })).toEqual([403, 'app.no_access']);
 });
 
 test('one person who must exist', async () => {

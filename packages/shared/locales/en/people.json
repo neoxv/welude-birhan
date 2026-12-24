@@ -13,6 +13,33 @@
     "previous": "Previous page",
     "next": "Next page"
   },
+  "search": {
+    "title": "Search the register",
+    "text": "Search",
+    "textHint": "A name or a part of it in English letters, in any order and spelling. Or a Member Number, an old paper ID or a phone.",
+    "textHintBasic": "A name or a part of it in English letters, in any order and spelling. Or a Member Number or an old paper ID.",
+    "textWrong": "Enter at least 2 letters or digits",
+    "submit": "Search",
+    "filters": "Filters",
+    "filtersActive_one": "Filters ({{count}} in use)",
+    "filtersActive_other": "Filters ({{count}} in use)",
+    "any": "Any",
+    "kind": "Learner or Member",
+    "member": "Member",
+    "incomplete": "Incomplete",
+    "personal": "Personal details",
+    "personalOnly": "These filters and phones find only people of: {{sections}}. You may not see the personal details of others.",
+    "minAge": "Age from",
+    "maxAge": "Age to",
+    "ageWrong": "Enter whole years from 0 to 120, the higher age second",
+    "ageHint": "Ages are in completed years today, both ages included. If a birth date is approximate, its estimate counts, as in the profile. Whoever has no birth date on record is not found by age.",
+    "apply": "Show these people",
+    "active": "Filters in use",
+    "filter": "{{name}}: {{value}}",
+    "remove": "Remove the filter {{filter}}",
+    "clear": "Clear the search",
+    "nobody": "Nobody was found. Try fewer letters or fewer filters. Names are on record in English letters."
+  },
   "learner": "Learner",
   "noMemberNumber": "No Member Number",
   "section": {
@@ -31,7 +58,9 @@
     "title": "Register a person",
     "explanation": "The first few details are enough. Everything else can be added later.",
     "submit": "Register",
-    "done": "The Learner is registered."
+    "done": "The Learner is registered.",
+    "thisPerson": "Register this person",
+    "onRecord": "This person is on record for someone else. What is on record stays as it is; add what is missing."
   },
   "form": {
     "choose": "Choose",
@@ -88,6 +117,7 @@
     "decisionReference": "Reference of the decision"
   },
   "audit": {
+    "details_changed": "Details changed",
     "learner_registered": "Learner registered",
     "child_details_viewed": "Personal details of a child viewed",
     "section_given": "Section given",
@@ -104,6 +134,8 @@
     "before_registration": "The day is before this person was registered. Check it.",
     "later_move": "A later move is on record already. Choose the day of that move or a later one.",
     "too_far_ahead": "The day is more than a year ahead. Check the year.",
-    "not_registered": "This person is on record only for someone else, and has no Section."
+    "not_registered": "This person is on record only for someone else, and has no Section.",
+    "already_registered": "This person is registered already.",
+    "too_many_phones": "With the phones on record there would be more than five. Leave some out."
   }
 }
