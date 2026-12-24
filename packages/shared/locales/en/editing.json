@@ -1,0 +1,55 @@
+{
+  "edit": "Edit",
+  "editOverview": "Edit the name, birth and baptism",
+  "editContact": "Edit the contact details",
+  "editWork": "Edit education and work",
+  "editSpiritual": "Edit the spiritual details",
+  "cancel": "Cancel",
+  "save": "Save the changes",
+  "saved": "The changes are saved.",
+  "nothingChanged": "Nothing has been changed yet.",
+  "phone": "Phone {{number}}",
+  "firstPhone": "Phone 1 (the one to call)",
+  "sectionStays": "The Section stays as it is, even if another now fits the age.",
+  "emergencyContact": "Emergency contact",
+  "contactAndPhone": "{{name}}, {{phone}}",
+  "reason": {
+    "label": "Reason for the change",
+    "hint": "Needed if you change or clear something that is recorded, but not to fill in what is missing. Whoever may see these details can read it.",
+    "missing": "Say why, because this changes or clears something that is recorded",
+    "wrong": "Write it in English, in at most 300 letters"
+  },
+  "meanwhile": {
+    "title": "Someone else has changed this record",
+    "explanation": "Nothing of yours is saved yet, but what you typed is still here. Look at what has changed since you began, then save again.",
+    "nowRecorded": "Now recorded",
+    "yours": "You typed",
+    "kept": "Kept as it is now",
+    "nothingElse": "None of these details differs any more from when you began."
+  },
+  "unlikeCategory": {
+    "title": "The new age does not fit the Category",
+    "explanation": "Nothing is saved yet. Members of this Category are not of the age that this birth date gives. Compare it with the paper once more. If it is right, save it all the same, and look at the follow-up lists. The Category stays as it is, with two exceptions: a Child whose exact birth date makes them 18 or older becomes a Candidate within a day, and a Candidate who became one only by turning 18 is a Child again, unless a Form or a decision has followed.",
+    "confirm": "The birth date is right, save it"
+  },
+  "history": {
+    "title": "Change history",
+    "none": "Nothing has been changed since the person was put on record.",
+    "noneSpiritual": "Nothing has been recorded yet.",
+    "spiritualElsewhere": "Changes to the spiritual details are shown with those details.",
+    "when": "When",
+    "user": "User",
+    "detail": "Detail",
+    "old": "Before",
+    "new": "After",
+    "reason": "Reason",
+    "noReason": "Filled in",
+    "ofOther": "In the record that was joined with this one"
+  },
+  "errors": {
+    "age_unlike_category": "The new age does not fit the Category of this Member. Compare the birth date with the paper, and confirm it if it is right.",
+    "changed_meanwhile": "Someone else has changed this record since you opened it. Nothing of yours is saved. Open it again to see it as it is now.",
+    "reason_needed": "Say why, because this changes or clears something that is recorded.",
+    "still_needed": "Everyone who is registered needs a gender and a birth date. They can be corrected, but not cleared."
+  }
+}

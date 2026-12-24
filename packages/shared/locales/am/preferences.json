@@ -1,0 +1,25 @@
+{
+  "language": "ቋንቋ",
+  "languageName": "አማርኛ",
+  "calendar": "የዘመን አቆጣጠር",
+  "calendars": {
+    "ethiopian": "ኢትዮጵያ",
+    "gregorian": "ግሪጎርያን"
+  },
+  "failed": "ምርጫዎ አልተቀመጠም። እንደገና ይሞክሩ።",
+  "audit": {
+    "changed": "ቋንቋ ወይም የቀን መቁጠሪያ ተቀይሯል"
+  },
+  "languages": {
+    "en": "እንግሊዝኛ",
+    "am": "አማርኛ"
+  },
+  "fields": {
+    "language": "ቋንቋ",
+    "calendar": "የዘመን አቆጣጠር"
+  },
+  "values": {
+    "language": "$t(preferences:languages.{{value}})",
+    "calendar": "$t(preferences:calendars.{{value}})"
+  }
+}

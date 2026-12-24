@@ -1,0 +1,121 @@
+{
+  "title": "ሪፖርቶች",
+  "explanation": "ሪፖርት ይምረጡ። እያንዳንዱን ለማተም ወይም ለመሥራት እንደ ፋይል ማስቀመጥ ይችላሉ።",
+  "members": {
+    "title": "አባላት እና ተማሪዎች",
+    "about": "የትምህርት ቤቱ አባላትና ተማሪዎች ዝርዝርና ብዛት፣ ዛሬ ወይም ባለፈ ቀን።",
+    "sections": "ይህ ሪፖርት የሚመለከተው፦ {{sections}}።",
+    "notCounted": "ለሌላ ሰው ሲባል ብቻ የተመዘገቡ ሰዎች፣ ለምሳሌ አሳዳጊዎች፣ በዚህ ሪፖርት ውስጥ የሉም።"
+  },
+  "school": {
+    "title": "የትምህርት ቤቱ ጠቅላላ ብዛት",
+    "about": "ትምህርት ቤቱ ያሉት አባላትና ተማሪዎች ብዛት፣ ያለ ስም።"
+  },
+  "day": {
+    "label": "የሪፖርቱ ቀን",
+    "hint": "የዕድሜ ክፍል፣ የአባልነት ዓይነት፣ ሁኔታ እና ዕድሜ የዚያ ቀን ናቸው፤ ከዚያ በኋላ የለቀቁ ወይም የተዛወሩ ሰዎችም ይካተታሉ። ሌላው ሁሉ አሁን በመዝገብ እንዳለ ነው።",
+    "show": "ይህን ቀን አሳይ",
+    "today": "ዛሬን አሳይ",
+    "inFuture": "ሪፖርት ስለ ዛሬ ወይም ስላለፈ ቀን ነው።",
+    "empty": "በዚህ ቀን በመዝገብ ላይ ማንም አልነበረም።",
+    "ageHint": "ዕድሜ በሪፖርቱ ቀን በተጠናቀቁ ዓመታት ይቆጠራል፤ ሁለቱም ዕድሜዎች ይካተታሉ። የትውልድ ቀኑ ግምታዊ ከሆነ በመገለጫው እንደሚታየው ግምቱ ይቆጠራል። የትውልድ ቀን ያልተመዘገበለት ሰው በዕድሜ አይገኝም።"
+  },
+  "summary": {
+    "title": "ማጠቃለያ",
+    "members": "አባላት",
+    "terminated": "የተቋረጠ",
+    "learners": "ተማሪዎች",
+    "total": "ድምር",
+    "noSection": "የዕድሜ ክፍል የለውም",
+    "noSectionMeans": "የዕድሜ ክፍል የለውም፦ ሰውየው በዚህ ቀን ለማንኛውም የዕድሜ ክፍል በጣም ትንሽ ነበር፤ ወይም በኋላ ከፋይል ወደ ሥርዓቱ ገብቷል። ከፋይል ከመግባቱ በፊት በየትኛው የዕድሜ ክፍል እንደነበረ አይታወቅም።",
+    "genderHidden": "አሁን በሌላ የዕድሜ ክፍል",
+    "people": "የሰዎች ብዛት",
+    "explanation": "አባልነታቸው የተቋረጠ ሰዎች ሲለቁ በነበራቸው አቋም ለብቻ ይቆጠራሉ።",
+    "by": "በ{{name}}"
+  },
+  "list": {
+    "title": "ዝርዝር",
+    "nobody": "ማንም የለም",
+    "count_one": "{{count}} ሰው",
+    "count_other": "{{count}} ሰዎች",
+    "none": "ማንም አልተገኘም። ያነሱ ፊደላት፣ ያነሱ ማጣሪያዎች ወይም ሌላ ቀን ይሞክሩ።"
+  },
+  "phone": "ስልክ",
+  "save": {
+    "title": "እንደ ፋይል አስቀምጥ",
+    "summary": "ማጠቃለያው",
+    "list": "ዝርዝሩ",
+    "withPersonalDetails": "ጾታ፣ የትውልድ ቀን፣ ዕድሜ እና ስልክ ወደ ዝርዝሩ ጨምር",
+    "logged": "የሚያስቀምጡት እያንዳንዱ ፋይል ይመዘገባል። የግል ዝርዝሮች ካሉበት የእያንዳንዱ ልጅ መረጃ መታየቱም ይመዘገባል።",
+    "done": "ፋይሉ ከወረዱት ፋይሎችዎ መካከል ነው።",
+    "working": "ፋይሉ እየተዘጋጀ ነው…",
+    "as": "{{report}} በ{{format}}"
+  },
+  "file": {
+    "about": "ስለዚህ ሪፖርት",
+    "made": "የተዘጋጀበት ጊዜ",
+    "search": "ፍለጋ",
+    "page": "ገጽ {{page}} ከ{{pages}}",
+    "only": "የእነዚህ ሰዎች ብቻ"
+  },
+  "names": {
+    "member_list": "የአባላት እና የተማሪዎች ዝርዝር",
+    "member_summary": "የአባላት እና የተማሪዎች ማጠቃለያ",
+    "school_totals": "የትምህርት ቤቱ ጠቅላላ ብዛት",
+    "attendance_summary": "የተገኝነት ማጠቃለያ",
+    "attendance_sessions": "ተገኝነት በክፍለ ጊዜ",
+    "attendance_people": "ተገኝነት በሰው",
+    "school_attendance": "የትምህርት ቤቱ ተገኝነት"
+  },
+  "formats": {
+    "xlsx": "ኤክሴል (Excel)",
+    "pdf": "ፒዲኤፍ (PDF)",
+    "csv": "ሲኤስቪ (CSV)"
+  },
+  "kinds": {
+    "learner": "ተማሪ",
+    "former_learner": "የቀድሞ ተማሪ",
+    "member": "አባል"
+  },
+  "profiles": {
+    "incomplete": "ያልተሟላ"
+  },
+  "audit": {
+    "exported": "ሪፖርት እንደ ፋይል ተቀምጧል",
+    "export_stopped": "ፋይሉ ሳይዘጋጅ የተተወ ሪፖርት"
+  },
+  "fields": {
+    "report": "ሪፖርት",
+    "format": "የፋይል ዓይነት",
+    "day": "የሪፖርቱ ቀን",
+    "rows": "ረድፎች",
+    "withPersonalDetails": "ከግል ዝርዝሮች ጋር",
+    "searchedText": "በጽሑፍ ተፈልጓል",
+    "sectionId": "የዕድሜ ክፍል",
+    "kind": "ተማሪ ወይም አባል",
+    "category": "የአባልነት ዓይነት",
+    "status": "ሁኔታ",
+    "minAge": "ዕድሜ ከ",
+    "maxAge": "ዕድሜ እስከ",
+    "gender": "ጾታ",
+    "educationLevelId": "የትምህርት ደረጃ",
+    "occupationId": "ሙያ",
+    "employmentId": "የሥራ ሁኔታ",
+    "profile": "መገለጫ",
+    "from": "የጊዜው የመጀመሪያ ቀን",
+    "programId": "መርሐ ግብር",
+    "missedInARow": "በተከታታይ የቀረ፣ ቢያንስ",
+    "year": "ዓመት"
+  },
+  "values": {
+    "report": "$t(reports:names.{{value}})",
+    "format": "$t(reports:formats.{{value}})",
+    "kind": "$t(reports:kinds.{{value}})",
+    "gender": "$t(people:genders.{{value}})",
+    "profile": "$t(reports:profiles.{{value}})"
+  },
+  "errors": {
+    "day_in_future": "ሪፖርት ስለ ዛሬ ወይም ስላለፈ ቀን ነው። ቀኑን ያረጋግጡ።",
+    "too_many_files": "በመዘጋጀት ላይ ያሉ ብዙ ፋይሎች አሉዎት። አንዱ እስኪዘጋጅ ይጠብቁና እንደገና ይሞክሩ።"
+  }
+}

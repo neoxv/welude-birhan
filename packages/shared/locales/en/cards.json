@@ -1,0 +1,51 @@
+{
+  "title": "Member Cards",
+  "explanation": "Print cards for the Learners and Members of a Section. They come as a PDF file with ten cards on an A4 page and lines to cut along. Print it in its actual size, not fitted to the page.",
+  "secret": "Whoever has the file can copy the cards. Delete it from this computer once they are printed.",
+  "chooseSection": "Choose a Section",
+  "empty": "Nobody in this Section can have a card.",
+  "selectAll": "Choose everyone",
+  "selectNone": "Choose nobody",
+  "selected_one": "{{count}} person chosen",
+  "selected_other": "{{count}} people chosen",
+  "print": "Print cards",
+  "printPart": "Print cards {{from}} to {{to}}",
+  "parts": "One file holds at most {{most}} cards, so there are several files.",
+  "printed_one": "The file with {{count}} card is among your downloads.",
+  "printed_other": "The file with {{count}} cards is among your downloads.",
+  "number": "Number on the card",
+  "code": "Card code",
+  "states": {
+    "none": "None yet: printing gives one",
+    "works": "Works since {{date}}",
+    "cancelled": "Cancelled on {{date}}: printing gives a new one"
+  },
+  "preview": {
+    "title": "What the card says",
+    "code": "QR code"
+  },
+  "person": {
+    "title": "Card",
+    "print": "Print the card",
+    "explanation": "Printing again keeps the code, so a damaged card can be replaced and both go on working.",
+    "noCard": "This person has no card. Only Learners, and Members who have not left, have one.",
+    "lost": "The card is lost",
+    "lostExplanation": "Cancel the code, so that nobody can use the lost card. It stops at once and never works again. The next card that you print gets a new code.",
+    "cancel": "Cancel the code",
+    "cancelled": "The code no longer works. Print a new card: it gets a new code.",
+    "otherCards_one": "{{count}} other card works as well, because two records were joined. Cancelling stops them all.",
+    "otherCards_other": "{{count}} other cards work as well, because records were joined. Cancelling stops them all."
+  },
+  "audit": {
+    "code_issued": "Card code issued",
+    "code_cancelled": "Card code cancelled",
+    "printed": "Member Card printed"
+  },
+  "records": {
+    "code": "Card code"
+  },
+  "errors": {
+    "no_card": "At least one of these people cannot have a card. Only Learners, and Members who have not left, have one.",
+    "code_changed": "This code has been cancelled in the meantime, and the person may have a new one. Open the page again to see it."
+  }
+}

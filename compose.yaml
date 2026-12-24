@@ -1,0 +1,138 @@
+# Starts the whole system: docker compose up --detach
+# Settings and their meaning are in .env.example.
+name: wbssms
+
+x-api: &api # Built once, by the api service below.
+  image: ${COMPOSE_PROJECT_NAME}-api
+  pull_policy: never
+  environment: &api-environment
+    DATABASE_URL: postgres://wbssms_app:${DATABASE_APP_PASSWORD:-local-trial-only}@db:5432/wbssms
+    # The default is public, for trials only. The API warns at every start while it is used.
+    ENCRYPTION_KEY: ${ENCRYPTION_KEY:-bG9jYWwtdHJpYWwtb25seWxvY2FsLXRyaWFsLW9ubHk=}
+
+services:
+  db:
+    image: postgres:18-alpine
+    # Terse, because the details of an error repeat what was in the row, such as names.
+    command: postgres -c log_error_verbosity=terse
+    environment:
+      POSTGRES_USER: wbssms_owner
+      POSTGRES_PASSWORD: ${DATABASE_OWNER_PASSWORD:-local-trial-only}
+      POSTGRES_DB: wbssms
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      # Over TCP, because the server that runs only while initialising does not listen there.
+      test: pg_isready --host 127.0.0.1 --username wbssms_owner --dbname wbssms
+      interval: 2s
+      retries: 30
+    restart: unless-stopped
+
+  # Brings the database up to date, then stops. Only this step uses the owner's account.
+  migrate:
+    <<: *api
+    command: node dist/commands/migrate.js
+    environment:
+      <<: *api-environment
+      DATABASE_OWNER_URL: postgres://wbssms_owner:${DATABASE_OWNER_PASSWORD:-local-trial-only}@db:5432/wbssms
+    depends_on:
+      db: { condition: service_healthy }
+
+  # Also does the daily jobs, such as making a Child who turned 18 a Candidate: at every start, and
+  # within ten minutes after midnight in Addis Ababa. Nothing else has to be scheduled.
+  api:
+    <<: *api
+    pull_policy: build
+    build:
+      context: .
+      target: api
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: wget --quiet --output-document=/dev/null http://127.0.0.1:3000/api/health
+      interval: 5s
+      start_period: 30s
+      start_interval: 1s
+    restart: unless-stopped
+
+  web:
+    pull_policy: build
+    build:
+      context: .
+      target: web
+    healthcheck:
+      test: wget --quiet --output-document=/dev/null http://127.0.0.1/
+      interval: 5s
+      start_period: 30s
+      start_interval: 1s
+    restart: unless-stopped
+
+  proxy:
+    image: caddy:2-alpine
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+      HTTP_PORT: ${HTTP_PORT:-80}
+      HTTPS_PORT: ${HTTPS_PORT:-443}
+    ports:
+      - ${HTTP_PORT:-80}:${HTTP_PORT:-80}
+      - ${HTTPS_PORT:-443}:${HTTPS_PORT:-443}
+    volumes:
+      - ./docker/proxy.Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+    depends_on:
+      api: { condition: service_healthy }
+      web: { condition: service_healthy }
+    restart: unless-stopped
+
+  # Creates the first System Administrator: docker compose run --rm setup
+  setup:
+    <<: *api
+    profiles: [setup]
+    entrypoint: node dist/commands/setup.js
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  # Fills an empty system with made-up people, instead of setup: docker compose run --rm fill
+  # Refuses as soon as anybody has an account. Never enter anything real into a system it has filled.
+  fill:
+    <<: *api
+    profiles: [setup]
+    entrypoint: node dist/commands/fill.js
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  # Lets a System Administrator back in when none can sign in: docker compose run --rm restore-access
+  restore-access:
+    <<: *api
+    profiles: [setup]
+    entrypoint: node dist/commands/restore-access.js
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  # Writes a backup into the folder for backups, also while the system is used:
+  # docker compose run --rm back-up
+  back-up: &back-up
+    image: postgres:18-alpine
+    profiles: [setup]
+    entrypoint: sh /scripts/back-up.sh
+    environment:
+      PGHOST: db
+      PGDATABASE: wbssms
+      PGUSER: wbssms_owner
+      PGPASSWORD: ${DATABASE_OWNER_PASSWORD:-local-trial-only}
+    volumes:
+      - ./docker/back-up.sh:/scripts/back-up.sh:ro
+      - ./docker/restore.sh:/scripts/restore.sh:ro
+      - ${BACKUP_FOLDER:-./backups}:/backups
+    depends_on:
+      db: { condition: service_healthy }
+
+  # Puts a backup in the place of what is in the system: docker compose run --rm restore <file>
+  # How to back up and restore is in docs/running-the-system.md.
+  restore:
+    <<: *back-up
+    entrypoint: sh /scripts/restore.sh
+
+volumes:
+  database:
+  certificates:

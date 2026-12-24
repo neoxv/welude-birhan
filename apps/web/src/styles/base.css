@@ -1,0 +1,53 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font: var(--text-body) / 1.5 var(--font-text);
+  /* A long name without spaces, such as a username, must not push the page wider than the screen. */
+  overflow-wrap: break-word;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h1,
+h2 {
+  /* Also where the heading shares its line with buttons. */
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font: 600 var(--text-title) / 1.25 var(--font-title);
+}
+
+h2 {
+  font: 600 var(--text-large) / 1.35 var(--font-title);
+}
+
+a {
+  color: var(--green-700);
+}
+
+:focus-visible {
+  outline: 3px solid var(--green-600);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+  }
+}

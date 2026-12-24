@@ -1,0 +1,120 @@
+{
+  "title": "Family",
+  "relatives": "Family members",
+  "noRelatives": "No family member is recorded.",
+  "hasDied": "has died",
+  "relationship": "Relationship",
+  "phones": "Phones",
+  "primaryGuardian": "Primary guardian",
+  "dependants": "Responsible for",
+  "dependantsHint": "Those of whom this person is the parent or guardian. To change that, open their profile.",
+  "isTo": "What this person is to them",
+  "change": "Change",
+  "remove": "Remove",
+  "removeName": "Remove {{name}}",
+  "makePrimary": "Make primary guardian",
+  "makePrimaryName": "Make primary guardian: {{name}}",
+  "done": {
+    "added": "The family member is added.",
+    "removed": "The family member is removed.",
+    "primary": "The primary guardian is changed.",
+    "consent": "The consent is recorded."
+  },
+  "add": {
+    "title": "Add a family member",
+    "submit": "Add",
+    "primary": "Is the primary guardian",
+    "primaryHint": "Takes the place of the present one, who stays a family member."
+  },
+  "guardian": {
+    "title": "Primary guardian",
+    "explanation": "Someone under 18 needs an adult who is responsible for them.",
+    "consent": "Consent",
+    "consentHint": "The guardian agrees to the school keeping the child's details. It can be recorded later."
+  },
+  "relative": {
+    "who": "Who it is",
+    "new": "Someone new",
+    "existing": "Already on record",
+    "givenName": "Their given name",
+    "fatherName": "Their father's name",
+    "grandfatherName": "Their grandfather's name",
+    "phone": "Their phone",
+    "phoneHint": "The child needs no phone of their own if there is one here.",
+    "search": "Find by name",
+    "searchHint": "Type at least two letters of any of the three names.",
+    "find": "Search",
+    "found": "People found",
+    "nobody": "Nobody with this name is on record.",
+    "choose": "Choose one of the people found",
+    "relationshipMissing": "Choose the relationship"
+  },
+  "consent": {
+    "title": "Consent",
+    "none": "No consent is recorded.",
+    "add": "Record consent",
+    "by": "Given by",
+    "byMissing": "Choose who gave it",
+    "method": "How it was given",
+    "notYet": "Not given yet",
+    "methodMissing": "Choose how it was given",
+    "givenOn": "Given on",
+    "givenOnMissing": "Enter the day on which it was given",
+    "submit": "Record"
+  },
+  "methods": {
+    "written": "On paper",
+    "spoken": "In person",
+    "phone": "By phone"
+  },
+  "incomplete": "Incomplete",
+  "stillMissing": "Still missing: {{details}}.",
+  "missing": {
+    "primaryGuardian": "primary guardian",
+    "guardianPhone": "phone of the guardian",
+    "consent": "consent of the guardian",
+    "baptismalName": "baptismal name",
+    "placeOfBirth": "place of birth",
+    "address": "address",
+    "emergencyContact": "emergency contact",
+    "educationLevel": "education level",
+    "occupation": "occupation",
+    "employment": "employment"
+  },
+  "fields": {
+    "givenName": "Given name",
+    "fatherName": "Father's name",
+    "grandfatherName": "Grandfather's name",
+    "phones": "Phones",
+    "relationshipId": "Relationship",
+    "isPrimaryGuardian": "Primary guardian",
+    "givenBy": "Given by",
+    "method": "How it was given",
+    "givenOn": "Given on"
+  },
+  "audit": {
+    "relative_added": "Person added as a relative",
+    "tie_added": "Family member connected",
+    "tie_ended": "Family member removed",
+    "consent_recorded": "Consent recorded",
+    "guardian_viewed": "Guardian of a child viewed"
+  },
+  "records": {
+    "tie": "Family connection",
+    "consent": "Consent"
+  },
+  "errors": {
+    "guardian_required": "Someone under 18 needs a primary guardian.",
+    "guardian_too_young": "A parent or guardian must be 18 or older.",
+    "guardian_under_18": "This person is a parent or guardian on record, so they must be 18 or older. Check the date. Under Family you see for whom: if the date is right, change that first.",
+    "phone_missing": "One phone is needed, of the person or of the primary guardian.",
+    "phone_of_guardian": "This person is the primary guardian of someone who has no phone of their own, so one phone must stay here.",
+    "own_relative": "Nobody can be their own family member.",
+    "guardian_dead": "The guardian is recorded as dead. Choose somebody else as the primary guardian.",
+    "consent_after_death": "The guardian is recorded as dead since an earlier day. Check the day of the consent.",
+    "already_tied": "These two are already connected as family. Two people cannot be each other's guardian.",
+    "tie_not_found": "This family member has already been removed.",
+    "not_responsible": "Only a parent or guardian can give consent.",
+    "consent_in_future": "The day of the consent is in the future. Check it."
+  }
+}

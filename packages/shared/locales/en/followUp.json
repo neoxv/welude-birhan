@@ -1,0 +1,69 @@
+{
+  "title": "Follow-up lists",
+  "tabs": "Lists",
+  "tab": "{{title}} ({{number}})",
+  "empty": "Nobody is on this list today.",
+  "count_one": "{{count}} person",
+  "count_other": "{{count}} people",
+  "showAll_one": "Open the list ({{count}} person)",
+  "showAll_other": "Open the list ({{count}} people)",
+  "turned18": {
+    "title": "Turned 18",
+    "explanation": "These Members turned 18 and still owe a Permanent Form. File it in the profile, under Membership.",
+    "since": "18 since",
+    "atTheLatest": "{{date}} at the latest"
+  },
+  "birthDates": {
+    "title": "Birth date to review",
+    "explanation": "These Children may be 18 already, but only an approximate birth date is known, so nothing changes by itself. If you find out the exact birth date, correct it in the profile. Otherwise you can make them a Candidate once they are certainly 18.",
+    "known": "Age",
+    "certain": "Certainly 18",
+    "open": "May be 18 already",
+    "action": "What to do",
+    "confirm": "Make a Candidate",
+    "confirmPerson": "Make a Candidate: {{name}}",
+    "correct": "Find out the birth date",
+    "done": "{{name}} is a Candidate now and owes a Permanent Form."
+  },
+  "ages": {
+    "title": "Age does not fit the Category",
+    "explanation": "By the birth date on record, these Members are too young for their Category. Compare the birth date with the paper, and correct it in the profile if it is wrong. If it is right, clear up with the HR Head how they came to this Category."
+  },
+  "guardians": {
+    "title": "No guardian",
+    "explanation": "The primary guardian of these children has died. Find out who answers for them now, and add that person as the primary guardian in the profile, under Family. Check the consent as well."
+  },
+  "probations": {
+    "title": "Probation ending",
+    "explanation": "The Probation of these Members ends within 14 days, or should have ended already.",
+    "overdue": "{{date}} (overdue)",
+    "next": "What follows",
+    "after": {
+      "active": "Becomes Active by itself",
+      "permanent_form": "Needs a Permanent Form",
+      "planned": "A decision is planned already"
+    }
+  },
+  "sections": {
+    "title": "Section does not fit",
+    "explanation": "The age of these people is not that of their Section. Nobody moves by themselves: consider whether each should move.",
+    "now": "Section now",
+    "fitting": "Section for the age",
+    "nothing": "No Section has this age"
+  },
+  "oldDates": {
+    "title": "Old dates to check",
+    "explanation": "An officer entered a Form of an earlier year for these people. It counts already: for the Member Number and since when they are a Member or Regular. Compare each date with the paper. If one is wrong, correct it in the profile, under Membership.",
+    "dates": "Date on record",
+    "date": "{{form}}: {{date}}",
+    "recorded": "Recorded",
+    "action": "What to do",
+    "confirm": "{{form}}: date is right",
+    "confirmPerson": "{{form}}: date is right, {{name}}",
+    "done": "{{form}} of {{name}}: the date is right.",
+    "blocked": {
+      "own_record": "This is your own record. Another HR Head checks it.",
+      "user_unknown": "You cannot check dates yet. A System Administrator has to link your account to you in the register first."
+    }
+  }
+}

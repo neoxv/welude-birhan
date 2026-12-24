@@ -1,0 +1,5 @@
+{
+  "extends": "../apps/api/tsconfig.json",
+  "compilerOptions": { "lib": ["ES2024", "DOM"] },
+  "include": [".", "../playwright.config.ts"]
+}

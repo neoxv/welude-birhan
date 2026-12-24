@@ -1,0 +1,88 @@
+.scroll {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.table thead th {
+  background: var(--green-50);
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.table tbody th {
+  font-weight: 600;
+}
+
+.table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+@media (max-width: 48rem) {
+  .table th,
+  .table td {
+    padding: var(--space-2) var(--space-3);
+  }
+}
+
+@media (max-width: 48rem) {
+  .stacked .table,
+  .stacked tbody,
+  .stacked tr,
+  .stacked tbody th {
+    display: block;
+  }
+
+  /* The labels stand in each row instead. The headings stay for screen readers. */
+  .stacked thead {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  .stacked tbody tr {
+    padding: var(--space-3);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .stacked tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .stacked tbody th,
+  .stacked tbody td {
+    padding: var(--space-1) 0;
+    border: 0;
+  }
+
+  .stacked tbody td {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-4);
+  }
+
+  .stacked tbody td:empty {
+    display: none;
+  }
+
+  .stacked tbody td::before {
+    color: var(--ink-soft);
+    content: attr(data-label) / '';
+  }
+}

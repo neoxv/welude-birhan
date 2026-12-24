@@ -1,0 +1,120 @@
+{
+  "title": "ቤተሰብ",
+  "relatives": "የቤተሰብ አባላት",
+  "noRelatives": "የተመዘገበ የቤተሰብ አባል የለም።",
+  "hasDied": "በሞት ተለይተዋል",
+  "relationship": "ዝምድና",
+  "phones": "ስልኮች",
+  "primaryGuardian": "ዋና አሳዳጊ",
+  "dependants": "ኃላፊነት ያለበት ለ",
+  "dependantsHint": "ይህ ሰው ወላጅ ወይም አሳዳጊ የሆነላቸው። ይህንን ለመቀየር የእነሱን መገለጫ ይክፈቱ።",
+  "isTo": "ይህ ሰው ለእነሱ ምን እንደሆነ",
+  "change": "ለውጥ",
+  "remove": "አስወግድ",
+  "removeName": "{{name}}ን አስወግድ",
+  "makePrimary": "ዋና አሳዳጊ አድርግ",
+  "makePrimaryName": "ዋና አሳዳጊ አድርግ፦ {{name}}",
+  "done": {
+    "added": "የቤተሰብ አባሉ ተጨምሯል።",
+    "removed": "የቤተሰብ አባሉ ተወግዷል።",
+    "primary": "ዋናው አሳዳጊ ተቀይሯል።",
+    "consent": "ፈቃዱ ተመዝግቧል።"
+  },
+  "add": {
+    "title": "የቤተሰብ አባል ጨምር",
+    "submit": "ጨምር",
+    "primary": "ዋና አሳዳጊ ነው",
+    "primaryHint": "አሁን ያለውን ይተካል፤ የቀድሞው የቤተሰብ አባል ሆኖ ይቆያል።"
+  },
+  "guardian": {
+    "title": "ዋና አሳዳጊ",
+    "explanation": "ከ18 ዓመት በታች የሆነ ሰው ኃላፊነት የሚወስድለት አዋቂ ያስፈልገዋል።",
+    "consent": "ፈቃድ",
+    "consentHint": "አሳዳጊው ትምህርት ቤቱ የልጁን መረጃ እንዲይዝ ይስማማል። በኋላም ሊመዘገብ ይችላል።"
+  },
+  "relative": {
+    "who": "ማን እንደሆነ",
+    "new": "አዲስ ሰው",
+    "existing": "ቀድሞ የተመዘገበ",
+    "givenName": "የእሱ/የእሷ ስም",
+    "fatherName": "የእሱ/የእሷ አባት ስም",
+    "grandfatherName": "የእሱ/የእሷ አያት ስም",
+    "phone": "የእሱ/የእሷ ስልክ",
+    "phoneHint": "እዚህ ስልክ ካለ ልጁ የራሱ ስልክ አያስፈልገውም።",
+    "search": "በስም ፈልግ",
+    "searchHint": "ከሦስቱ ስሞች የአንዱን ቢያንስ ሁለት ፊደላት ይጻፉ።",
+    "find": "ፈልግ",
+    "found": "የተገኙ ሰዎች",
+    "nobody": "በዚህ ስም የተመዘገበ ሰው የለም።",
+    "choose": "ከተገኙት ሰዎች አንዱን ይምረጡ",
+    "relationshipMissing": "ዝምድናውን ይምረጡ"
+  },
+  "consent": {
+    "title": "ፈቃድ",
+    "none": "የተመዘገበ ፈቃድ የለም።",
+    "add": "ፈቃድ መዝግብ",
+    "by": "የሰጠው",
+    "byMissing": "ማን እንደሰጠ ይምረጡ",
+    "method": "የተሰጠበት መንገድ",
+    "notYet": "ገና አልተሰጠም",
+    "methodMissing": "እንዴት እንደተሰጠ ይምረጡ",
+    "givenOn": "የተሰጠበት ቀን",
+    "givenOnMissing": "የተሰጠበትን ቀን ያስገቡ",
+    "submit": "መዝግብ"
+  },
+  "methods": {
+    "written": "በጽሑፍ",
+    "spoken": "በአካል",
+    "phone": "በስልክ"
+  },
+  "incomplete": "ያልተሟላ",
+  "stillMissing": "ገና የሚጎድሉ፦ {{details}}።",
+  "missing": {
+    "primaryGuardian": "ዋና አሳዳጊ",
+    "guardianPhone": "የአሳዳጊ ስልክ",
+    "consent": "የአሳዳጊ ፈቃድ",
+    "baptismalName": "የክርስትና ስም",
+    "placeOfBirth": "የትውልድ ቦታ",
+    "address": "አድራሻ",
+    "emergencyContact": "የአደጋ ጊዜ ተጠሪ",
+    "educationLevel": "የትምህርት ደረጃ",
+    "occupation": "ሙያ",
+    "employment": "የሥራ ሁኔታ"
+  },
+  "fields": {
+    "givenName": "ስም",
+    "fatherName": "የአባት ስም",
+    "grandfatherName": "የአያት ስም",
+    "phones": "ስልኮች",
+    "relationshipId": "ዝምድና",
+    "isPrimaryGuardian": "ዋና አሳዳጊ",
+    "givenBy": "የሰጠው",
+    "method": "የተሰጠበት መንገድ",
+    "givenOn": "የተሰጠበት ቀን"
+  },
+  "audit": {
+    "relative_added": "ሰው እንደ ቤተሰብ አባል ተመዝግቧል",
+    "tie_added": "የቤተሰብ አባል ተያይዟል",
+    "tie_ended": "የቤተሰብ አባል ተወግዷል",
+    "consent_recorded": "ፈቃድ ተመዝግቧል",
+    "guardian_viewed": "የልጅ አሳዳጊ መረጃ ታይቷል"
+  },
+  "records": {
+    "tie": "የቤተሰብ ግንኙነት",
+    "consent": "ፈቃድ"
+  },
+  "errors": {
+    "guardian_required": "ከ18 ዓመት በታች የሆነ ሰው ዋና አሳዳጊ ያስፈልገዋል።",
+    "guardian_too_young": "ወላጅ ወይም አሳዳጊ 18 ዓመት ወይም ከዚያ በላይ መሆን አለበት።",
+    "guardian_under_18": "ይህ ሰው በመዝገቡ ላይ ወላጅ ወይም አሳዳጊ ስለሆነ 18 ዓመት ወይም ከዚያ በላይ መሆን አለበት። ቀኑን ያረጋግጡ። ለማን እንደሆነ በቤተሰብ ክፍል ውስጥ ያገኛሉ፤ ቀኑ ትክክል ከሆነ መጀመሪያ ያንን ይቀይሩ።",
+    "phone_missing": "የሰውየው ወይም የዋና አሳዳጊው አንድ ስልክ ያስፈልጋል።",
+    "phone_of_guardian": "ይህ ሰው የራሱ ስልክ የሌለው ሰው ዋና አሳዳጊ ስለሆነ አንድ ስልክ እዚህ መቆየት አለበት።",
+    "own_relative": "ማንም የራሱ የቤተሰብ አባል ሊሆን አይችልም።",
+    "guardian_dead": "አሳዳጊው በሞት እንደተለዩ ተመዝግቧል። ሌላ ሰው ዋና አሳዳጊ አድርገው ይምረጡ።",
+    "consent_after_death": "አሳዳጊው ከዚያ በፊት በሞት እንደተለዩ ተመዝግቧል። የፈቃዱን ቀን ያረጋግጡ።",
+    "already_tied": "እነዚህ ሁለት ሰዎች ቀድሞ በቤተሰብነት ተያይዘዋል። ሁለት ሰዎች አንዱ የሌላው አሳዳጊ ሊሆኑ አይችሉም።",
+    "tie_not_found": "ይህ የቤተሰብ አባል ቀድሞ ተወግዷል።",
+    "not_responsible": "ፈቃድ መስጠት የሚችለው ወላጅ ወይም አሳዳጊ ብቻ ነው።",
+    "consent_in_future": "የፈቃዱ ቀን ገና ያልደረሰ ነው። ያረጋግጡት።"
+  }
+}

@@ -1,0 +1,45 @@
+.part {
+  display: grid;
+  justify-items: start;
+  width: 100%;
+  min-width: 0;
+  gap: var(--space-4);
+}
+
+.part > * {
+  max-width: 100%;
+}
+
+.part p {
+  max-width: 44rem;
+  margin: 0;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: start;
+  width: 100%;
+  gap: var(--space-4);
+}
+
+.steps {
+  display: grid;
+  justify-items: start;
+  width: 100%;
+  min-width: 0;
+  gap: var(--space-4);
+}
+
+.steps[hidden] {
+  display: none;
+}
+
+.steps > * {
+  max-width: 100%;
+}
+
+.steps h3,
+.steps p {
+  margin: 0;
+}

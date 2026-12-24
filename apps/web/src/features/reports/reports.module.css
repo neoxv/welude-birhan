@@ -1,0 +1,93 @@
+.reports {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  gap: var(--space-6);
+  list-style: none;
+}
+
+.reports h2,
+.reports p {
+  margin: 0;
+}
+
+.reports h2 a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch);
+}
+
+.day {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.part,
+.save {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-4);
+}
+
+.part h2,
+.part p,
+.save h2,
+.save p {
+  margin: 0;
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  align-items: start;
+  gap: var(--space-4);
+}
+
+/* Five columns fit beside another table, so that the totals are not out of sight. */
+.summary th,
+.summary td {
+  padding-inline: var(--space-2);
+}
+
+/* Numbers stand under each other, and the last row and column are what the others add up to. */
+.summary td,
+.summary thead th:not(:first-child) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary tbody tr:last-child > *,
+.summary td:last-child {
+  font-weight: 600;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  align-items: start;
+  gap: var(--space-4);
+}
+
+.fields button {
+  align-self: center;
+  justify-self: start;
+}
+
+.soft {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.cases {
+  display: grid;
+  margin: 0;
+  padding-inline-start: var(--space-6);
+  gap: var(--space-2);
+}

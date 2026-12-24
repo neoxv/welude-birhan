@@ -1,0 +1,32 @@
+{
+  "school": "Welude Birhan",
+  "sundaySchool": "Sunday School",
+  "pageTitle": "{{page}} – Welude Birhan",
+  "menu": "Menu",
+  "skipToContent": "Skip to the content",
+  "goHome": "Go to the home page",
+  "tryAgain": "Try again",
+  "navigation": {
+    "members": "Members",
+    "attendance": "Attendance",
+    "reports": "Reports",
+    "audit": "Audit",
+    "administration": "Administration"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "explanation": "This address does not lead to a page. It may have been typed wrongly, or the page has moved."
+  },
+  "loading": "Loading…",
+  "noAccess": {
+    "title": "No access",
+    "explanation": "Your roles do not include this page. If you need it for your work, ask a System Administrator."
+  },
+  "errors": {
+    "invalid_request": "Some of the details could not be accepted. Check them and try again.",
+    "unreachable": "The system cannot be reached. Check your connection and try again.",
+    "unexpected": "Something went wrong in the system. Try again, and tell a System Administrator if it keeps happening.",
+    "no_access": "You do not have access to this. If you need it for your work, ask a System Administrator.",
+    "own_record": "This is your own record: your account is or was linked to this person. Another officer has to do this."
+  }
+}

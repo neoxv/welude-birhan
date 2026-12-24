@@ -1,0 +1,143 @@
+.steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
+  align-items: start;
+  gap: var(--space-4);
+}
+
+.step {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.form,
+.list {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.summary {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.choices a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: var(--touch);
+  min-height: var(--touch);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.choices a[aria-current] {
+  border-color: var(--green-700);
+  box-shadow: inset 0 0 0 1px var(--green-700);
+  font-weight: 600;
+}
+
+.choices strong {
+  font-size: var(--text-large);
+}
+
+.findings {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 16rem;
+  margin: 0;
+  padding-inline-start: var(--space-4);
+}
+
+/* A decision that nobody was asked about, on a row that is otherwise ready. */
+.taken {
+  font-weight: 600;
+}
+
+/* The words say which it is. The colour only helps to find them. */
+.error {
+  color: var(--red-700);
+  font-weight: 600;
+}
+
+.duplicate {
+  font-weight: 600;
+}
+
+.ready,
+.committed {
+  color: var(--green-700);
+}
+
+.committed {
+  font-weight: 600;
+}
+
+.left_out {
+  color: var(--ink-soft);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* Large enough for a finger. */
+.choose {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--touch);
+  min-height: var(--touch);
+}
+
+.choose input {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.question {
+  display: grid;
+  justify-items: start;
+  min-width: 0;
+  max-width: 44rem;
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.question > * {
+  max-width: 100%;
+}
+
+/* Two people have to fit beside each other on a phone. */
+.question td {
+  overflow-wrap: anywhere;
+}
+
+.bar {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+}

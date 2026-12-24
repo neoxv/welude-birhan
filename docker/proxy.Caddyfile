@@ -1,0 +1,47 @@
+# The only service reachable from outside. It provides HTTPS, which phone cameras require.
+# For localhost and IP addresses Caddy signs its own certificate; for a public name it gets one from
+# Let's Encrypt.
+{
+	http_port {$HTTP_PORT}
+	https_port {$HTTPS_PORT}
+	# Browsers do not say which site they want when the address is an IP address.
+	default_sni {$SITE_ADDRESS}
+}
+
+# Written out because the redirect Caddy adds by itself leaves out a port other than 443.
+http://{$SITE_ADDRESS} {
+	redir https://{host}:{$HTTPS_PORT}{uri} permanent
+}
+
+{$SITE_ADDRESS} {
+	# Nothing is loaded from anywhere else, and no script runs that is written into a page. The one
+	# exception for the application is the decoder of the scanner, which is WebAssembly from our own
+	# files. The description of the API is a page of Swagger UI, which writes styles into the page and
+	# has its pictures inside its script; its scripts get no exception.
+	map {path} {content_security_policy} {
+		~^/api/docs(/.*)?$ "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		default "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+	}
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
+		# Only the scanner needs any of these, and only on pages of our own.
+		Permissions-Policy "camera=(self), microphone=(), geolocation=()"
+		Content-Security-Policy {content_security_policy}
+		# Nobody outside has to know what the system is built with.
+		-Server
+		-X-Powered-By
+	}
+	# A name on the internet, for which the certificate comes from Let's Encrypt, is opened with HTTPS
+	# only for a year from each visit. Not `localhost`, an IP address or a name of a local network: a
+	# browser would hold whatever else runs under that address to it as well.
+	@public_name expression `{http.request.host}.matches('(?i)^([a-z0-9-]+[.])+[a-z][a-z0-9-]*$') && !{http.request.host}.matches('(?i)[.](localhost|local|internal|home[.]arpa)$')`
+	header @public_name Strict-Transport-Security max-age=31536000
+	handle /api/* {
+		reverse_proxy api:3000
+	}
+	handle {
+		reverse_proxy web:80
+	}
+}

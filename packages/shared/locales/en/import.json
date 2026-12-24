@@ -1,0 +1,508 @@
+{
+  "title": "Import people",
+  "explanation": "Volunteers type paper forms into a spreadsheet. Upload it here to see which rows are good. Nothing enters the register until a Records Officer commits the rows.",
+  "notLinked": "Your account is not linked to a person in the register yet, so the system cannot tell which row is about you. Ask a System Administrator to link it before you enter rows. Until then, leave a row about yourself to another Records Officer.",
+  "template": {
+    "title": "Template",
+    "text": "An Excel file with an explanation of each column in English and Amharic, and the values that can be chosen. It also opens in LibreOffice and Google Sheets.",
+    "download": "Download the template",
+    "people": "People",
+    "explanations": "Explanations",
+    "values": "Allowed values",
+    "column": "Column",
+    "neededBy": "Needed",
+    "explanation": "Explanation",
+    "english": "Write this",
+    "amharic": "In Amharic",
+    "choose": "Choose a value from the list."
+  },
+  "answers": {
+    "yes": "Yes",
+    "no": "No"
+  },
+  "needs": {
+    "everyone": "For everyone",
+    "birth": "One of the two, for everyone",
+    "phone": "One of the two, for everyone",
+    "children": "Under 18",
+    "members": "For Members",
+    "regular": "For Regular and Special Regular",
+    "honorary": "For Honorary",
+    "nobody": "If it is known or applies"
+  },
+  "rules": {
+    "one": "Each row is one person. Do not merge cells or hide rows, and do not use formulas.",
+    "dates": "All dates are in the Ethiopian calendar, as day/month/year: 14/05/2011.",
+    "text": "The columns are set to text, so that Excel does not change phones and dates. When you paste, paste the values only.",
+    "example": "The first row is an example. It is never imported.",
+    "order": "Columns may be moved, but their headings must stay as they are, in English."
+  },
+  "upload": {
+    "title": "Check a file",
+    "file": "Filled-in template",
+    "hint": "An .xlsx file with up to {{rows}} people.",
+    "missing": "Choose the file first",
+    "submit": "Check the file",
+    "checking": "Checking. A long file takes some seconds.",
+    "heading": {
+      "unknown": "Column {{column}} has a heading that is not in the template, or none.",
+      "twice": "Column {{column}} has the same heading as another one.",
+      "missing": "The column “{{column}}” is not in the file.",
+      "more": "There are more columns like these."
+    }
+  },
+  "batches": {
+    "title": "Checked files",
+    "empty": "No file has been checked yet.",
+    "file": "File",
+    "uploaded": "Uploaded",
+    "uploadedBy": "By",
+    "committedBy": "Committed by"
+  },
+  "batch": {
+    "title": "Checked file",
+    "back": "All files",
+    "download": "Download the original file",
+    "unchanged": "Nothing has entered the register.",
+    "examples_one": "Row {{rows}} is the example of the template and was left out.",
+    "examples_other": "Rows {{rows}} are the example of the template and were left out.",
+    "manyExamples": "The first rows with the example of the template, {{rows}}, and the others like them were left out.",
+    "absent": "These columns are not in the file: {{columns}}.",
+    "correct": "Put the rows with errors into a new file of their own, correct them there and upload it. The good rows need not wait."
+  },
+  "rows": {
+    "title": "Rows",
+    "all": "All rows",
+    "show": "Show",
+    "empty": "There are no such rows.",
+    "number": "Row",
+    "name": "Name",
+    "state": "Result",
+    "findings": "What was found",
+    "nameless": "No name",
+    "nothing": "Nothing to say"
+  },
+  "states": {
+    "ready": "Ready",
+    "error": "Errors",
+    "duplicate": "Possible duplicates",
+    "left_out": "Left out",
+    "committed": "In the register"
+  },
+  "rowStates": {
+    "ready": "Ready",
+    "error": "Error",
+    "duplicate": "Possible duplicate",
+    "left_out": "Left out",
+    "committed": "In the register"
+  },
+  "problem": "{{column}}: {{problem}}",
+  "dates": {
+    "understood": "{{ethiopian}}, which is {{gregorian}}",
+    "onlyGregorian": "This makes sense only as the Gregorian date {{gregorian}}, which is {{ethiopian}} in the Ethiopian calendar. Write that if it is meant."
+  },
+  "notices": {
+    "not_verified": "Completion not verified.",
+    "like_member_number": "The old paper ID is written like a Member Number, but nobody on record has this number.",
+    "hidden_row": "This row is hidden in the spreadsheet.",
+    "more_duplicates": "Only the most alike people are listed. There are more.",
+    "guardian_not_taken": "The guardian in this row was not taken over, because the person was on record already or another row names a different one. If this one is right, add them under Family in the profile.",
+    "consent_not_taken": "The consent in this row was not taken over. If it is right, record it under Family in the profile.",
+    "membership_not_taken": "The person was a Member already, or another row told of the Membership. What only this row says about it was not taken over. Compare it with the profile.",
+    "guardian_replaced": "The guardian in this row took the place of the primary guardian on record, who stays under Family. If that person gave consent, look there whether the new guardian has to give it."
+  },
+  "missing": "The profile will be incomplete: {{details}}.",
+  "duplicate": {
+    "person": {
+      "register": "May be <who>{{name}}</who>, who is in the register ({{reasons}}).",
+      "person": "May be {{name}} in row {{row}} ({{reasons}}).",
+      "guardian": "May be {{name}}, the guardian in row {{row}} ({{reasons}})."
+    },
+    "guardian": {
+      "register": "The guardian may be <who>{{name}}</who>, who is in the register ({{reasons}}).",
+      "person": "The guardian may be {{name}} in row {{row}} ({{reasons}}).",
+      "guardian": "The guardian may be {{name}}, the guardian in row {{row}} ({{reasons}})."
+    }
+  },
+  "reasons": {
+    "old_paper_id": "The same old paper ID",
+    "member_number": "The old paper ID that was typed is their Member Number"
+  },
+  "same": {
+    "register": "The guardian was taken to be <who>{{name}}</who>, who is in the register.",
+    "person": "The guardian was taken to be {{name}} in row {{row}}.",
+    "guardian": "The guardian was taken to be the same as in row {{row}}: {{name}}."
+  },
+  "answered": {
+    "same": "Decided: the same person.",
+    "other": "Decided: somebody else.",
+    "known": "Was on record already."
+  },
+  "commits": {
+    "title": "Commits",
+    "when": "When",
+    "by": "Committed by",
+    "rows": "Rows",
+    "registered": "Newly registered",
+    "onRecord": "On record already",
+    "guardians": "Guardians added",
+    "choose": "Choose",
+    "chooseRow": "Choose row {{number}}",
+    "chosen_one": "{{count}} row chosen",
+    "chosen_other": "{{count}} rows chosen",
+    "all": "Choose all {{count}} ready rows",
+    "none": "Choose none",
+    "next": "Enter into the register",
+    "confirm_one": "{{count}} row enters the register. This cannot be undone.",
+    "confirm_other": "{{count}} rows enter the register, all of them or none. This cannot be undone.",
+    "mistakes": "A mistake can be corrected afterwards: details in the profile, and the Membership by the HR Head. The Member Number stays as it is.",
+    "waits": "Nobody else can register people until it is done.",
+    "submit_one": "Enter {{count}} row",
+    "submit_other": "Enter {{count}} rows",
+    "back": "Back",
+    "busy": "The rows are entering the register. Thousands of them take some seconds.",
+    "done": "In the register now: {{registered}} newly registered, {{onRecord}} on record already, {{guardians}} guardians added.",
+    "nothing": "No row has entered the register.",
+    "before": "Entered before: {{count}}.",
+    "waiting": "Sent back, because they do not fit any more: {{count}}. The rows say why.",
+    "lost": "The answer did not arrive. The rows show whether they entered the register. If they did not, try again: nobody is added twice."
+  },
+  "decision": {
+    "open": "Decide",
+    "openRow": "Decide about row {{number}}",
+    "title": "Row {{number}}: {{name}}",
+    "explanation": "Decide about each of them. Until the row enters the register, you can change it here.",
+    "person": "The person in the row and {{name}}",
+    "guardian": "The guardian in the row and {{name}}",
+    "inRow": "This row",
+    "inRowGuardian": "Guardian in this row",
+    "onRecord": "On record",
+    "otherRow": "Row {{row}}",
+    "otherGuardian": "Guardian in row {{row}}",
+    "same": "Same person",
+    "other": "Somebody else",
+    "hint": {
+      "learner": "If it is the same person, nobody is added and nothing on record changes. Only a Learner who is a Member on paper becomes one, if no decision of the HR Head is needed for it. The rows then say if a Membership, guardian or consent was not taken over.",
+      "relative": "If it is the same person, they are registered on the record that is there. What is on record stays, and what the row has beyond it is added. Only the primary guardian changes: if the row names another one, that one takes the place of the present one.",
+      "row": "If it is the same person, they are added once. The details come from the row that says how they are a Member, or else from the first of the rows. Only a guardian and consent are taken over from another row, if these have none and all enter the register together. If one entered before, the others change nothing, and say what was not taken over. Rows that say different things about the Membership are sent back.",
+      "guardian": "If it is the same person, they are the guardian, and nobody is added."
+    },
+    "ownGuardian": "Nobody can be their own guardian. If the names are right, they are two people.",
+    "nothing": "Nothing has to be decided about this row.",
+    "sentBack": "This row did not fit the register when it was last tried. Save to make it ready again, perhaps with other answers.",
+    "isLeftOut": "This row was left out. Save to take it back.",
+    "unknown": "This row has errors, so its details are not known.",
+    "save": "Save",
+    "leaveOut": "Leave this row out",
+    "back": "Back to the rows"
+  },
+  "origins": {
+    "title": "Imported from a file",
+    "person": "Row {{row}} of <file>{{name}}</file>, committed on {{date}} by {{username}}.",
+    "guardian": "Named as a guardian in row {{row}} of <file>{{name}}</file>, committed on {{date}} by {{username}}."
+  },
+  "fields": {
+    "rows": "Rows",
+    "registered": "Registered",
+    "onRecord": "On record already",
+    "guardians": "Guardians recorded with them",
+    "import": "Import",
+    "row": "Row",
+    "guardian": "Guardian",
+    "consent": "Consent",
+    "givenName": "$t(people:fields.givenName)",
+    "fatherName": "$t(people:fields.fatherName)",
+    "grandfatherName": "$t(people:fields.grandfatherName)",
+    "sectionId": "$t(people:fields.sectionId)",
+    "gender": "$t(people:fields.gender)",
+    "birthDate": "$t(people:fields.birthDate)",
+    "birthDatePrecision": "$t(people:fields.birthDatePrecision)",
+    "baptismalName": "$t(people:fields.baptismalName)",
+    "placeOfBirth": "$t(people:fields.placeOfBirth)",
+    "phones": "$t(people:fields.phones)",
+    "subCity": "$t(people:fields.subCity)",
+    "woreda": "$t(people:fields.woreda)",
+    "kebele": "$t(people:fields.kebele)",
+    "houseNumber": "$t(people:fields.houseNumber)",
+    "landmark": "$t(people:fields.landmark)",
+    "emergencyName": "$t(people:fields.emergencyName)",
+    "emergencyPhone": "$t(people:fields.emergencyPhone)",
+    "educationLevelId": "$t(people:fields.educationLevelId)",
+    "fieldOfStudy": "$t(people:fields.fieldOfStudy)",
+    "occupationId": "$t(people:fields.occupationId)",
+    "employmentId": "$t(people:fields.employmentId)",
+    "skillIds": "$t(people:fields.skillIds)",
+    "memberNumber": "$t(membership:fields.memberNumber)",
+    "joinedOn": "$t(membership:fields.joinedOn)",
+    "oldPaperId": "$t(membership:fields.oldPaperId)",
+    "category": "$t(membership:fields.category)",
+    "status": "$t(membership:fields.status)"
+  },
+  "audit": {
+    "file_checked": "Import file checked",
+    "rows_viewed": "Rows of an import viewed",
+    "file_downloaded": "Original file of an import downloaded",
+    "rows_committed": "Rows of an import committed",
+    "person_added": "Person imported",
+    "membership_added": "Membership imported",
+    "guardian_added": "Guardian imported",
+    "guardian_named": "Named as a guardian by an import",
+    "row_decided": "Possible duplicates of a row decided",
+    "row_left_out": "Row of an import left out",
+    "same_person": "Recognised in a row of an import",
+    "same_person_taken_back": "No longer taken for the person in a row of an import",
+    "same_guardian": "Recognised as the guardian in a row of an import",
+    "same_guardian_taken_back": "No longer taken for the guardian in a row of an import",
+    "row_compared": "Row of an import compared with similar people",
+    "person_compared": "Compared with a row of an import"
+  },
+  "records": {
+    "batch": "Import"
+  },
+  "errors": {
+    "batch_not_found": "There is no such import.",
+    "no_file": "Choose the file first.",
+    "upload_failed": "The file did not arrive completely. Try again.",
+    "file_too_large": "The file is larger than 5 MB. Remove pictures and other sheets, or divide it into several files.",
+    "not_a_workbook": "This is not an Excel file (.xlsx). Open it in your spreadsheet program and save it as .xlsx.",
+    "old_or_locked": "This file is in the old .xls format or has a password. Save it as .xlsx without a password.",
+    "has_macros": "This file has macros or other files inside it, which can be dangerous. Copy the rows into a new template.",
+    "damaged": "This file is damaged and cannot be read. Open it in your spreadsheet program, save it again and try once more.",
+    "too_large": "There is too much in this file. Copy the rows into a new template.",
+    "no_headings": "The headings of the template are not in this file. Use the template, and keep its headings in English.",
+    "headings_wrong": "Some headings are not those of the template. Correct them and upload the file again.",
+    "several_sheets": "More than one sheet has people in it. Keep one sheet for each file.",
+    "too_many_rows": "The file has more than 5,000 people. Divide it into several files.",
+    "no_rows": "There are no people in this file. The example row does not count.",
+    "missing": "This is needed.",
+    "formula": "There is a formula in the cell. Write the value itself.",
+    "cell_error": "The spreadsheet shows an error in this cell. Write the value again.",
+    "cell_damaged": "This cell is damaged. Write the value again.",
+    "changed_to_date": "The spreadsheet turned this into a date of its own. Set the cell to text and write it again.",
+    "changed_number": "The number is so long that the spreadsheet changed it. Set the cell to text and write it again.",
+    "merged": "The cell is merged with others. Separate them and fill in each one.",
+    "name_wrong": "Write the name in English letters.",
+    "phone_wrong": "This is not a complete phone number.",
+    "text_wrong": "Write this in English, with at most 100 letters.",
+    "reference_wrong": "Write at most 100 letters.",
+    "reason_wrong": "Write this in English, with at most 500 letters.",
+    "not_in_list": "This is not one of the allowed values. They are in the template.",
+    "not_yes_or_no": "Write Yes or No.",
+    "date_wrong": "Write the date like 14/05/2011, 05/2011 or 2011.",
+    "full_date_wrong": "Write the full day, like 14/05/2011.",
+    "no_such_day": "The Ethiopian calendar has no such day.",
+    "no_such_month": "There is no such month. The order is day, month, year.",
+    "year_out_of_range": "The year cannot be right. Write all four digits.",
+    "age_wrong": "Write the age as a whole number from 0 to 120.",
+    "date_and_age": "Fill in the birth date or the estimated age, not both.",
+    "guardians_of_each_other": "This person and the guardian are named as the guardian of each other. Leave the guardian out in one of the two rows.",
+    "only_for_members": "This is only for Members. Choose a Category or leave this empty.",
+    "not_for_category": "This does not go with the Category. Correct one of them.",
+    "not_for_status": "This does not go with the Status. Correct one of them.",
+    "answers_disagree": "The answers about who is the same person do not go together. Look at them again.",
+    "needs_decision": "This person is a Learner on record already. Only the HR Head can record this Status or Category for them. Leave this row out. File the Form by hand in the profile, with the date on the paper. If the paper is of an earlier year, you can say there that the proof is missing. Then let the HR Head record the Status or Category there.",
+    "own_record": "This row is about you: your account is or was linked to this person. Another Records Officer has to save and commit it.",
+    "rows_disagree": "Another row of the same person says something else here, or nothing. Leave out the row that is wrong, then save the other one again. If the other one is in the register already, leave this one out; if this one is right, the HR Head corrects the Membership in the profile.",
+    "guardian_is_relative": "This guardian is on record as another relative of the person, such as a sister. In the profile of the person, choose $t(family:makePrimary) beside them under Family. Then save this row again.",
+    "already_committed": "This row is in the register already, so nothing about it can change here.",
+    "row_wrong": "This row has errors. Correct it in the spreadsheet and upload it again.",
+    "row_not_found": "There is no such row in this file.",
+    "no_such_question": "This row has changed in the meantime. Load the page again.",
+    "own_guardian": "Nobody can be their own guardian.",
+    "same_as_two": "Nobody can be the same as two people in the register. If those two are one person, resolve that under Duplicates first."
+  },
+  "columns": {
+    "givenName": {
+      "name": "Given name",
+      "hint": "In English letters, such as Hana."
+    },
+    "fatherName": {
+      "name": "Father's name",
+      "hint": "In English letters. Titles are not needed."
+    },
+    "grandfatherName": {
+      "name": "Grandfather's name",
+      "hint": "In English letters."
+    },
+    "gender": {
+      "name": "Gender",
+      "hint": "Choose from the list."
+    },
+    "birthDate": {
+      "name": "Birth date (E.C.)",
+      "hint": "In the Ethiopian calendar: 14/05/2011. If less is known, 05/2011 or 2011."
+    },
+    "estimatedAge": {
+      "name": "Estimated age",
+      "hint": "In years, only if nothing is known of the birth date."
+    },
+    "phone": {
+      "name": "Phone",
+      "hint": "Such as 0911 23 45 67. Begin a number from abroad with +."
+    },
+    "otherPhone": {
+      "name": "Other phone",
+      "hint": "A second number, if there is one."
+    },
+    "guardianGivenName": {
+      "name": "Guardian's given name",
+      "hint": "The adult who is responsible for a child. Write the same names for each child of theirs."
+    },
+    "guardianFatherName": {
+      "name": "Guardian's father's name",
+      "hint": "In English letters."
+    },
+    "guardianGrandfatherName": {
+      "name": "Guardian's grandfather's name",
+      "hint": "In English letters."
+    },
+    "guardianPhone": {
+      "name": "Guardian's phone",
+      "hint": "With a phone here, the child needs none of their own."
+    },
+    "guardianRelationship": {
+      "name": "Guardian's relationship",
+      "hint": "What the guardian is to the person. If empty, Guardian."
+    },
+    "consentMethod": {
+      "name": "Consent given",
+      "hint": "How the guardian agreed to the school keeping the child's details."
+    },
+    "consentDate": {
+      "name": "Consent date (E.C.)",
+      "hint": "The full day, such as 14/05/2011. Needed if there is a consent."
+    },
+    "section": {
+      "name": "Section",
+      "hint": "Leave it empty for the one that fits the age."
+    },
+    "category": {
+      "name": "Category",
+      "hint": "Only for Members. Leave it empty for a Learner."
+    },
+    "yearJoined": {
+      "name": "Year joined (E.C.)",
+      "hint": "When the person became a Member: 2011, or the day if it is known."
+    },
+    "oldPaperId": {
+      "name": "Old paper ID",
+      "hint": "The number on the old paper. The person can be found by it."
+    },
+    "completionVerified": {
+      "name": "Completion verified",
+      "hint": "Yes if there is proof: of the first semester of Year 1 for a Candidate, of Year 2 for a Regular Member. Without proof the person is marked as not verified."
+    },
+    "regularSince": {
+      "name": "Regular since (E.C.)",
+      "hint": "For Regular and Special Regular. Leave it empty if they were Regular from the year they joined."
+    },
+    "believerDeclared": {
+      "name": "Believer declaration",
+      "hint": "Yes if the person has signed it."
+    },
+    "bylawsAccepted": {
+      "name": "Bylaws accepted",
+      "hint": "Yes if the person has accepted them."
+    },
+    "churchEducation": {
+      "name": "Proof of church education",
+      "hint": "Only for clergy and deacons, such as the number of the certificate."
+    },
+    "formerSchool": {
+      "name": "Former Sunday school",
+      "hint": "Only for someone who came from another Sunday school."
+    },
+    "transferLetter": {
+      "name": "Reference of the transfer letter",
+      "hint": "Needed with the former Sunday school."
+    },
+    "honoraryDecision": {
+      "name": "Reference of the honorary decision",
+      "hint": "Such as the number of the minutes."
+    },
+    "status": {
+      "name": "Status",
+      "hint": "Leave it empty for Probation of a Candidate and for Active of any other Member."
+    },
+    "statusSince": {
+      "name": "Status since (E.C.)",
+      "hint": "Needed for On Leave, Suspended, Terminated and a readmission."
+    },
+    "statusUntil": {
+      "name": "Status until (E.C.)",
+      "hint": "The last full day. Needed for Suspended."
+    },
+    "statusReason": {
+      "name": "Reason for the Status",
+      "hint": "In English. Needed for Suspended."
+    },
+    "statusDecision": {
+      "name": "Reference of the Status decision",
+      "hint": "Such as the number of the minutes. Needed for Suspended, for a readmission, and for Terminated unless by death or withdrawal."
+    },
+    "terminationReason": {
+      "name": "Reason of termination",
+      "hint": "Needed for Terminated. Choose from the list."
+    },
+    "terminationLetter": {
+      "name": "Reference of the leaving letter",
+      "hint": "Needed for a transfer to another Sunday school."
+    },
+    "baptismalName": {
+      "name": "Baptismal name",
+      "hint": "In English letters."
+    },
+    "placeOfBirth": {
+      "name": "Place of birth",
+      "hint": "In English."
+    },
+    "subCity": {
+      "name": "Sub-city",
+      "hint": "In English."
+    },
+    "woreda": {
+      "name": "Woreda",
+      "hint": "Name or number."
+    },
+    "kebele": {
+      "name": "Kebele",
+      "hint": "Name or number."
+    },
+    "houseNumber": {
+      "name": "House number",
+      "hint": "As it is on the house."
+    },
+    "landmark": {
+      "name": "Landmark",
+      "hint": "What the house is near to."
+    },
+    "emergencyName": {
+      "name": "Emergency contact",
+      "hint": "Whom to call if something happens, in English letters."
+    },
+    "emergencyPhone": {
+      "name": "Phone of the emergency contact",
+      "hint": "Needed with the emergency contact."
+    },
+    "educationLevel": {
+      "name": "Education level",
+      "hint": "Choose from the list."
+    },
+    "fieldOfStudy": {
+      "name": "Field of study",
+      "hint": "In English."
+    },
+    "occupation": {
+      "name": "Occupation",
+      "hint": "Choose from the list."
+    },
+    "employment": {
+      "name": "Employment",
+      "hint": "Choose from the list."
+    },
+    "skills": {
+      "name": "Skills",
+      "hint": "One or more from the list, with commas between them."
+    }
+  }
+}
