@@ -1,7 +1,15 @@
 import amharic from '../packages/shared/locales/am/people.json' with { type: 'json' };
 import amharicPreferences from '../packages/shared/locales/am/preferences.json' with { type: 'json' };
 import { fillEssentials, fillGuardian, type Names, uniquePerson } from './support/people.ts';
-import { expect, expectAccessible, openMenu, type Page, signIn, test } from './support/test.ts';
+import {
+  ADMINISTRATOR,
+  expect,
+  expectAccessible,
+  openMenu,
+  type Page,
+  signIn,
+  test,
+} from './support/test.ts';
 import { signInAs } from './support/users.ts';
 
 /** Registers an adult through the API, with the rights of whoever is signed in. */
@@ -138,6 +146,29 @@ test('the list fits the screen, also of a phone', async ({ page, system }) => {
   expect(tooWide).toBe(false);
   await page.getByText('Filters', { exact: true }).click();
   await expectAccessible(page);
+});
+
+test('whoever signs in next does not see whom the last user searched for', async ({
+  page,
+  system,
+}) => {
+  await system.setClock('2026-12-20T09:00:00Z');
+  await signInAs(page, 'records_officer');
+  const person = uniquePerson('Haile');
+  await register(page, person);
+  await page.goto(`/members?kind=learner#text=${person.fatherName}`);
+  await expect(people(page)).toHaveCount(1);
+
+  await page.context().clearCookies();
+  await search(page).fill(`Haile ${person.fatherName}`);
+  await search(page).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await page.getByLabel('Username').fill(ADMINISTRATOR.username);
+  await page.getByLabel('Password').fill(ADMINISTRATOR.password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+
+  await expect(page).toHaveURL(/\/members\?kind=learner$/);
+  await expect(search(page)).toHaveValue('');
 });
 
 test('nobody is offered a filter that they may not use', async ({ page, system }) => {
