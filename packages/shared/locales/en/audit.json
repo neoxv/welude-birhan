@@ -46,7 +46,7 @@
     "old": "Before",
     "new": "After",
     "sensitive": "Changed, but not kept in the log",
-    "notKept": "Used, but not kept in the log",
+    "notKept": "Not kept in the log",
     "nothing": "Empty",
     "yes": "Yes",
     "no": "No",
