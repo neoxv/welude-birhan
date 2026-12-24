@@ -7,7 +7,7 @@
  * of a name nearly always share it, but so do some different names, such as Girma and Girum. So the
  * vowels are compared too, as loosely as they are spelled.
  */
-interface Sound {
+export interface Sound {
   /** One letter for each consonant. A vowel at the beginning counts as one, written `'`. */
   consonants: string;
   /** The vowel after each of them: `e` also for i, `o` also for u, or nothing. */
@@ -15,7 +15,7 @@ interface Sound {
 }
 
 /** A name such as `G/Mariam` or `Haile S.` has parts of which only the first letter is known. */
-type Part = Sound | { initials: string };
+export type Part = Sound | { initials: string };
 
 /** Spellings that follow no rule. They are found within longer names too, such as Gebremichael. */
 const known: [RegExp, string][] = [
@@ -76,7 +76,7 @@ const letters: [RegExp, string][] = [
   [/(.)\1+/g, '$1'],
 ];
 
-function soundOf(word: string): Sound {
+export function soundOf(word: string): Sound {
   const read = letters.reduce((text, [group, sound]) => text.replace(group, sound), word);
   const sound: Sound = { consonants: '', vowels: [] };
   for (const [, consonant, vowels] of read.matchAll(/([^aeiou]|^)([aeiou]*)/g)) {
@@ -95,7 +95,7 @@ const initialsOf = (letter: string) =>
 /** Names come back again and again, in every registration and every row of an import. */
 const heard = new Map<string, Part[]>();
 
-function partsOf(name: string): Part[] {
+export function partsOf(name: string): Part[] {
   const before = heard.get(name);
   if (before) return before;
   const parts: Part[] = [];
@@ -121,8 +121,10 @@ function partsOf(name: string): Part[] {
 }
 
 /** Whether two names may be one, spelled differently, joined, separated or shortened. */
-export function soundAlike(one: string, other: string): boolean {
-  const [a, b] = [partsOf(one), partsOf(other)];
+export const soundAlike = (one: string, other: string): boolean =>
+  areAlike(partsOf(one), partsOf(other));
+
+export function areAlike(a: Part[], b: Part[]): boolean {
   const [first, second] = [a[0], b[0]];
   if (a.length === 1 && b.length === 1 && first && second) {
     if ('consonants' in first && 'consonants' in second) return isSame(first, second);
@@ -151,11 +153,15 @@ export const soundKey = (name: string): string =>
 
 const isSame = (a: Sound, b: Sound): boolean => a.consonants === b.consonants && vowelsFit(a, b, 0);
 
-/** Whether the vowels of `part` are those of `whole` from a position on. */
-function vowelsFit(part: Sound, whole: Sound, from: number): boolean {
+/**
+ * Whether the vowels of `part` are those of `whole` from a position on. A part that `goesOn` may have
+ * stopped before its last vowel.
+ */
+export function vowelsFit(part: Sound, whole: Sound, from: number, goesOn = false): boolean {
   return part.vowels.every((vowel, index) => {
     const other = whole.vowels[from + index]!;
     if (vowel === other) return true;
+    if (goesOn && vowel === '' && index === part.vowels.length - 1) return true;
     const isLast = from + index === whole.vowels.length - 1;
     // At the end, a vowel makes another name of it: Abebe and Abeba, Berhan and Berhane. Only after
     // y and gn does e go unheard.
@@ -164,27 +170,29 @@ function vowelsFit(part: Sound, whole: Sound, from: number): boolean {
   });
 }
 
-/** Whether a name of several parts, some shortened, can be this one. */
-function fits(parts: Part[], whole: Sound, from = 0): boolean {
+/** Whether a name of several parts, some shortened, can be this one, or its beginning if it `goesOn`. */
+export function fits(parts: Part[], whole: Sound, from = 0, goesOn = false): boolean {
   const [part, ...rest] = parts;
   const { length } = whole.consonants;
-  if (!part) return from === length;
+  if (!part) return goesOn || from === length;
   if ('initials' in part) {
     if (from >= length || !part.initials.includes(whole.consonants[from]!)) return false;
     if (rest.length === 0) return true;
-    for (let next = from + 1; next < length; next++) if (fits(rest, whole, next)) return true;
+    for (let next = from + 1; next < length; next++) {
+      if (fits(rest, whole, next, goesOn)) return true;
+    }
     return false;
   }
   // A vowel between two parts belongs to the end of the first.
   const heardPart = from > 0 && part.consonants.startsWith("'") ? withoutFirst(part) : part;
   return (
     whole.consonants.startsWith(heardPart.consonants, from) &&
-    vowelsFit(heardPart, whole, from) &&
-    fits(rest, whole, from + heardPart.consonants.length)
+    vowelsFit(heardPart, whole, from, goesOn && rest.length === 0) &&
+    fits(rest, whole, from + heardPart.consonants.length, goesOn)
   );
 }
 
-const withoutFirst = ({ consonants, vowels }: Sound): Sound => ({
+export const withoutFirst = ({ consonants, vowels }: Sound): Sound => ({
   consonants: consonants.slice(1),
   vowels: vowels.slice(1),
 });

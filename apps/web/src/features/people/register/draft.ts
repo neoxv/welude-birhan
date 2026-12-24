@@ -6,8 +6,11 @@ export interface PartProps {
   isWrong: IsWrong;
 }
 
-/** Reads the whole form, whichever parts it has, as a draft of `NewPerson`. */
-export function readForm(form: HTMLFormElement) {
+/**
+ * Reads the whole form, whichever parts it has, as a draft of `NewPerson`. Without a phone in it, the
+ * phone is what is wrong, unless one `isOnRecord`.
+ */
+export function readForm(form: HTMLFormElement, isOnRecord: boolean) {
   const draft = readInputs(form, { personal: {}, contact: { phones: [] } }) as {
     contact: { phones: unknown[] };
     form?: Draft;
@@ -15,7 +18,7 @@ export function readForm(form: HTMLFormElement) {
   };
   // One phone is needed. Whether a guardian who is on record has one, only the API knows.
   const guardian = draft.family?.guardian?.relative;
-  const mayHavePhone = guardian?.kind === 'existing' || guardian?.phones;
+  const mayHavePhone = isOnRecord || guardian?.kind === 'existing' || guardian?.phones;
   if (draft.contact.phones.length === 0 && !mayHavePhone) draft.contact.phones = [undefined];
   return draft;
 }

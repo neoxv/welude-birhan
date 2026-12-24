@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { DuplicateReason, PossibleDuplicates } from '@wbssms/shared/duplicates';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
@@ -112,7 +112,7 @@ export class Duplicates {
     const found = [];
     const open: string[] = [];
     for (const newcomer of newcomers) {
-      const { shown, hidden } = await this.#compare(known, newcomer.someone, newcomer.reach);
+      const { shown, hidden } = await this.#compare(known, newcomer);
       const isOpen = shown.some(({ id }) => !newcomer.notDuplicateOf.includes(id));
       const { newGuardian: guardian } = newcomer;
       const isLikeGuardian =
@@ -137,21 +137,57 @@ export class Duplicates {
     }
   }
 
-  /** The people whom someone new resembles. It says nothing about any whom the user may not see. */
-  async find(someone: Someone, reach: Reach): Promise<PossibleDuplicates['items']> {
-    const { shown, reached } = await this.#compare(await this.known(), someone, reach);
+  /**
+   * The people whom someone new resembles. It says nothing about any whom the user may not see. If
+   * the newcomer is on record already (`onRecordAs`), they are compared by what is recorded about
+   * them, and whoever is known to be somebody else is left out.
+   */
+  async find(
+    someone: Someone,
+    reach: Reach,
+    onRecordAs?: string,
+  ): Promise<PossibleDuplicates['items']> {
+    const known = await this.known();
+    const onRecord = onRecordAs ? known.get(onRecordAs) : undefined;
+    // As they will be saved: what is on record stays.
+    const newcomer = onRecord
+      ? {
+          ...onRecord,
+          birthDate: onRecord.birthDate ?? someone.birthDate,
+          phones: [...onRecord.phones, ...someone.phones],
+          guardianPhones:
+            someone.guardianPhones.length > 0 ? someone.guardianPhones : onRecord.guardianPhones,
+        }
+      : someone;
+    const { shown, reached } = await this.#compare(known, {
+      id: onRecordAs,
+      someone: newcomer,
+      reach,
+    });
     return this.#detailsOf(shown, reached);
   }
 
-  /** Whom someone resembles by what the user may know, and who else is alike. */
-  async #compare(known: KnownPeople, someone: Someone, reach: Reach) {
+  /**
+   * Whom someone resembles by what the user may know, and who else is alike. Someone who was on
+   * record already is not compared with themselves, or with whom they were found not to be.
+   */
+  async #compare(
+    known: KnownPeople,
+    { id, someone, reach }: { id: string | undefined; someone: Someone; reach: Reach },
+  ) {
+    const settled = id && known.get(id) ? await this.#settledOf(id) : new Set<string>();
     const reached = await reach(known.namesakesOf(someone));
     const asRelatives = new Set(
-      [...reached].filter(([, extent]) => extent === 'as_relative').map(([id]) => id),
+      [...reached].filter(([, extent]) => extent === 'as_relative').map(([one]) => one),
     );
-    const shown = known.matchesOf(someone, asRelatives).filter(({ id }) => reached.has(id));
-    const isShown = new Set(shown.map(({ id }) => id));
-    const hidden = known.matchesOf(someone).filter(({ id }) => !isShown.has(id));
+    const isOpen = (match: Match) => !settled.has(match.id);
+    const shown = known
+      .matchesOf(someone, asRelatives)
+      .filter((match) => isOpen(match) && reached.has(match.id));
+    const isShown = new Set(shown.map((match) => match.id));
+    const hidden = known
+      .matchesOf(someone)
+      .filter((match) => isOpen(match) && !isShown.has(match.id));
     return { reached, shown, hidden };
   }
 
@@ -202,6 +238,15 @@ export class Duplicates {
       );
     }
     return items;
+  }
+
+  /** Someone on record, and everyone who was found to be somebody else. */
+  async #settledOf(id: string): Promise<Set<string>> {
+    const pairs = await this.database.connection
+      .select()
+      .from(notDuplicate)
+      .where(or(eq(notDuplicate.personId, id), eq(notDuplicate.otherId, id)));
+    return new Set([id, ...pairs.flatMap(({ personId, otherId }) => [personId, otherId])]);
   }
 
   async #rememberNotDuplicate(newId: string, knownId: string): Promise<void> {

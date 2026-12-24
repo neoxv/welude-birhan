@@ -250,26 +250,36 @@ test('relatives are found by name, within the reach of the user', async ({ syste
   await register(officer, { ...YONAS, givenName: 'Sari' });
   await registerWithGuardian(officer, bornOn(HANA, '2010-01-01'), { ...SARA, givenName: 'Sarina' });
   const find = async (browser: TestClient, name: string) => {
-    const { status, body } = await browser.get(`/api/relatives?name=${encodeURIComponent(name)}`);
+    const { status, body } = await browser.post('/api/relatives/search', { name });
     return status === 200 ? names(body.items) : [status, body.code];
   };
 
   expect(await find(officer, 'sar')).toEqual(['Sara', 'Sari', 'Sarina']);
-  expect(await find(officer, 'Sara  GIRMA')).toEqual(['Sara']);
+  // In another spelling and order, as in the register, and who has the name itself first.
+  expect(await find(officer, 'Sara  GIRMA')).toEqual(['Sara', 'Sarina']);
+  expect(await find(officer, 'Girmma Sarra')).toEqual(['Sara', 'Sarina']);
+  expect((await find(officer, 'sari'))[0]).toBe('Sari');
   expect(await find(officer, 'Sara Dawit')).toEqual([]);
+  // It answers to names only.
+  expect(await find(officer, '0933000001')).toEqual([]);
   expect(await find(officer, '%%')).toEqual([]);
   expect(await find(officer, 's')).toEqual([400, 'app.invalid_request']);
   expect(await find(officer, 'sar\u0000')).toEqual([400, 'app.invalid_request']);
-  const { items } = (await officer.get('/api/relatives?name=Sara')).body;
-  expect(items).toMatchObject([{ id: guardian, sectionId: null, phones: ['+251933000001'] }]);
+  const { items } = (await officer.post('/api/relatives/search', { name: 'Sara' })).body;
+  expect(items).toMatchObject([
+    { id: guardian, sectionId: null, phones: ['+251933000001'] },
+    { givenName: 'Sarina' },
+  ]);
   // A child can be a sibling, but the search does not give away how to reach them.
-  const children = (await officer.get('/api/relatives?name=Hana%20Dawit')).body.items;
+  const children = (await officer.post('/api/relatives/search', { name: 'Hana Dawit' })).body.items;
   expect(children.map(({ phones }: typeof SARA) => phones)).toEqual([[], []]);
 
   const ofChildren = await signInWith(system, { role: 'hr_officer', sectionId: CHILDREN });
   expect(await find(ofChildren, 'sar')).toEqual(['Sara']);
   expect(await find(ofChildren, 'hana')).toEqual(['Hana']);
-  expect((await ofChildren.get('/api/relatives?name=hana')).body.items[0].id).toBe(child);
+  expect((await ofChildren.post('/api/relatives/search', { name: 'hana' })).body.items[0].id).toBe(
+    child,
+  );
   for (const grant of [
     { role: 'system_administrator' as const },
     { role: 'hr_head' as const },
@@ -281,6 +291,30 @@ test('relatives are found by name, within the reach of the user', async ({ syste
   }
 });
 
+test('of a guardian in another Section an officer learns the names and phones only', async ({
+  system,
+}) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const father = await register(officer, YONAS);
+  const child = await register(officer, {
+    ...HANA,
+    family: { guardian: { relative: { kind: 'existing', id: father } } },
+  });
+  const ofChildren = await signInWith(system, { role: 'hr_officer', sectionId: CHILDREN });
+  const find = async (browser: TestClient, name: string) =>
+    (await browser.post('/api/relatives/search', { name })).body.items;
+
+  const names = { givenName: 'Yonas', fatherName: 'Tesfaye', grandfatherName: 'Bekele' };
+  const phones = ['+251911234567'];
+  expect(await find(ofChildren, 'yonas')).toEqual([
+    { id: father, ...names, sectionId: null, phones },
+  ]);
+  expect(await find(officer, 'yonas')).toEqual([
+    { id: father, ...names, sectionId: YOUTH, phones },
+  ]);
+  expect(await find(ofChildren, 'hana')).toMatchObject([{ id: child, sectionId: CHILDREN }]);
+});
+
 test('a search that shows how to reach the guardian of a child is logged', async ({ system }) => {
   const officer = await signInWith(system, { role: 'records_officer' });
   const { child: hana } = await registerWithGuardian(officer, HANA);
@@ -288,7 +322,7 @@ test('a search that shows how to reach the guardian of a child is logged', async
   await register(officer, YONAS);
   const seenBy = async (browser: TestClient, name: string) => {
     const before = (await views(system)).length;
-    const { items } = (await browser.get(`/api/relatives?name=${name}`)).body;
+    const { items } = (await browser.post('/api/relatives/search', { name })).body;
     return [names(items), (await views(system)).slice(before)];
   };
 
@@ -297,9 +331,9 @@ test('a search that shows how to reach the guardian of a child is logged', async
   expect(await seenBy(officer, 'Marta')).toEqual([['Marta'], []]);
   expect(await seenBy(officer, 'Hana')).toEqual([['Hana', 'Hana'], []]);
   expect(await seenBy(officer, 'Yonas')).toEqual([['Yonas'], []]);
-  // Sara has no Section, so an officer of one Section finds her without her phone.
+  // Sara has no Section, but an officer of one Section reaches her through her daughter.
   const ofChildren = await signInWith(system, { role: 'hr_officer', sectionId: CHILDREN });
-  expect(await seenBy(ofChildren, 'Sara')).toEqual([['Sara'], []]);
+  expect(await seenBy(ofChildren, 'Sara')).toEqual([['Sara'], [hana]]);
 
   const [entry] = await auditEntries(system, 'family.guardian_viewed');
   expect(entry).toMatchObject({ record_id: hana, person_id: hana, changes: {}, details: {} });
