@@ -19,6 +19,7 @@ export interface MergeAnswers {
   primaryGuardianOf?: string | null;
   state?: string;
   reason?: string;
+  ageConfirmed?: boolean;
 }
 
 /** Joins `merged` with `kept`, whose value is chosen for every field unless `answers` say more. */

@@ -234,7 +234,7 @@ function requireLearnerDetails(details: EditableDetails): void {
 }
 
 /** Not a mistake for certain: the paper with the birth date is right, whatever the Category is. */
-const unlikeCategory = () =>
+export const unlikeCategory = () =>
   new ApiError(
     HttpStatus.CONFLICT,
     'editing.age_unlike_category',

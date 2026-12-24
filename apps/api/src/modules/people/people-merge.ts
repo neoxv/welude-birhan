@@ -24,16 +24,17 @@ import {
 } from '../../platform/database/joined-periods.ts';
 import { withoutPlans } from '../../platform/database/periods.ts';
 import { Duplicates } from './duplicates.ts';
-import { Editing } from './editing.ts';
+import { Editing, unlikeCategory } from './editing.ts';
 import { Family } from './family.ts';
 import { MERGE_LOCK } from './people.ts';
 import { type SectionPeriodOnRecord, SectionPeriods } from './section-periods.ts';
 import { SpiritualDetails } from './spiritual-details.ts';
+import { Standings } from './standings.ts';
 import { merge, person, personRecord } from './tables.ts';
 
 type Answers = Pick<
   Merge,
-  'keptId' | 'mergedId' | 'choices' | 'sectionOf' | 'primaryGuardianOf' | 'reason'
+  'keptId' | 'mergedId' | 'choices' | 'sectionOf' | 'primaryGuardianOf' | 'reason' | 'ageConfirmed'
 >;
 
 /**
@@ -51,6 +52,7 @@ export class PeopleMerge {
     @Inject(SpiritualDetails) private readonly spiritual: SpiritualDetails,
     @Inject(Family) private readonly family: Family,
     @Inject(SectionPeriods) private readonly sections: SectionPeriods,
+    @Inject(Standings) private readonly standings: Standings,
   ) {}
 
   /**
@@ -173,6 +175,11 @@ export class PeopleMerge {
       .set({ mergedInto: keptId })
       .where(or(eq(personRecord.id, mergedId), eq(personRecord.mergedInto, mergedId)));
     await this.family.requireFitting(keptId);
+    // Last, as in `Editing.save`. The Membership is already that of the kept record.
+    const { birthDate } = (await this.editing.open(keptId)).details;
+    if (birthDate && !answers.ageConfirmed) {
+      if (!(await this.standings.fitsCategory(keptId, birthDate))) throw unlikeCategory();
+    }
   }
 
   /**

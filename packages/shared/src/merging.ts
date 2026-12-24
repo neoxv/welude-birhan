@@ -84,6 +84,8 @@ export const Merge = z
     primaryGuardianOf: z.uuid().nullable().default(null),
     /** How the officer knows that they are one person. */
     reason: Reason,
+    /** That the birth date is right although it does not fit the Category, as in `DetailsChange`. */
+    ageConfirmed: z.boolean().default(false),
   })
   .refine(({ keptId, mergedId }) => areTwo(keptId, mergedId), 'must be two people');
 export type Merge = z.infer<typeof Merge>;
