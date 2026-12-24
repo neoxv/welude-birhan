@@ -93,6 +93,7 @@
   "problem": "{{column}}፦ {{problem}}",
   "notices": {
     "not_verified": "መጠናቀቁ አልተረጋገጠም።",
+    "like_member_number": "የድሮ ወረቀት ቁጥሩ እንደ አባልነት ቁጥር ተጽፏል፤ በመዝገቡ ውስጥ ግን ይህ ቁጥር ያለው ሰው የለም።",
     "hidden_row": "ይህ ረድፍ በሠንጠረዡ ውስጥ ተደብቋል።",
     "more_duplicates": "በጣም የሚመሳሰሉት ሰዎች ብቻ ተዘርዝረዋል። ሌሎችም አሉ።"
   },
@@ -108,6 +109,10 @@
       "person": "አሳዳጊው በረድፍ {{row}} ያለው {{name}} ሊሆን ይችላል ({{reasons}})።",
       "guardian": "አሳዳጊው በረድፍ {{row}} ያለው አሳዳጊ {{name}} ሊሆን ይችላል ({{reasons}})።"
     }
+  },
+  "reasons": {
+    "old_paper_id": "ተመሳሳይ የድሮ ወረቀት ቁጥር",
+    "member_number": "የተጻፈው የድሮ ወረቀት ቁጥር የእርሳቸው የአባልነት ቁጥር ነው"
   },
   "same": {
     "register": "አሳዳጊው በመዝገቡ ውስጥ ያለው <who>{{name}}</who> ነው።",

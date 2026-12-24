@@ -107,6 +107,8 @@ export type ImportProblem = z.infer<typeof ImportProblem>;
 export const ImportNotice = z.enum([
   /** A completion that the Form needs was not proven. */
   'not_verified',
+  /** The old paper ID is written like a Member Number, but nobody on record has it. */
+  'like_member_number',
   /** Nobody sees the row in the spreadsheet, so it may be there by mistake. */
   'hidden_row',
   /** So many people resemble this one that only the most alike are listed. */
@@ -121,13 +123,23 @@ export type ImportNotice = z.infer<typeof ImportNotice>;
 export const ImportRowState = z.enum(['error', 'duplicate', 'ready']);
 export type ImportRowState = z.infer<typeof ImportRowState>;
 
+/** Why two people may be the same. Papers are compared only here, for they are typed all at once. */
+export const ImportDuplicateReason = z.enum([
+  ...DuplicateReason.options,
+  /** The same old paper ID, however it is written. */
+  'old_paper_id',
+  /** What was typed as the old paper ID is the Member Number of the other. */
+  'member_number',
+]);
+export type ImportDuplicateReason = z.infer<typeof ImportDuplicateReason>;
+
 const About = z.enum(['person', 'guardian']);
 
 export const ImportDuplicate = z.object({
   id: z.uuid(),
   /** Whom in this row it is about. */
   about: About,
-  reasons: z.array(DuplicateReason),
+  reasons: z.array(ImportDuplicateReason),
   /**
    * The guardian is taken for this person without a question, so that brothers and sisters share one:
    * they have the very names and a phone in common, nobody else is alike, their row has no error, and

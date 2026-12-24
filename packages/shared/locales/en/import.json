@@ -93,6 +93,7 @@
   "problem": "{{column}}: {{problem}}",
   "notices": {
     "not_verified": "Completion not verified.",
+    "like_member_number": "The old paper ID is written like a Member Number, but nobody on record has this number.",
     "hidden_row": "This row is hidden in the spreadsheet.",
     "more_duplicates": "Only the most alike people are listed. There are more."
   },
@@ -108,6 +109,10 @@
       "person": "The guardian may be {{name}} in row {{row}} ({{reasons}}).",
       "guardian": "The guardian may be {{name}}, the guardian in row {{row}} ({{reasons}})."
     }
+  },
+  "reasons": {
+    "old_paper_id": "The same old paper ID",
+    "member_number": "The old paper ID that was typed is their Member Number"
   },
   "same": {
     "register": "The guardian is <who>{{name}}</who>, who is in the register.",

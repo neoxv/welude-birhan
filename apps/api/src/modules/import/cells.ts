@@ -45,7 +45,7 @@ export class Cells {
 
   /** The text, by the same rule as in a request. `reason` says what is wrong otherwise. */
   text<T>(column: ImportColumn, rule: ZodType<T>, reason: ImportProblemReason): T | Unknown {
-    const text = this.#textOf(column);
+    const text = this.typed(column);
     if (text === undefined) return undefined;
     const { data, success } = rule.safeParse(text);
     if (!success) this.refuse(column, reason);
@@ -59,7 +59,7 @@ export class Cells {
 
   /** One of the values on offer, by its English name. */
   choice<T>(column: ImportColumn, offered: ReadonlyMap<string, T>): T | Unknown {
-    const text = this.#textOf(column);
+    const text = this.typed(column);
     if (text === undefined) return undefined;
     const chosen = offered.get(plain(text));
     if (chosen === undefined) this.refuse(column, 'not_in_list');
@@ -68,7 +68,7 @@ export class Cells {
 
   /** Several of them, separated by commas. */
   choices<T>(column: ImportColumn, offered: ReadonlyMap<string, T>): T[] {
-    const text = this.#textOf(column) ?? '';
+    const text = this.typed(column) ?? '';
     const single = offered.get(plain(text));
     if (single !== undefined) return [single];
     const names = text.split(/[,;]/).map(plain).filter(Boolean);
@@ -78,7 +78,7 @@ export class Cells {
   }
 
   confirmed(column: ImportColumn): boolean | Unknown {
-    const text = this.#textOf(column);
+    const text = this.typed(column);
     if (text === undefined) return undefined;
     if (['yes', 'y', 'true'].includes(plain(text))) return true;
     if (['no', 'n', 'false'].includes(plain(text))) return false;
@@ -88,7 +88,7 @@ export class Cells {
 
   /** A date in the Ethiopian calendar: `14/05/2011`, or `05/2011` or `2011` if no more is known. */
   date(column: ImportColumn): RecordedDate | Unknown {
-    const text = this.#textOf(column);
+    const text = this.typed(column);
     if (text === undefined) return undefined;
     const parts = /^(?:(?:(\d{1,2})[/.-])?(\d{1,2})[/.-])?(\d{4})(?: ?E\.? ?C\.?)?$/i.exec(text);
     if (!parts) {
@@ -116,7 +116,7 @@ export class Cells {
   }
 
   age(column: ImportColumn): RecordedDate | Unknown {
-    const text = this.#textOf(column);
+    const text = this.typed(column);
     if (text === undefined) return undefined;
     const age = /^\d{1,3}$/.test(text) ? Number(text) : -1;
     return this.#recorded(column, { calendar: 'ethiopian', precision: 'age', age });
@@ -129,7 +129,8 @@ export class Cells {
     return undefined;
   }
 
-  #textOf(column: ImportColumn): string | Unknown {
+  /** What was typed, right or wrong. Undefined if the cell cannot be read, or is empty. */
+  typed(column: ImportColumn): string | Unknown {
     const cell = this.#cells[column];
     return typeof cell === 'string' ? cell : undefined;
   }

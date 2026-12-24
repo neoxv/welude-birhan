@@ -2,16 +2,22 @@ import { randomUUID } from 'node:crypto';
 import { setImmediate } from 'node:timers/promises';
 import { Inject, Injectable } from '@nestjs/common';
 import type { IsoDate } from '@wbssms/shared/calendar';
-import { ImportColumn, type ImportProblem, type ImportRowState } from '@wbssms/shared/import';
+import {
+  ImportColumn,
+  type ImportDuplicateReason,
+  type ImportProblem,
+  type ImportRowState,
+} from '@wbssms/shared/import';
+import { paperIdKey } from '@wbssms/shared/membership';
 import type { MissingDetail, Names } from '@wbssms/shared/people';
+import { isLikeMemberNumber } from '@wbssms/shared/settings';
 import { Clock } from '../../platform/clock.ts';
-import { checkExistingMember, type ExistingMember } from '../membership/index.ts';
+import { checkExistingMember, type ExistingMember, Memberships } from '../membership/index.ts';
 import {
   type CheckedNewcomer,
   couldBeParent,
   Duplicates,
   type KnownPeople,
-  type Match,
   NewcomerChecks,
   type Someone,
 } from '../people/index.ts';
@@ -54,6 +60,7 @@ export class RowChecks {
     @Inject(Sections) private readonly sections: Sections,
     @Inject(NewcomerChecks) private readonly newcomers: NewcomerChecks,
     @Inject(Duplicates) private readonly duplicates: Duplicates,
+    @Inject(Memberships) private readonly memberships: Memberships,
   ) {}
 
   /** What the columns offer today. */
@@ -68,7 +75,8 @@ export class RowChecks {
     const offers = await this.offers();
     const checkNewcomer = await this.newcomers.prepare();
     // Outside a transaction, so that people can be registered meanwhile. A commit asks again.
-    const comparison = new Comparison(await this.duplicates.known(), today);
+    const papers = new Papers(await this.memberships.papers());
+    const comparison = new Comparison(await this.duplicates.known(), papers, today);
     const pause = pauses();
 
     const checked: (Pick<CheckedNewcomer, 'missing'> & {
@@ -117,6 +125,9 @@ export class RowChecks {
           problems: inOrder(problems),
           notices: [
             ...(member && isUnverified(member) ? (['not_verified'] as const) : []),
+            ...(papers.isOnlyLikeNumber(read.cells.typed('oldPaperId'))
+              ? (['like_member_number'] as const)
+              : []),
             ...(row.isHidden ? (['hidden_row'] as const) : []),
             ...(comparison.hasMore(id) ? (['more_duplicates'] as const) : []),
           ],
@@ -213,18 +224,65 @@ function guardianIn({ person, cells }: ReadRow): Someone | undefined {
   };
 }
 
+interface Match {
+  id: string;
+  reasons: ImportDuplicateReason[];
+}
+
+/** Who has which old paper ID or Member Number, by `paperIdKey`. */
+class Papers {
+  readonly #holders = new Map<string, Match[]>();
+
+  constructor(onRecord: Awaited<ReturnType<Memberships['papers']>>) {
+    for (const { personId, memberNumber, oldPaperId } of onRecord) {
+      this.add(memberNumber, personId, 'member_number');
+      if (oldPaperId) this.add(oldPaperId, personId, 'old_paper_id');
+    }
+  }
+
+  add(paper: string, id: string, reason: ImportDuplicateReason): void {
+    const key = paperIdKey(paper);
+    if (!key) return;
+    const holders = this.#holders.get(key) ?? [];
+    // One more than are listed says that there are more.
+    if (holders.length <= MOST_ALIKE) holders.push({ id, reasons: [reason] });
+    this.#holders.set(key, holders);
+  }
+
+  holdersOf(paper: string | undefined): Match[] {
+    return (paper && this.#holders.get(paperIdKey(paper))) || [];
+  }
+
+  /** Whether it is written like a Member Number that nobody has. */
+  isOnlyLikeNumber(paper: string | undefined): boolean {
+    const isNumber = (match: Match) => match.reasons.includes('member_number');
+    return !!paper && isLikeMemberNumber(paper) && !this.holdersOf(paper).some(isNumber);
+  }
+}
+
+/** Everyone in either, once and with all reasons. */
+function together(some: readonly Match[], others: readonly Match[]): Match[] {
+  const all = new Map(some.map((match) => [match.id, match]));
+  for (const { id, reasons } of others) {
+    all.set(id, { id, reasons: [...(all.get(id)?.reasons ?? []), ...reasons] });
+  }
+  return [...all.values()];
+}
+
 /** Compares the people and guardians of the rows with the register and with each other. */
 class Comparison {
   readonly found: FoundDuplicate[] = [];
   readonly #known: KnownPeople;
+  readonly #papers: Papers;
   readonly #today: IsoDate;
   /** Those from the file, by the id under which they are known. */
   readonly #inFile = new Map<string, { otherRowId: string; otherAs: 'person' | 'guardian' }>();
   readonly #questions = new Set<string>();
   readonly #withMore = new Set<string>();
 
-  constructor(known: KnownPeople, today: IsoDate) {
+  constructor(known: KnownPeople, papers: Papers, today: IsoDate) {
     this.#known = known;
+    this.#papers = papers;
     this.#today = today;
   }
 
@@ -238,17 +296,20 @@ class Comparison {
   }
 
   addPerson(rowId: string, { names, birthDate, person, cells }: ReadRow): void {
-    if (!names) return;
     const guardian = person.family.guardian?.relative;
-    const someone: Someone = {
+    const paper = cells.typed('oldPaperId');
+    const holders = this.#papers.holdersOf(paper);
+    // Without names nobody can be compared, but the paper can.
+    const someone: Someone | undefined = names && {
       ...names,
       birthDate: birthDate ? person.personal.birthDate : null,
       phones: cells.hasProblem('phone', 'otherPhone') ? [] : person.contact.phones,
       guardianPhones:
         guardian?.kind === 'new' && !cells.hasProblem('guardianPhone') ? guardian.phones : [],
     };
-    this.#ask(rowId, 'person', this.#known.matchesOf(someone));
-    this.#remember(someone, rowId, 'person');
+    this.#ask(rowId, 'person', together(someone ? this.#known.matchesOf(someone) : [], holders));
+    const id = this.#remember(someone, rowId, 'person');
+    if (paper) this.#papers.add(paper, id, 'old_paper_id');
   }
 
   /** Someone alone in matching, and right in everything, is the guardian. Otherwise it is a question. */
@@ -257,12 +318,15 @@ class Comparison {
     if (!guardian) return;
     const matches = this.#known.matchesOf(guardian);
     const [match] = matches;
-    if (match && matches.length === 1 && this.#isGuardian(guardian, match.id, row, withErrors)) {
-      // The row of the child itself is no other row, so this is never their own child.
-      if (this.#inFile.get(match.id)?.otherRowId !== rowId) {
-        this.#note(rowId, 'guardian', match, true);
-        return;
-      }
+    const isOwnChild = match && this.#inFile.get(match.id)?.otherRowId === rowId;
+    if (
+      match &&
+      matches.length === 1 &&
+      !isOwnChild &&
+      this.#isGuardian(guardian, match.id, row, withErrors)
+    ) {
+      this.#note(rowId, 'guardian', match, true);
+      return;
     }
     this.#ask(rowId, 'guardian', matches);
     this.#remember(guardian, rowId, 'guardian');
@@ -302,9 +366,10 @@ class Comparison {
     if (!isSame) this.#questions.add(rowId);
   }
 
-  #remember(someone: Someone, otherRowId: string, otherAs: 'person' | 'guardian') {
+  #remember(someone: Someone | undefined, otherRowId: string, otherAs: 'person' | 'guardian') {
     const id = randomUUID();
-    this.#known.add(id, someone);
+    if (someone) this.#known.add(id, someone);
     this.#inFile.set(id, { otherRowId, otherAs });
+    return id;
   }
 }

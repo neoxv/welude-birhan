@@ -51,7 +51,9 @@ function Likeness({ duplicate }: { duplicate: ImportDuplicate }) {
   const { about, isSame, person, row } = duplicate;
   const textOf = (where: 'register' | 'person' | 'guardian') =>
     isSame ? `import:same.${where}` : `import:duplicate.${about}.${where}`;
-  const reasons = duplicate.reasons.map((each) => t(`duplicates:reasons.${each}`)).join('; ');
+  const reasons = duplicate.reasons
+    .map((each) => t([`import:reasons.${each}`, `duplicates:reasons.${each}`]))
+    .join('; ');
   if (person) {
     return (
       <Trans
