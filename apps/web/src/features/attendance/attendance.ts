@@ -6,6 +6,7 @@ import {
   Programs,
   SessionDetails,
   SessionPeople,
+  type Session,
   Sessions,
 } from '@wbssms/shared/attendance';
 import { daysAfter, type IsoDate } from '@wbssms/shared/calendar';
@@ -33,6 +34,12 @@ export const weekQuery = (monday: IsoDate) =>
     queryFn: () =>
       request(Sessions, 'GET', `/attendance/sessions?from=${monday}&to=${daysAfter(monday, 6)}`),
   });
+
+/** Those of any day that were opened and never closed, after attendance could be taken. */
+export const leftOpenQuery = queryOptions({
+  queryKey: [...sessionsKey, 'left open'],
+  queryFn: () => request(Sessions, 'GET', '/attendance/left-open-sessions'),
+});
 
 export const sessionQuery = (id: string) =>
   queryOptions({
@@ -75,4 +82,14 @@ export function useAbout(): (person: Attendee) => string {
       number: memberNumber ?? t('people:learner'),
       section: sectionId ? sectionName(sectionId) : t('people:section.none'),
     });
+}
+
+/** Says what state a Session is in, and whether something was forgotten: to open it, or to close it. */
+export function useStateNames(): (session: Pick<Session, 'state' | 'attendance'>) => string {
+  const { t } = useTranslation();
+  return ({ state, attendance: { timing } }) => {
+    if (timing === 'after' && state === 'scheduled') return t('attendance:states.neverOpened');
+    if (timing === 'after' && state === 'open') return t('attendance:states.leftOpen');
+    return t(`attendance:states.${state}`);
+  };
 }

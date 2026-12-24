@@ -44,6 +44,7 @@ test('scanning a card checks its owner in and names them', async ({ system }) =>
     method: 'card',
     reason: null,
     recordedBy: user.username,
+    isCorrected: false,
   };
   expect([status, body]).toEqual([
     200,
@@ -230,7 +231,8 @@ test('no card is taken while the Session is not open, and nobody is named', asyn
   const programId = await createProgram(system, 'Feast');
   const scheduled = await createSession(operator, programId);
   const evening = await openSession(operator, programId, { time: '08:00' });
-  await closeSession(system, id);
+  system.clock.set('2026-12-20T06:00:00Z');
+  await closeSession(operator, id);
 
   expect(answer(await scan(operator, scheduled, hanasCard))).toEqual([
     409,

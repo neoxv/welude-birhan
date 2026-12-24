@@ -225,16 +225,16 @@ describe('a Section Head', () => {
 test('an Attendance Operator sees names only while the Session is open', async () => {
   const operator = await signInAs('attendance_operator');
   const officer = await signInAs('hr_officer');
-  const id = await createSession(operator, programs.youth, { time: '13:00' });
+  const id = await createSession(operator, programs.youth, { time: '11:30' });
 
   expect(await peopleAt(operator, id)).toEqual({ names: [], withheld: 1 });
   expect((await operator.get(`${SESSIONS}/${id}`)).body.missing).toBe(1);
   await operator.post(`${SESSIONS}/${id}/open`);
   expect(await peopleAt(operator, id)).toEqual({ names: ['Yonas'], withheld: 0 });
   await checkIn(operator, id, yonas);
-  await closeSession(system, id);
+  await closeSession(operator, id);
   expect(await peopleAt(operator, id)).toEqual({ names: [], withheld: 1 });
-  expect((await operator.get(`${SESSIONS}/${id}`)).body).toMatchObject({ present: 1, missing: 0 });
+  expect((await operator.get(`${SESSIONS}/${id}`)).body).toMatchObject({ late: 1, missing: 0 });
 
   // Someone who may see basic details anyway still does.
   expect(await peopleAt(officer, id)).toEqual({ names: ['Yonas'], withheld: 0 });

@@ -1,9 +1,8 @@
 import { describe, expect } from 'vitest';
-import pg from 'pg';
-import { auditEntries, untilWaiting, whileChangesWait } from '../support/audit.ts';
+import { auditEntries, whileChangesWait } from '../support/audit.ts';
 import {
   checkIn,
-  CLOSE,
+  close,
   closeSession,
   createProgram,
   createSession,
@@ -46,6 +45,7 @@ test('someone is checked in by name with a reason, and who did it is kept', asyn
     method: 'name',
     reason: 'no_card',
     recordedBy: user.username,
+    isCorrected: false,
   };
   expect([status, body]).toEqual([
     200,
@@ -367,7 +367,7 @@ describe('only while the Session is open', () => {
     const { operator, id, hana, yonas } = await openedSession(system);
     await checkIn(operator, id, yonas);
     const scheduled = await createSession(operator, await createProgram(system, 'Feast'));
-    await closeSession(system, id);
+    await closeSession(operator, id);
 
     for (const sessionId of [scheduled, id]) {
       for (const { status, body } of [
@@ -387,24 +387,20 @@ describe('only while the Session is open', () => {
 
   test('what arrives while it is closing waits, and is then refused', async ({ system }) => {
     const { operator, id, hana } = await openedSession(system);
-    const owner = new pg.Client({ connectionString: system.database.ownerUrl });
-    await owner.connect();
-    try {
-      await owner.query(`BEGIN; ${CLOSE} '${id}'`);
-      const search = findByName(operator, id, 'hana');
-      const check = operator.post(`${SESSIONS}/${id}/check-ins`, {
-        personId: hana,
-        reason: 'lost',
-      });
-      await untilWaiting(owner, 2);
-      await owner.query('COMMIT');
+    const others = await Promise.all(
+      [1, 2].map(() => signInWith(system, { role: 'attendance_operator' })),
+    );
 
-      for (const { status, body } of await Promise.all([search, check])) {
-        expect([status, body.code]).toEqual(refused);
-      }
-      expect((await operator.get(`${SESSIONS}/${id}`)).body).toMatchObject({ present: 0, late: 0 });
-    } finally {
-      await owner.end();
-    }
+    const [closed, ...late] = await whileChangesWait(system, 3, (waiting) => [
+      close(operator, id),
+      waiting(1).then(() => findByName(others[0]!, id, 'hana')),
+      waiting(1).then(() =>
+        others[1]!.post(`${SESSIONS}/${id}/check-ins`, { personId: hana, reason: 'lost' }),
+      ),
+    ]);
+
+    expect(closed!.status).toBe(200);
+    for (const { status, body } of late) expect([status, body.code]).toEqual(refused);
+    expect((await operator.get(`${SESSIONS}/${id}`)).body).toMatchObject({ present: 0, late: 0 });
   });
 });

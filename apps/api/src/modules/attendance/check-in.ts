@@ -1,4 +1,4 @@
-import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { Access } from '@wbssms/shared/access';
 import type {
   CheckedIn,
@@ -7,35 +7,14 @@ import type {
   ScanResult,
   Session,
 } from '@wbssms/shared/attendance';
-import { requireAccess, type User } from '../../platform/access.ts';
-import { ApiError } from '../../platform/api-error.ts';
+import type { User } from '../../platform/access.ts';
 import { Clock } from '../../platform/clock.ts';
 import { CardCodes } from '../cards/index.ts';
-import { People, type PersonOnDay } from '../people/index.ts';
+import type { PersonOnDay } from '../people/index.ts';
 import { Thresholds } from '../settings/index.ts';
-import { dayOf } from './attendees.ts';
+import { Admission } from './admission.ts';
 import { Records } from './records.ts';
 import { Sessions } from './sessions.ts';
-
-/** Whether someone is in the register for themselves, and not only as the relative of another. */
-const isRegistered = ({ isLearner, memberNumber }: PersonOnDay): boolean =>
-  isLearner || memberNumber !== null;
-
-/** Why someone cannot be checked in, as a refusal for a check-in by name. */
-const objections = {
-  not_registered: () =>
-    new ApiError(
-      HttpStatus.CONFLICT,
-      'attendance.not_registered',
-      'This person is neither a Learner nor a Member',
-    ),
-  member_terminated: () =>
-    new ApiError(
-      HttpStatus.CONFLICT,
-      'attendance.member_terminated',
-      'The Membership was terminated on the day of the Session',
-    ),
-};
 
 /** How an operator knows who has come. */
 type Recognised = { method: 'name'; reason: CheckInReason } | { method: 'card'; reason: null };
@@ -52,7 +31,7 @@ export class CheckIn {
     @Inject(Clock) private readonly clock: Clock,
     @Inject(Thresholds) private readonly thresholds: Thresholds,
     @Inject(Sessions) private readonly sessions: Sessions,
-    @Inject(People) private readonly people: People,
+    @Inject(Admission) private readonly admission: Admission,
     @Inject(CardCodes) private readonly cardCodes: CardCodes,
     @Inject(Records) private readonly records: Records,
   ) {}
@@ -65,15 +44,7 @@ export class CheckIn {
   ): Promise<CheckedIn> {
     return this.sessions.whileOpen(sessionId, operator.access, async (session) => {
       const person = await this.#meet(personId, session, operator);
-      if (!person) {
-        throw new ApiError(
-          HttpStatus.NOT_FOUND,
-          'people.person_not_found',
-          'There is no such person',
-        );
-      }
-      const objection = await this.#objectionTo(person);
-      if (objection) throw objections[objection]();
+      await this.admission.requireAdmitted(person);
       return this.#record(session, person, { method: 'name', reason }, operator);
     });
   }
@@ -86,10 +57,10 @@ export class CheckIn {
   async byCard(sessionId: string, scanned: string, operator: Operator): Promise<ScanResult> {
     return this.sessions.whileOpen(sessionId, operator.access, async (session) => {
       const code = await this.cardCodes.find(scanned);
+      if (!code) return { outcome: 'refused', reason: 'card_unknown', person: null };
       // Before anything is said about the card, because that would be about its owner.
-      const person = code && (await this.#meet(code.personId, session, operator));
-      if (!person) return { outcome: 'refused', reason: 'card_unknown', person: null };
-      const reason = code.cancelledAt ? 'card_cancelled' : await this.#objectionTo(person);
+      const person = await this.#meet(code.personId, session, operator);
+      const reason = code.cancelledAt ? 'card_cancelled' : await this.admission.objectionTo(person);
       if (reason) return { outcome: 'refused', reason, person };
       const checkedIn = await this.#record(
         session,
@@ -101,29 +72,8 @@ export class CheckIn {
     });
   }
 
-  /**
-   * The person as they were on the day of the Session. Refuses someone limited to a Section who may
-   * not check them in, who must not learn who else exists, as in `people.requireFor`.
-   */
-  async #meet(
-    personId: string,
-    session: Session,
-    { access }: Operator,
-  ): Promise<PersonOnDay | undefined> {
-    const person = (await this.people.byIds([personId], dayOf(session))).get(personId);
-    requireAccess(access, 'sessions.run', {
-      sectionId: person?.sectionId ?? null,
-      ...(person && { personId }),
-    });
-    return person;
-  }
-
-  /** Why someone cannot be checked in, however they are recognised. */
-  async #objectionTo(person: PersonOnDay): Promise<keyof typeof objections | undefined> {
-    if (!isRegistered(person) && !(await this.#isRegisteredToday(person.id))) {
-      return 'not_registered';
-    }
-    return person.status === 'terminated' ? 'member_terminated' : undefined;
+  #meet(personId: string, session: Session, { access }: Operator): Promise<PersonOnDay> {
+    return this.admission.requirePerson(personId, session, access, 'sessions.run');
   }
 
   async #record(
@@ -141,12 +91,6 @@ export class CheckIn {
       recordedByUsername: user.username,
     });
     return { person, ...added, isSuspended: person.status === 'suspended' };
-  }
-
-  /** For someone who was registered after midnight, during a Session that began the day before. */
-  async #isRegisteredToday(personId: string): Promise<boolean> {
-    const today = (await this.people.byIds([personId])).get(personId);
-    return today !== undefined && isRegistered(today);
   }
 
   /** Someone who comes when the grace period ends is still in time. */

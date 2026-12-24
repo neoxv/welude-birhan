@@ -348,22 +348,26 @@ In API tests, `support/cards.ts` has `print`, `printed` and `codesOf`, and `supp
 
 The attendance module owns Programs, Sessions and the records of who came. Its parts:
 
-| File                   | What it decides                                                                                                                                                                                                                                             |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `attendees.ts`         | The Roster: `isExpected` is the whole rule. Also whose names a user sees, and the name search                                                                                                                                                               |
-| `attendance-window.ts` | When attendance can be taken: from 3 hours before a Session begins until 12 hours after. The only place with these two limits                                                                                                                               |
-| `check-in.ts`          | `byName` and `byCard` are the only ways in which someone is recorded as having come. Both judge who is Late, refuse Terminated Members and people who are only a relative of someone, answer a repeat with the first record, and tell of a Suspended Member |
-| `sessions.ts`          | The states of a Session. `whileOpen` runs work that is allowed only while it is open and within the window, and that holds up its closing until the work is done                                                                                            |
-| `programs.ts`          | `coversProgram`: someone limited to Sections runs a Program only if every Section of it is theirs, and never an open one. `requireProgram` refuses the rest                                                                                                 |
+| File                   | What it decides                                                                                                                                                                                                                |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `attendees.ts`         | The Roster: `isExpected` is the whole rule, and `ifMissing` says what follows for whoever did not come. Also whose names a user sees, and the name search                                                                      |
+| `attendance-window.ts` | When attendance can be taken: from 3 hours before a Session begins until 12 hours after. The only place with these two limits                                                                                                  |
+| `admission.ts`         | Who can be recorded as having come: not Terminated Members, nor people who are only a relative of someone                                                                                                                      |
+| `check-in.ts`          | `byName` and `byCard` are the only ways in which someone is recorded as having come while the Session is open. Both judge who is Late, answer a repeat with the first record, and tell of a Suspended Member                   |
+| `sessions.ts`          | The states of a Session. `whileOpen` runs work that is allowed only while it is open and within the window, and that holds up its closing until the work is done. `whileCorrectable` does the same between closing and locking |
+| `closing.ts`           | What closing stores                                                                                                                                                                                                            |
+| `corrections.ts`       | What can be corrected                                                                                                                                                                                                          |
+| `locking.ts`           | Until when                                                                                                                                                                                                                     |
+| `merge.ts`             | `AttendanceMerge`, for joining two records of one person                                                                                                                                                                       |
+| `programs.ts`          | `coversProgram`: someone limited to Sections runs a Program only if every Section of it is theirs, and never an open one. `requireProgram` refuses the rest                                                                    |
 
 - A Session is on the day in Addis Ababa on which it begins: `dayOf(session)`. The Section, Category and Status of that day decide who is on the Roster, whom a Section Head meets and who is refused as Terminated, also when the Session is read later. So ask the people module with `dayOf(session)`.
 - Attendance is taken only within the window of `attendance-window.ts`, both ends included. Opening, check-in, the name search and the names for operators are refused or withheld outside it, with `attendance.too_early` or `attendance.too_late`. Do every kind of check-in through `CheckIn`, and whatever else belongs to the door through `whileOpen`.
-- The state of a Session does not change when its window ends: one left open stays Open, takes no attendance, and can still be closed. So closing (#20) must not ask for the window, and must not go through `whileOpen`. A correction of a closed Session is not a check-in and has no window either. For a page, `SessionDetails.attendance` has the two moments and where the present one is.
+- The state of a Session does not change when its window ends: one left open stays Open and takes no attendance, but can still be closed. For a page, `Session.attendance` has the two moments and where the present one is.
 - Someone with `sessions.run` but without `basic_details.view` gets names only while the Session is open and within the window. The API then counts the others in `withheld`.
 - `POST /api/attendance/sessions/:id/scans` takes what a camera read. A refused card is an answer with status 200 and `outcome: 'refused'`, so that it can say whose card it is. A Session that takes no attendance is an error, as elsewhere, and so is a card that a Section Head may not know of: it gets the same 403 whatever is wrong with it.
 - What was scanned and the name that was searched for are in the body of a request, never in its address, and in no log.
 - Each name search is logged as `attendance.people_searched` with the number of results. The searched text is never logged. The status and reason of a record are `sensitive` in the log.
-- To close a Session, update its row in a transaction. That waits for the check-ins under way, and those that come later are refused.
 - For a time at the school, use `momentAt('2026-12-27', '09:30')`, and `daysAfter` and `startOfWeek` to count days.
 
 ### The scanner
@@ -383,7 +387,28 @@ The attendance module owns Programs, Sessions and the records of who came. Its p
 - `npm run test:api -- busy-door` measures scans with 5,000 people and 20 staff at work.
 - `docs/scanner-trial.md` says how to try it with a real phone.
 
-In API tests, `support/attendance.ts` has `createProgram`, `createSession`, `openSession`, `findByName` and `checkIn`. The clock starts at 12:00 on 20 December 2026, so a Session of that day can be opened if it begins from 00:00 to 15:00.
+### Closing, correcting and locking
+
+**Closing** (`POST /api/attendance/sessions/:id/close`) is for everyone with `sessions.run` for the Program, from the beginning of the Session on, and has no end. In one transaction it gives everyone on the Roster who has no record one that says Excused, if they were On Leave on the day of the Session, or Absent. At an open Program it adds nobody. It cannot be undone.
+
+- **From then on nothing is worked out again.** Each `record` keeps `is_expected` and `section_id` as they were at closing, so no decision, move or registration changes a closed Session, even one with effect from an earlier day. Read these columns for a closed Session, never the Roster of today. A report (#25) can count them by `status`, `person_id`, `section_id` and, through the Session, Program, in one query. Leave out records whose `status` is null, and for a rate those that are not `is_expected`.
+- **A Session left open** is listed above the Sessions of every week, for everyone who may run it, until someone closes it (`GET /api/attendance/left-open-sessions`). It never closes by itself, because nobody would know whether attendance was really taken.
+- **A Session that was never opened** is shown as Not opened once its window is over. It cannot be closed, marks nobody Absent and counts in no report, so nobody has to dismiss it.
+- The log has one entry for the closing and none for each person, because those would tell an Auditor who did not come.
+
+**Correcting** needs `attendance.correct`, which only HR Officers have. To let Section Heads correct their own Sessions, add it to their list in `access.ts`: the handler keeps to Sections already.
+
+- The officer says whether someone came: Present or Late. For whoever did not, only what `ifMissing` gives is accepted, by the decisions on record _now_. So a leave that was recorded too late can turn Absent into Excused, but nobody is excused without one. Someone who was not expected gets no status at all: the record stays with `status` null, and only those who may correct see it.
+- The page tells the officer where `ifMissing` differs from what is stored. Nothing is corrected by itself.
+- Whoever has a status can be corrected to have come, whatever was decided since. For anyone else the rules of check-in apply.
+- `correction` keeps every old value with the reason, the user and the time. Others see only that a record was corrected. How and when someone was checked in stays in the record.
+- The name search for adding someone is a route of its own that also needs `attendance.correct`, so operators find nobody after closing.
+
+**Locking** is worked out whenever a Session is read: it can be corrected on the day of its closing and on as many whole days after it as the setting says, and is locked from the next midnight at the school. So a change of the setting applies to old Sessions too, and a higher number unlocks those that are recent enough. Put every change to a closed Session through `whileCorrectable`, which looks at the clock when its turn comes.
+
+**Merging two people** (#21) is no correction, and is possible in every state: add `AttendanceModule` to your `imports` and call `AttendanceMerge.moveAll(from, to)` in your transaction. Where both are on record, the one who came is kept, the earlier check-in if both did. The other record stays with `from`, without a status. It checks no permission and logs nothing: do both yourself.
+
+In API tests, `support/attendance.ts` has `createProgram`, `createSession`, `openSession`, `findByName`, `checkIn`, `closeSession`, `correct` and `attendanceAt`, which gives everyone's status by given name. The clock starts at 12:00 on 20 December 2026, so a Session of that day can be opened if it begins from 00:00 to 15:00.
 
 ## Import
 

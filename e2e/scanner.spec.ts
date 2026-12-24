@@ -427,6 +427,13 @@ test('several cards at once are not scanned, and checking in by name is one tap 
   expect(await page.evaluate(() => window.stage.isFilming())).toBe(false);
   await page.getByRole('button', { name: 'Search' }).click();
   await page.getByRole('button', { name: hana.name }).click();
+  // Without a connection this fails at once too, and is not made up for later.
+  await page.context().setOffline(true);
+  await page.getByRole('button', { name: 'Forgot the card' }).click();
+  await expect(page.getByRole('alert')).toContainText('The system cannot be reached.');
+  await page.context().setOffline(false);
+  await expect(page.getByText('Connected')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('definition').first()).toHaveText('0');
   await page.getByRole('button', { name: 'Forgot the card' }).click();
   await expect(page.getByText(`${hana.name}: Present`)).toBeVisible();
   await expectAccessible(page);
@@ -466,7 +473,14 @@ test('a camera that is refused, missing or busy is explained, and can be tried a
     button = 'Try again';
   }
   await fail();
+  await page.route('**/*.wasm', (route) => route.abort());
   await page.getByRole('button', { name: button }).click();
+  await expect(page.getByRole('alert')).toContainText('The scanner could not be loaded.');
+  await page.unroute('**/*.wasm');
+  await page.getByRole('button', { name: button }).click();
+  // This loads the page again.
+  await page.getByRole('button', { name: 'Start scanning' }).click();
+  await expect(page.getByText('Hold a card in front of the camera.')).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.stage.isFilming())).toBe(true);
 });
