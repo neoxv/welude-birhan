@@ -115,7 +115,7 @@ Some things cannot be taken back. Tell the officers who do them:
 - **An import** cannot be undone, so read the checked file well before "Enter into the register".
   - It enters all of the chosen rows or none. If the connection fails, press the button again: nobody is added twice.
   - "Same person" leaves the record of that person as it is. Someone known only as a guardian gets the missing details, and a Learner may become a Member.
-  - A row with an error has to be corrected in the Excel file. Then upload the file again.
+  - Put the rows with errors into a new Excel file of their own, correct them there, and upload it. The good rows need not wait.
   - Children in the file who are 18 already become Candidates within a day. If only the year of birth is known, they appear on the follow-up list of birth dates.
   - While a large file goes in, for some seconds nobody else can register people.
 - **A paper ID** from the old system is checked during an import. When you register someone by hand, search for the paper ID first, because the form does not notice that it is in use.
