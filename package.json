@@ -19,9 +19,11 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.15.1",
     "prettier": "^3.10.3",
+    "read-excel-file": "^9.3.32",
     "typescript": "6.0.3",
     "typescript-eslint": "^8.77.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "write-excel-file": "^4.1.23"
   },
   "scripts": {
     "test:api": "npm test -w apps/api --",
@@ -34,7 +36,10 @@
     "test:browser": "npm run build -w apps/web && npm run build:gallery -w apps/web && playwright test",
     "dev": "node scripts/dev.ts",
     "notices": "node scripts/third-party-notices.ts",
+    "amharic-list": "node scripts/amharic-list.ts",
     "migration:new": "node scripts/new-migration.ts",
-    "check:compose": "bash scripts/check-compose.sh"
+    "check:compose": "bash scripts/check-compose.sh",
+    "check:restore": "bash scripts/check-restore.sh",
+    "measure:speed": "bash scripts/measure-speed.sh"
   }
 }

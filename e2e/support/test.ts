@@ -110,12 +110,16 @@ export async function openMenu(page: Page): Promise<Locator> {
   return menu;
 }
 
-/** Checks the page as it is now against the WCAG 2.1 AA rules that a program can judge. */
-export async function expectAccessible(page: Page): Promise<void> {
+/** What breaks the WCAG 2.1 AA rules that a program can judge, on the page as it is now. */
+export async function accessProblemsOn(page: Page): Promise<string[]> {
   const { violations } = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
     .analyze();
-  expect(violations.map(({ id, nodes }) => `${id}: ${nodes[0]?.html}`)).toEqual([]);
+  return violations.map(({ id, nodes }) => `${id}: ${nodes[0]?.html}`);
+}
+
+export async function expectAccessible(page: Page): Promise<void> {
+  expect(await accessProblemsOn(page)).toEqual([]);
 }
 
 export { expect };

@@ -72,6 +72,20 @@ test('scanning a card checks its owner in and names them', async ({ system }) =>
   ]);
 });
 
+test('a printed card still works when the key of the encrypted codes is lost', async ({
+  system,
+}) => {
+  const { officer, operator, id, hana, hanasCard } = await atTheDoor(system);
+  // What is stored can no longer be read, as with another ENCRYPTION_KEY.
+  await queryAsOwner(system.database, `UPDATE cards.code SET encrypted_token = 'unreadable'`);
+
+  expect((await officer.post('/api/cards/print', { personIds: [hana] })).status).toBe(500);
+  expect((await scan(operator, id, hanasCard)).body).toMatchObject({
+    outcome: 'checked_in',
+    person: { id: hana },
+  });
+});
+
 test('a card shown after the grace period is late', async ({ system }) => {
   const { operator, id, hanasCard } = await atTheDoor(system);
   system.clock.set('2026-12-20T06:15:01Z');

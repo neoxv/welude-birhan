@@ -1,35 +1,7 @@
 #!/usr/bin/env bash
 # Starts the whole system from nothing the way the school would, checks it over HTTPS, and removes it.
-# It has a project name and ports of its own, so it can run beside a real installation.
-set -euo pipefail
-cd "$(dirname "$0")/.."
+source "$(dirname "$0")/throwaway-compose.sh"
 
-free_port() { node -e 'const s=require("net").createServer().listen(0,()=>{console.log(s.address().port);s.close()})'; }
-
-export COMPOSE_PROJECT_NAME="wbssms-check-$$" SITE_ADDRESS=localhost
-export DATABASE_OWNER_PASSWORD=owner-for-this-check DATABASE_APP_PASSWORD=app-for-this-check
-ENCRYPTION_KEY=$(openssl rand -base64 32); export ENCRYPTION_KEY
-HTTP_PORT=$(free_port); HTTPS_PORT=$(free_port); export HTTP_PORT HTTPS_PORT
-work=$(mktemp -d)
-
-clean_up() {
-  local result=$?
-  [ $result -eq 0 ] || docker compose logs --tail 50 || true
-  docker compose --profile setup down --volumes --remove-orphans >/dev/null 2>&1 || true
-  docker image rm "$COMPOSE_PROJECT_NAME-api" "$COMPOSE_PROJECT_NAME-web" >/dev/null 2>&1 || true
-  rm -rf "$work"
-  exit $result
-}
-trap clean_up EXIT
-
-expect() { # what, expected, actual
-  if [ "$2" = "$3" ]; then echo "ok: $1"; else echo "FAILED: $1: expected $2, got $3"; exit 1; fi
-}
-site="https://localhost:$HTTPS_PORT"
-status() { # Accepts only a certificate signed by the authority of this installation.
-  curl --silent --cacert "$work/root.crt" --cookie "$work/cookies" --cookie-jar "$work/cookies" \
-    --output /dev/null --write-out '%{http_code}' "$@"
-}
 setup() { docker compose run --rm --no-TTY setup "$1" <<<'made-up-passphrase' >/dev/null 2>&1; }
 restore_access() { docker compose run --rm --no-TTY restore-access "$1" <<<'another-passphrase' >/dev/null 2>&1; }
 daily_jobs() { # They begin once the API answers.
@@ -39,10 +11,11 @@ daily_jobs() { # They begin once the API answers.
   done
   echo 'not done'
 }
-trial_key_warnings() { docker compose logs api | grep --count 'public trial key' || true; }
+trial_warnings() { # key or password
+  docker compose logs api | grep --count "public trial $1" || true
+}
 
-docker compose up --detach --wait
-docker compose cp proxy:/data/caddy/pki/authorities/local/root.crt "$work/root.crt"
+start
 
 expect 'plain HTTP leads to HTTPS' "$site/login" \
   "$(curl --silent --output /dev/null --write-out '%{redirect_url}' "http://localhost:$HTTP_PORT/login")"
@@ -69,7 +42,8 @@ expect 'the database keeps the values of a row out of its log' terse \
   "$(docker compose exec --no-TTY db psql --username wbssms_owner --dbname wbssms --tuples-only --no-align \
     --command 'SHOW log_error_verbosity')"
 expect 'the API does the daily jobs by itself' 'done' "$(daily_jobs)"
-expect 'no warning about the trial key with a key of our own' 0 "$(trial_key_warnings)"
+expect 'no warning about the trial key with a key of our own' 0 "$(trial_warnings key)"
+expect 'no warning about the trial password with passwords of our own' 0 "$(trial_warnings password)"
 
 credentials='{"username":"almaz","password":"made-up-passphrase"}'
 sign_in() { status --header 'content-type: application/json' --data "$credentials" "$site/api/session"; }
@@ -95,5 +69,6 @@ expect 'the old password no longer works' 401 "$(sign_in)"
 credentials='{"username":"almaz","password":"another-passphrase"}'
 expect 'the new password works' 201 "$(sign_in)"
 
-ENCRYPTION_KEY='' docker compose up --detach --wait
-expect 'the API warns about the trial key' 1 "$(trial_key_warnings)"
+ENCRYPTION_KEY='' DATABASE_APP_PASSWORD='' docker compose up --detach --wait
+expect 'the API warns about the trial key' 1 "$(trial_warnings key)"
+expect 'the API warns about the trial password' 1 "$(trial_warnings password)"

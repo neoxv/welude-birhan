@@ -9,6 +9,8 @@ body {
   background: var(--ground);
   color: var(--ink);
   font: var(--text-body) / 1.5 var(--font-text);
+  /* A long name without spaces, such as a username, must not push the page wider than the screen. */
+  overflow-wrap: break-word;
 }
 
 h1,
@@ -16,6 +18,12 @@ h2,
 h3,
 p {
   margin: 0;
+}
+
+h1,
+h2 {
+  /* Also where the heading shares its line with buttons. */
+  overflow-wrap: anywhere;
 }
 
 h1 {

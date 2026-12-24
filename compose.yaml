@@ -92,6 +92,15 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
 
+  # Fills an empty system with made-up people, instead of setup: docker compose run --rm fill
+  # Refuses as soon as anybody has an account. Never enter anything real into a system it has filled.
+  fill:
+    <<: *api
+    profiles: [setup]
+    entrypoint: node dist/commands/fill.js
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
   # Lets a System Administrator back in when none can sign in: docker compose run --rm restore-access
   restore-access:
     <<: *api
@@ -99,6 +108,30 @@ services:
     entrypoint: node dist/commands/restore-access.js
     depends_on:
       migrate: { condition: service_completed_successfully }
+
+  # Writes a backup into the folder for backups, also while the system is used:
+  # docker compose run --rm back-up
+  back-up: &back-up
+    image: postgres:18-alpine
+    profiles: [setup]
+    entrypoint: sh /scripts/back-up.sh
+    environment:
+      PGHOST: db
+      PGDATABASE: wbssms
+      PGUSER: wbssms_owner
+      PGPASSWORD: ${DATABASE_OWNER_PASSWORD:-local-trial-only}
+    volumes:
+      - ./docker/back-up.sh:/scripts/back-up.sh:ro
+      - ./docker/restore.sh:/scripts/restore.sh:ro
+      - ${BACKUP_FOLDER:-./backups}:/backups
+    depends_on:
+      db: { condition: service_healthy }
+
+  # Puts a backup in the place of what is in the system: docker compose run --rm restore <file>
+  # How to back up and restore is in docs/running-the-system.md.
+  restore:
+    <<: *back-up
+    entrypoint: sh /scripts/restore.sh
 
 volumes:
   database:
