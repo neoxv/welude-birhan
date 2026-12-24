@@ -40,6 +40,7 @@ const OF_SOMETHING_ELSE = new Set([
   ...['membership.category_period.replaced_by', 'membership.status_period.replaced_by'],
   'people.section_period.replaced_by',
   ...['merging.hr_head_answer.seen', 'merging.hr_head_answer.planned'],
+  'merging.hr_head_answer.by_the_other',
 ]);
 
 test('every column that can hold the id of a Person says what a merge does with it', async () => {

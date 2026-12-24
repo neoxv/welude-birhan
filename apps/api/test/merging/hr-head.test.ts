@@ -292,6 +292,22 @@ describe('once an HR Head has answered', () => {
     expect(await refusal(officer, { kept: own, merged: double })).toEqual(HR_HEAD_FIRST);
   });
 
+  test('it does not hold if only later somebody turns out to have decided about themselves', async () => {
+    const own = await member();
+    system.clock.set('2026-12-21T09:00:00Z');
+    const double = await member();
+    await linkAccount(system, selamsAccount, await register(officer, SOMEBODY_ELSE));
+    await record(selam, double, leave('2027-01-10'));
+    // Asked only because of the time as a Regular Member.
+    await answerFrom(head, own, double);
+    expect((await comparisonOf(officer, own, double)).outcome.needsHrHead).toBe(false);
+
+    await linkAccount(system, selamsAccount, own);
+    expect(await refusal(officer, { kept: own, merged: double })).toEqual(HR_HEAD_FIRST);
+    await answerFrom(head, own, double);
+    await join(officer, { kept: own, merged: double });
+  });
+
   test('the log tells no Auditor what it was about', async () => {
     await answered();
     const [entry] = await auditEntries(system, 'merging.hr_head_answered');

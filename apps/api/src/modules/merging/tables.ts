@@ -14,6 +14,8 @@ export const hrHeadAnswer = merging.table('hr_head_answer', {
   seen: uuid('seen').array().notNull(),
   /** Those among them that were still to come and would have taken effect. */
   planned: uuid('planned').array().notNull(),
+  /** Those among them of which it was known that an account of the other person had recorded them. */
+  byTheOther: uuid('by_the_other').array().notNull(),
   reason: text('reason').notNull(),
   decisionReference: text('decision_reference'),
   sequence: bigint('sequence', { mode: 'number' }).generatedAlwaysAsIdentity(),

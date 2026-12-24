@@ -42,11 +42,9 @@ export class HrHeadAnswers {
     one: string,
     other: string,
   ): Promise<{ question: HrHeadQuestion | null; said: HrHeadSaid }> {
-    const { isContested, changesRegularTime, begun, recorded } = await this.#onRecord(one, other);
-    const accounts = await this.linkMerge.accountsOf([one, other]);
-    const byTheOther = recorded.filter(
-      ({ personId, recordedBy }) =>
-        recordedBy === null || accounts.get(personId === one ? other : one)!.has(recordedBy),
+    const { isContested, changesRegularTime, begun, byTheOther, accounts } = await this.#onRecord(
+      one,
+      other,
     );
     const because: HrHeadQuestion['because'] = [
       ...(byTheOther.length > 0 ? (['own_decision'] as const) : []),
@@ -64,9 +62,12 @@ export class HrHeadAnswers {
       last !== undefined &&
       !(isContested && !last.rightId) &&
       // They may have turned out to be one of the two.
-      ![...accounts.values()].some((of) => of.has(last.recordedBy)) &&
+      !accounts.has(last.recordedBy) &&
       !begun.some(isNew) &&
-      !byTheOther.some(({ id, isPlan }) => !isPlan && isNew(id));
+      byTheOther.every(({ id, isPlan }) =>
+        // It may have come out only later whose account it was. That tells of no plan.
+        isNew(id) ? isPlan : last.byTheOther.includes(id),
+      );
     const said: HrHeadSaid = holds
       ? {
           rightId: isContested ? last.rightId : null,
@@ -97,7 +98,7 @@ export class HrHeadAnswers {
         [{ path: 'rightId', message: 'must be the id of one of the two people' }],
       );
     }
-    const { begun, planned, recorded } = await this.#onRecord(one, other);
+    const { begun, planned, recorded, byTheOther } = await this.#onRecord(one, other);
     const id = randomUUID();
     const [oneId, otherId] = [one, other].sort() as [string, string];
     await this.database.connection.insert(hrHeadAnswer).values({
@@ -105,6 +106,7 @@ export class HrHeadAnswers {
       rightId: question.isContested ? rightId : null,
       seen: [...new Set([...begun, ...planned, ...recorded.map((change) => change.id)])],
       planned: [...new Set(planned)],
+      byTheOther: byTheOther.map((change) => change.id),
       ...{ recordedAt: this.clock.now(), recordedBy: user.id },
     });
     for (const personId of [one, other]) {
@@ -122,11 +124,20 @@ export class HrHeadAnswers {
   async #onRecord(one: string, other: string) {
     const ofMemberships = await this.membershipMerge.question(one, other);
     const ofSections = await this.peopleMerge.recorded(one, other);
+    const recorded = [...ofMemberships.recorded, ...ofSections.recorded];
+    const accounts = await this.linkMerge.accountsOf([one, other]);
     return {
       ...ofMemberships,
       begun: [...ofMemberships.begun, ...ofSections.begun],
       planned: [...ofMemberships.planned, ...ofSections.planned],
-      recorded: [...ofMemberships.recorded, ...ofSections.recorded],
+      recorded,
+      /** Those that an account of the one, or nobody knows which, recorded about the other. */
+      byTheOther: recorded.filter(
+        ({ personId, recordedBy }) =>
+          recordedBy === null || accounts.get(personId === one ? other : one)!.has(recordedBy),
+      ),
+      /** All that are or were linked to either. */
+      accounts: new Set([...accounts.values()].flatMap((of) => [...of])),
     };
   }
 }

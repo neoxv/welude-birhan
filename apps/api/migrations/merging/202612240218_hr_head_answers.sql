@@ -15,6 +15,8 @@ CREATE TABLE merging.hr_head_answer (
   seen uuid[] NOT NULL,
   -- Those among them that were still to come and would have taken effect.
   planned uuid[] NOT NULL,
+  -- Those among them of which it was known that an account of the other person had recorded them.
+  by_the_other uuid[] NOT NULL,
   reason text NOT NULL CHECK (reason <> ''),
   decision_reference text,
   -- Tells apart two answers of the same moment.
