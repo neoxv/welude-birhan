@@ -49,7 +49,7 @@ export class PeopleByAge {
         ),
       )
       .orderBy(...byName);
-    const people = await this.people.byIds(
+    const people = await this.people.stillThere(
       found.map(({ id }) => id),
       day,
     );

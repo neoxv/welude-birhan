@@ -27,6 +27,7 @@ import {
   requireReason,
   requireSameVersion,
 } from './record-change.ts';
+import { People } from './people.ts';
 import { detailChange, person } from './tables.ts';
 
 type Row = typeof person.$inferSelect;
@@ -41,6 +42,7 @@ export class Editing {
     @Inject(AuditTrail) private readonly audit: AuditTrail,
     @Inject(Lists) private readonly lists: Lists,
     @Inject(Family) private readonly family: Family,
+    @Inject(People) private readonly people: People,
   ) {}
 
   /** The details as they are now, for a form that changes them. */
@@ -170,7 +172,8 @@ export class Editing {
       .select()
       .from(person)
       .where(eq(person.id, personId));
-    return row!;
+    if (!row) throw await this.people.whyGone(personId);
+    return row;
   }
 }
 

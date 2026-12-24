@@ -73,8 +73,9 @@ export class Family {
     // Someone may have given consent under a record that was joined with another one.
     const givers = await this.people.presentIds(given.map(({ givenBy }) => givenBy));
     const others = [...ties.flatMap((tie) => [tie.personId, tie.relativeId]), ...givers.values()];
-    const people = await this.people.byIds(others);
     const phones = await this.#phonesOf(others);
+    // Last, so that whoever is still there now was there before.
+    const people = await this.people.stillThere([personId, ...others]);
 
     // A birth date that is corrected can turn a parent on record into a child.
     const isResponsible = (tie: Tie) =>
@@ -168,7 +169,7 @@ export class Family {
       .where(and(named.matches, await this.#withinReach(access)))
       .orderBy(named.distance, ...byName)
       .limit(OFFERED);
-    const people = await this.people.byIds(found.map(({ id }) => id));
+    const people = await this.people.stillThere(found.map(({ id }) => id));
     const items = found.map(({ id, phones }) => {
       const { givenName, fatherName, grandfatherName, sectionId, birthDate } = people.get(id)!;
       return {

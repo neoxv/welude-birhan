@@ -59,7 +59,7 @@ export class Merges {
    */
   async pairs(access: Access): Promise<DuplicatePairs> {
     const pairs = await this.duplicates.undecidedPairs();
-    const people = await this.people.byIds(pairs.flatMap(({ ids }) => ids));
+    const people = await this.people.stillThere(pairs.flatMap(({ ids }) => ids));
     const items: DuplicatePairs['items'] = [];
     for (const { ids, reasons } of pairs) {
       const both = ids.map((id) => people.get(id)!) as [PersonOnDay, PersonOnDay];
