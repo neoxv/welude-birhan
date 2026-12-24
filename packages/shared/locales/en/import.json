@@ -65,6 +65,7 @@
     "unchangedGood": "Nothing has entered the register yet.",
     "examples_one": "Row {{rows}} is the example of the template and was left out.",
     "examples_other": "Rows {{rows}} are the example of the template and were left out.",
+    "manyExamples": "The first rows with the example of the template, {{rows}}, and the others like them were left out.",
     "absent": "These columns are not in the file: {{columns}}."
   },
   "rows": {
@@ -119,9 +120,9 @@
     "member_number": "The old paper ID that was typed is their Member Number"
   },
   "same": {
-    "register": "The guardian is <who>{{name}}</who>, who is in the register.",
-    "person": "The guardian is {{name}} in row {{row}}.",
-    "guardian": "The guardian is the same as in row {{row}}: {{name}}."
+    "register": "The guardian was taken to be <who>{{name}}</who>, who is in the register.",
+    "person": "The guardian was taken to be {{name}} in row {{row}}.",
+    "guardian": "The guardian was taken to be the same as in row {{row}}: {{name}}."
   },
   "fields": {
     "rows": "Rows"

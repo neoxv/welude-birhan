@@ -1,4 +1,5 @@
-import type { ImportDuplicate, ImportRow } from '@wbssms/shared/import';
+import { formatDate } from '@wbssms/shared/calendar';
+import type { ImportDate, ImportDuplicate, ImportRow } from '@wbssms/shared/import';
 import { fullName } from '@wbssms/shared/people';
 import { Trans, useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -9,8 +10,17 @@ import styles from './import.module.css';
 export function Findings({ row }: { row: ImportRow }) {
   const { t, i18n } = useTranslation();
   const nameOf = useColumnNames();
+  /** In both calendars, so that a Gregorian date stands out by its year. */
+  const textOf = ({ date, asGregorian }: ImportDate) => {
+    const meant = asGregorian ?? date!;
+    return t(`import:dates.${asGregorian ? 'onlyGregorian' : 'understood'}`, {
+      ethiopian: formatDate(meant, 'ethiopian', t),
+      gregorian: formatDate(meant, 'gregorian', t),
+    });
+  };
   const { problems, duplicates, notices, missing } = row;
-  if (problems.length + duplicates.length + notices.length + missing.length === 0) {
+  const dates = row.dates.filter(({ date, asGregorian }) => date ?? asGregorian);
+  if ([problems, duplicates, notices, dates, missing].every(({ length }) => length === 0)) {
     return t('import:rows.nothing');
   }
   return (
@@ -25,12 +35,17 @@ export function Findings({ row }: { row: ImportRow }) {
         );
       })}
       {duplicates.map((duplicate) => (
-        <li key={duplicate.id}>
+        <li key={duplicate.id} className={duplicate.isSame ? styles.taken : undefined}>
           <Likeness duplicate={duplicate} />
         </li>
       ))}
       {notices.map((notice) => (
         <li key={notice}>{t(`import:notices.${notice}`)}</li>
+      ))}
+      {dates.map((date) => (
+        <li key={date.column}>
+          {t('import:problem', { column: nameOf(date.column), problem: textOf(date) })}
+        </li>
       ))}
       {missing.length > 0 && (
         <li>

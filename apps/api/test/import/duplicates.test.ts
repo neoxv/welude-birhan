@@ -52,6 +52,19 @@ test('brothers and sisters share a guardian without a question', async ({ system
   ]);
 });
 
+test('twins are two people, unless their names sound the same', async ({ system }) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+
+  const rows = await checked(
+    officer,
+    HANA_ROW,
+    { ...HANA_ROW, givenName: 'Helen' },
+    { ...HANA_ROW, givenName: 'Hanna' },
+  );
+
+  expect(rows.map(({ state }) => state)).toEqual(['ready', 'ready', 'duplicate']);
+});
+
 test('a guardian with the same names and another phone is a question', async ({ system }) => {
   const officer = await signInWith(system, { role: 'records_officer' });
 

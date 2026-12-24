@@ -6,6 +6,8 @@ import { MissingDetail, PersonSummary } from './people.ts';
 /** The largest file that is taken, and the most people in it. */
 export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 export const MAX_IMPORT_ROWS = 5_000;
+/** So many rows with the example of the template are named at most. */
+export const MOST_EXAMPLES = 20;
 
 /**
  * The columns of the template, in order. The heading of each is the English text at
@@ -187,7 +189,7 @@ export const ImportBatch = z.object({
   /** The username. */
   uploadedBy: z.string(),
   counts: z.object({ rows: z.int(), error: z.int(), duplicate: z.int(), ready: z.int() }),
-  /** Rows with the example of the template, which were left out. The first 20 of them. */
+  /** Rows with the example of the template, which were left out: at most `MOST_EXAMPLES` of them. */
   exampleRows: z.array(z.int()),
   /** Columns that are not in the file, and so count as empty. */
   absentColumns: z.array(ImportColumn),

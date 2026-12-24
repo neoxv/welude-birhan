@@ -1,4 +1,4 @@
-import type { HeadingProblem, ImportColumn } from '@wbssms/shared/import';
+import { type HeadingProblem, type ImportColumn, MOST_EXAMPLES } from '@wbssms/shared/import';
 import { plain } from './plain.ts';
 import {
   type Cell,
@@ -35,8 +35,6 @@ export interface Template {
 
 /** Of those that are wrong, so many are listed. */
 const MOST_HEADINGS = 20;
-/** Of the examples that were left out, so many are listed. */
-const MOST_EXAMPLES = 20;
 
 /** People put a title above the headings. */
 const ROWS_ABOVE = 20;
