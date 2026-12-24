@@ -1,15 +1,20 @@
 import { Injectable } from '@nestjs/common';
 import type { IsoDate, RecordedDate } from '@wbssms/shared/calendar';
 import type { Category, Status } from '@wbssms/shared/standing';
-import { type SQL, sql } from 'drizzle-orm';
+import { type SQL, sql, type SQLWrapper } from 'drizzle-orm';
 
 /**
  * Gives a query with the standing of every Member on a day: the columns `person_id`,
- * `member_number`, `old_paper_id`, `category` and `status`, and one row for each Member. The lists
- * `other_numbers` and `other_paper_ids` hold what they had before two records of them were joined. It
- * is joined to the people, so it must be one that the database can plan together with them.
+ * `member_number`, `old_paper_id`, `category` and `status`, and one row for each Member. It is joined
+ * to the people, so it must be one that the database can plan together with them.
  */
 export type StandingSource = (day: IsoDate) => SQL;
+
+/**
+ * A query with the columns `person_id`, `member_number` and `old_paper_id`: every number and paper ID
+ * that leads to someone, also what they had before two records of them were joined.
+ */
+export type NumberSource = SQL;
 
 /** Whether someone's Category today is one that people of this birth date have. */
 export type AgeRule = (personId: string, birthDate: RecordedDate) => Promise<boolean>;
@@ -23,12 +28,14 @@ export type AgeRule = (personId: string, birthDate: RecordedDate) => Promise<boo
 @Injectable()
 export class Standings {
   #source: StandingSource | undefined;
+  #numbers: NumberSource | undefined;
   #ageRule: AgeRule | undefined;
 
   /** Called once, in the constructor of a service of the membership module. */
-  register(source: StandingSource, ageRule: AgeRule): void {
+  register(source: StandingSource, numbers: NumberSource, ageRule: AgeRule): void {
     if (this.#source) throw new Error('The standing of people is registered twice');
     this.#source = source;
+    this.#numbers = numbers;
     this.#ageRule = ageRule;
   }
 
@@ -36,6 +43,16 @@ export class Standings {
   on(day: IsoDate): SQL {
     if (!this.#source) throw new Error('No module has registered the standing of people');
     return sql`(${this.#source(day)}) AS standing`;
+  }
+
+  /**
+   * Whether one of the numbers of a person fulfils the condition, which names them as `numbers`. They
+   * are searched once and not for each person: the database cannot tell how many will be found.
+   */
+  hasNumber(personId: SQLWrapper, condition: SQL): SQL {
+    if (!this.#numbers) throw new Error('No module has registered the standing of people');
+    return sql`(${standing.memberNumber} IS NOT NULL AND ${personId} IN (
+      SELECT numbers.person_id FROM (${this.#numbers}) AS numbers WHERE ${condition}))`;
   }
 
   /** Whether a birth date fits the Category that someone has today. Any fits whoever has none. */
@@ -51,7 +68,3 @@ export const standing = {
   category: sql<Category | null>`standing.category`,
   status: sql<Status | null>`standing.status`,
 };
-
-/** To search by, as lists that may be empty. They are not shown. */
-export const everyNumber = sql`(standing.member_number || standing.other_numbers)`;
-export const everyPaperId = sql`(standing.old_paper_id || standing.other_paper_ids)`;
