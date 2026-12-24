@@ -189,13 +189,19 @@ function AddRelative({ personId, onDone }: ChangeProps) {
   const { isWrong, check } = useWrongFields(form);
   /** What was sent, while the officer decides whom the relative may be. */
   const [undecided, setUndecided] = useState<NewFamilyTie>();
+  const [asked, setAsked] = useState(0);
   const add = useFamilyChange(
     (tie: NewFamilyTie) => command('POST', `/people/${personId}/family`, tie),
     () => onDone(t('family:done.added')),
   );
 
   const save = (tie: NewFamilyTie) =>
-    add.mutate(tie, { onError: (error) => setUndecided(undecidedIn(error) && tie) });
+    add.mutate(tie, {
+      onError: (error) => {
+        setUndecided(undecidedIn(error) && tie);
+        setAsked((before) => before + 1);
+      },
+    });
   const back = () => {
     setUndecided(undefined);
     add.reset();
@@ -207,9 +213,11 @@ function AddRelative({ personId, onDone }: ChangeProps) {
     <>
       {relative?.kind === 'new' && (
         <DuplicateQuestion
+          key={asked}
+          asked={asked}
           title={t('duplicates:titleRelative')}
           newcomer={newcomerOfRelative(relative)}
-          busy={add.isPending}
+          busy={add.isPending || add.isSuccess}
           onNotDuplicate={(notDuplicateOf) =>
             save({ ...undecided!, relative: { ...relative, notDuplicateOf } })
           }

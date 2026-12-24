@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
+import { whileChangesWait } from '../support/audit.ts';
 import type { TestClient } from '../support/client.ts';
 import { edit } from '../support/editing.ts';
 import { ExampleDuplicatesModule, manyRows } from '../support/example-duplicates.ts';
@@ -49,6 +50,18 @@ test('people registered in one transaction are compared with each other', async 
   expect((await commit([YONAS, abel])).status).toBe(200);
   expect(await total()).toBe(2);
   expect((await commit([abel])).status).toBe(409);
+});
+
+test('someone registered while such a transaction runs is compared with its people', async () => {
+  const commit = () => officer.post('/api/example-duplicates/commit', { people: [YONAS] });
+
+  const answers = await whileChangesWait(system, 2, () => [
+    commit(),
+    officer.post('/api/people', YONAS),
+  ]);
+
+  expect(answers.filter(({ status }) => status === 409)).toHaveLength(1);
+  expect((await officer.get('/api/people')).body.total).toBe(1);
 });
 
 test('the comparison follows a correction', async () => {
