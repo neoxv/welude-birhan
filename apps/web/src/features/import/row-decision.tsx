@@ -179,6 +179,7 @@ function Side({ name, inRow, inRowLabel, other, otherLabel }: SideProps) {
     [t('people:fields.gender'), ({ gender }) => gender && t(`people:genders.${gender}`)],
     [t('people:fields.birthDate'), ({ birthDate }) => birthDate && showDate(birthDate)],
     [t('people:fields.phones'), ({ phones }) => phones.join(', ')],
+    [t('duplicates:guardian'), ({ guardian }) => guardian && fullName(guardian)],
     [t('people:fields.sectionId'), ({ sectionId }) => sectionId && sectionName(sectionId)],
     [t('membership:fields.memberNumber'), ({ memberNumber }) => memberNumber],
     [

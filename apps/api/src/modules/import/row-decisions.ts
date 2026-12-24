@@ -7,13 +7,14 @@ import type {
   ImportRowState,
   SameOrOther,
 } from '@wbssms/shared/import';
+import type { Names } from '@wbssms/shared/people';
 import { and, asc, eq, inArray, or } from 'drizzle-orm';
 import type { User } from '../../platform/access.ts';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
 import { AuditTrail } from '../audit/index.ts';
-import { Duplicates, People } from '../people/index.ts';
+import { Duplicates, People, PersonalViews } from '../people/index.ts';
 import { Imports } from './imports.ts';
 import { aboutPresent, isOwn, type Question, sameQuestions } from './questions.ts';
 import { batch, commit, type PersonToImport, possibleDuplicate, row } from './tables.ts';
@@ -28,6 +29,7 @@ export class RowDecisions {
     @Inject(People) private readonly people: People,
     @Inject(Duplicates) private readonly duplicates: Duplicates,
     @Inject(Imports) private readonly imports: Imports,
+    @Inject(PersonalViews) private readonly views: PersonalViews,
   ) {}
 
   /**
@@ -152,6 +154,8 @@ export class RowDecisions {
             .select({ id: row.id, record: row.record })
             .from(row)
             .where(inArray(row.id, otherIds));
+    // Their guardian is shown, because the one in the row may take the place of that one.
+    await this.views.record(onRecord, 'with family');
     await this.audit.recordEvents([
       { action: 'import.row_compared', recordType: 'import.batch', recordId: batchId },
       ...onRecord.map(({ id }) => ({
@@ -245,23 +249,27 @@ const noRow = () =>
   new ApiError(HttpStatus.NOT_FOUND, 'import.row_not_found', 'There is no such row');
 
 function personIn({ person, member }: PersonToImport): Compared {
-  const { givenName, fatherName, grandfatherName, personal, contact, sectionId } = person;
+  const { givenName, fatherName, grandfatherName, personal, contact, sectionId, family } = person;
+  const relative = family.guardian?.relative;
   return {
     ...{ givenName, fatherName, grandfatherName },
     sectionId: sectionId ?? null,
     ...{ gender: personal.gender, birthDate: personal.birthDate, phones: contact.phones },
+    guardian: relative?.kind === 'new' ? namesOf(relative) : null,
     memberNumber: null,
     ...{ category: member?.category ?? null, status: member?.status ?? null },
   };
 }
 
+const namesOf = ({ givenName, fatherName, grandfatherName }: Names): Names => ({
+  ...{ givenName, fatherName, grandfatherName },
+});
+
 function guardianIn({ person }: PersonToImport): Compared | null {
   const relative = person.family.guardian?.relative;
   if (relative?.kind !== 'new') return null;
-  const { givenName, fatherName, grandfatherName, phones } = relative;
   return {
-    ...{ givenName, fatherName, grandfatherName, phones },
-    gender: null,
+    ...{ ...namesOf(relative), phones: relative.phones, guardian: null, gender: null },
     ...{ birthDate: null, sectionId: null, memberNumber: null, category: null, status: null },
   };
 }

@@ -76,6 +76,8 @@ describe('someone on record only for another person, who has a primary guardian'
       { ...KIDUS, isPrimaryGuardian: true },
       { givenName: 'Abel', isPrimaryGuardian: false, isResponsible: true },
     ]);
+    const notices = (await rowsOf(officer, id)).map((row) => row.notices);
+    expect(notices.map((some) => some.includes('guardian_replaced'))).toEqual([true, false]);
     const ended = await auditEntries(system, 'family.tie_ended');
     expect(ended.map(({ person_id }) => person_id).sort()).toEqual([sara, abel].sort());
   });
@@ -94,6 +96,7 @@ describe('someone on record only for another person, who has a primary guardian'
     expect(family.relatives.filter((one: object) => 'isPrimaryGuardian' in one)).toHaveLength(2);
     expect(family.relatives[0]).toMatchObject({ personId: sara, isPrimaryGuardian: true });
     expect(family.consents).toMatchObject([{ method: 'written', givenOn: '2026-11-10' }]);
+    expect((await rowsOf(officer, id))[0].notices).not.toContain('guardian_replaced');
   });
 
   test('keeps what a parent is to them who becomes the primary guardian', async ({ system }) => {
@@ -141,8 +144,19 @@ describe('someone on record only for another person, who has a primary guardian'
       ...{ commit: { rows: 1 }, waiting: [{ number: 2, state: 'error' }] },
     });
     expect(await problemsOf(officer, id, 2)).toEqual([
-      { column: 'guardianGivenName', code: 'family.already_tied' },
+      { column: 'guardianGivenName', code: 'import.guardian_is_relative' },
     ]);
+
+    // What the text advises.
+    const [{ id: tieId }] = (await familyOf(officer, hana)).relatives.filter(
+      ({ personId }: { personId: string }) => personId === meron,
+    );
+    const path = `/api/people/${hana}/family/${tieId}/primary-guardian`;
+    expect((await officer.put(path)).status).toBe(204);
+    await decide(officer, id, 2, ({ person }) =>
+      [hana, meron].includes(person!.id) ? 'same' : 'other',
+    );
+    expect((await commit(officer, id, [2])).commit).toMatchObject({ registered: 1 });
   });
 });
 
