@@ -111,6 +111,7 @@
     "too_many_phones": "Together they have more phones than one person can have. Choose one of the two.",
     "changed_meanwhile": "One of the two records has changed since you compared them. Nothing was saved. Look at them again.",
     "related": "The two are on record as family of each other. If they are one person, end that connection first.",
+    "one_has_left": "It is on record that one of them has left or died, and the other is still here. An HR Officer puts that right first, on the tab “Membership”.",
     "hr_head_needed": "An HR Head has to decide first whether these records can be joined.",
     "nothing_to_decide": "There is nothing for an HR Head to decide about these two records."
   }

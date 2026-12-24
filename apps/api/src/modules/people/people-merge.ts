@@ -30,7 +30,7 @@ import { MERGE_LOCK } from './people.ts';
 import { type SectionPeriodOnRecord, SectionPeriods } from './section-periods.ts';
 import { SpiritualDetails } from './spiritual-details.ts';
 import { Standings } from './standings.ts';
-import { merge, person, personRecord } from './tables.ts';
+import { departure, merge, person, personRecord } from './tables.ts';
 
 type Answers = Pick<
   Merge,
@@ -147,6 +147,10 @@ export class PeopleMerge {
     await this.editing.join(keptId, mergedId, answers.choices, { id, reason });
     await this.spiritual.join(keptId, mergedId, { id, reason });
     await this.sections.join(mergedId, keptId, holding, said);
+    await connection
+      .update(departure)
+      .set({ personId: keptId })
+      .where(eq(departure.personId, mergedId));
     await this.family.join(mergedId, keptId, primaryGuardianOf);
     await this.duplicates.join(mergedId, keptId);
 

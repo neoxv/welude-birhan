@@ -63,6 +63,7 @@ export function MembersPage() {
       {choices && (
         <>
           <SearchForm
+            hasFormer={false}
             search={search}
             choices={choices}
             textField={textField}

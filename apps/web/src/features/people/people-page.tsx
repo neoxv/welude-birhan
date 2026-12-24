@@ -110,10 +110,11 @@ export function PeoplePage() {
                 },
                 {
                   label: t('people:list.standing'),
-                  cell: ({ isLearner, category }) =>
-                    category
-                      ? t(`membership:categories.${category}`)
-                      : isLearner && t('people:learner'),
+                  cell: ({ isLearner, isFormerLearner, category }) => {
+                    if (category) return t(`membership:categories.${category}`);
+                    if (isFormerLearner) return t('people:formerLearner');
+                    return isLearner && t('people:learner');
+                  },
                 },
                 {
                   label: t('membership:fields.status'),

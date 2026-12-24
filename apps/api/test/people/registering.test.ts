@@ -24,6 +24,7 @@ test('a newcomer is registered with only the essential details, as a Learner', a
     grandfatherName: 'Bekele',
     sectionId: YOUTH,
     isLearner: true,
+    isFormerLearner: false,
     memberNumber: null,
     category: null,
     status: null,

@@ -10,7 +10,15 @@ import { CHILDREN, signInWith, YOUTH, signInAs } from '../support/users.ts';
 
 const refused = [403, 'app.no_access'];
 const basic = [
-  ...['category', 'fatherName', 'givenName', 'grandfatherName', 'id', 'isLearner'],
+  ...[
+    'category',
+    'fatherName',
+    'givenName',
+    'grandfatherName',
+    'id',
+    'isFormerLearner',
+    'isLearner',
+  ],
   ...['memberNumber', 'sectionId', 'status'],
 ];
 const personal = [...basic, 'contact', 'missing', 'personal', 'work'].sort();

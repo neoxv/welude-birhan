@@ -162,6 +162,8 @@ export const PersonSummary = Names.extend({
   sectionId: z.uuid().nullable(),
   /** Registered to study or attend, without a Membership and so without a Member Number. */
   isLearner: z.boolean(),
+  /** A Learner who has left the school or died. A Member who has is Terminated. */
+  isFormerLearner: z.boolean(),
   /** The Member Number, Category and Status. */
   ...Standing.shape,
 });

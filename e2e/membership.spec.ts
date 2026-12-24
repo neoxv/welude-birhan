@@ -183,3 +183,56 @@ test('an old Form counts from the date on the paper, which an HR Head compares l
   await expect(page.getByText(`Permanent Form of ${name}: the date is right.`)).toBeVisible();
   await expect(row).toHaveCount(0);
 });
+
+test('an HR Officer records that a Learner has left, and that they are back', async ({
+  page,
+  system,
+}) => {
+  await system.setClock('2026-12-20T09:00:00Z');
+  const yonas = uniquePerson('Yonas');
+  await signInAs(page, 'hr_officer');
+  await page.goto('/members/new');
+  await fillEssentials(page, yonas, '1990');
+  await register(page);
+  await page.getByRole('link', { name: 'Membership' }).click();
+  await system.setClock('2026-12-27T09:00:00Z');
+  await page.reload();
+  const main = page.getByRole('main');
+  const title = 'Record that this Learner leaves or comes back';
+  const save = page.getByRole('button', { name: 'Record it' });
+  const what = page.getByLabel('What to record');
+  await page.getByText(title).click();
+  await save.click();
+  await expect(what).toBeFocused();
+  await expect(page.getByText('Choose what to record')).toBeVisible();
+  await what.selectOption('Has left the school');
+  await expectAccessible(page);
+  await page
+    .getByRole('group', { name: 'First day away' })
+    .getByLabel('Day', { exact: true })
+    .fill('14');
+  await page.getByLabel('Reason').fill('Moved to Adama');
+  await save.click();
+
+  const tab = page.getByRole('region', { name: 'Membership' });
+  await expect(tab.getByRole('status')).toHaveText('It is recorded.');
+  await expect(main).toContainText('Former Learner');
+  await expect(main).toContainText('It is on record that this Learner has left or died.');
+  const history = page.getByRole('table', { name: 'Left and came back' });
+  await expect(history).toContainText('Left the school');
+  await expect(history).toContainText('14 Tahsas 2019 E.C.');
+  await expect(history).toContainText('Reason: Moved to Adama');
+  await expectAccessible(page);
+
+  await page.getByText(title).click();
+  await what.selectOption('Is back');
+  await page.getByLabel('Reason').fill('Studies here again');
+  await save.click();
+  await expect(history).toContainText('17 Tahsas 2019 E.C.');
+  await expect(history).toContainText('Back because: Studies here again');
+  await expect(main).not.toContainText('Former Learner');
+  await openMenu(page);
+  await page.getByRole('radio', { name: amharicPreferences.languageName }).click();
+  await expect(main).toContainText(amharic.departures.history);
+  await expectAccessible(page);
+});

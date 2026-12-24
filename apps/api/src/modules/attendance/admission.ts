@@ -17,6 +17,12 @@ const refusals = {
       'attendance.not_registered',
       'This person is neither a Learner nor a Member',
     ),
+  learner_has_left: () =>
+    new ApiError(
+      HttpStatus.CONFLICT,
+      'attendance.learner_has_left',
+      'On the day of the Session, this Learner had left the school or died',
+    ),
   member_terminated: () =>
     new ApiError(
       HttpStatus.CONFLICT,
@@ -57,7 +63,7 @@ export class Admission {
     return person;
   }
 
-  /** Refuses whoever is not in the register for themselves, and Terminated Members. */
+  /** Refuses whoever is not in the register for themselves, or has left the school. */
   async requireAdmitted(person: PersonOnDay): Promise<void> {
     const objection = await this.objectionTo(person);
     if (objection) throw refusals[objection]();
@@ -65,6 +71,7 @@ export class Admission {
 
   /** Why someone cannot be recorded as having come, if there is a reason. */
   async objectionTo(person: PersonOnDay): Promise<keyof typeof refusals | undefined> {
+    if (person.isFormerLearner) return 'learner_has_left';
     if (!isRegistered(person) && !(await this.#isRegisteredToday(person.id))) {
       return 'not_registered';
     }

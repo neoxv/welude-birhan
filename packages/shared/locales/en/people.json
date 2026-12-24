@@ -41,6 +41,7 @@
     "nobody": "Nobody was found. Try fewer letters or fewer filters. Names are on record in English letters."
   },
   "learner": "Learner",
+  "formerLearner": "Former Learner",
   "noMemberNumber": "No Member Number",
   "section": {
     "none": "No Section yet",
@@ -128,6 +129,13 @@
     "too_young_for_section": "This person is too young for a Section. Register them without one.",
     "same_section": "The person belongs to this Section on that day already.",
     "before_registration": "The day is before this person was registered. Check it.",
+    "day_in_future": "This day is still to come. Enter today or a day in the past.",
+    "not_a_learner": "Only a Learner leaves in this way. For a Member, the HR Head records a Termination.",
+    "has_left_already": "It is on record already that this Learner has left or died. Load the page again.",
+    "before_return": "The day is before what was recorded last. Check it in the history below.",
+    "not_after_leaving": "They can only come back after the day on which they left. If they never left, choose that it was a mistake.",
+    "has_not_left": "It is not on record that this Learner has left or died. Load the page again.",
+    "has_died": "It is on record that this person has died. If that is wrong, choose that it was a mistake.",
     "later_move": "A later move is on record already. Choose the day of that move or a later one.",
     "too_far_ahead": "The day is more than a year ahead. Check the year.",
     "not_registered": "This person is on record only for someone else, and has no Section.",

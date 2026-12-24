@@ -169,7 +169,13 @@ function Comparison({ newcomer, onRecord, label }: ComparisonProps) {
       onRecord.category
         ? `${t(`membership:categories.${onRecord.category}`)}, ${onRecord.memberNumber}`
         : onRecord.isLearner !== undefined &&
-          t(onRecord.isLearner ? 'people:learner' : 'duplicates:relativeOnly'),
+          t(
+            onRecord.isLearner
+              ? 'people:learner'
+              : onRecord.isFormerLearner
+                ? 'people:formerLearner'
+                : 'duplicates:relativeOnly',
+          ),
     ],
     [
       t('people:fields.sectionId'),

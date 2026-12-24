@@ -22,6 +22,8 @@ export const Permission = z.enum([
   'import.upload',
   'import.commit',
   'decisions.record',
+  /** Record that a Learner has left the school or died, and that they came back. */
+  'departures.record',
   /** Put right what was copied wrongly from the papers of a Membership. */
   'memberships.correct',
   /** The follow-up lists, each for the roles that act on it. */
@@ -87,6 +89,7 @@ export const permissionsOf: Record<Role, readonly Permission[]> = {
     'spiritual_details.edit',
     'decision_details.view',
     'people.register',
+    'departures.record',
     'import.upload',
     'follow_up.ages',
     'follow_up.guardians',

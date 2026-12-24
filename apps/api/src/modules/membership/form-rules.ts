@@ -21,7 +21,8 @@ const TRANSFER_MONTHS = 3;
 const CLERGY_MONTHS = 6;
 
 /** What the rules need to know about someone who files a Form. */
-export type Applicant = Pick<PersonOnDay, 'birthDate' | 'isLearner' | 'category' | 'status'>;
+export type Applicant = Pick<PersonOnDay, 'birthDate' | 'isLearner' | 'category' | 'status'> &
+  Partial<Pick<PersonOnDay, 'isFormerLearner'>>;
 
 /**
  * Why this person cannot file such a Form on that day, or undefined if they can. The age is that of
@@ -30,9 +31,10 @@ export type Applicant = Pick<PersonOnDay, 'birthDate' | 'isLearner' | 'category'
  */
 export function objectionTo(
   type: FormType,
-  { birthDate, isLearner, category, status }: Applicant,
+  { birthDate, isLearner, isFormerLearner, category, status }: Applicant,
   day: IsoDate,
 ): ApiError | undefined {
+  if (isFormerLearner) return learnerHasLeft();
   if (!birthDate || !(isLearner || category)) {
     return new ApiError(
       HttpStatus.CONFLICT,
@@ -131,6 +133,13 @@ export const hasLeft = () =>
     HttpStatus.CONFLICT,
     'membership.terminated',
     'Whoever left the school returns through a readmission and nothing else',
+  );
+
+export const learnerHasLeft = () =>
+  new ApiError(
+    HttpStatus.CONFLICT,
+    'membership.learner_has_left',
+    'It is on record that this Learner has left or died. First somebody records that they are back',
   );
 
 /** Why someone without a Section cannot become a Member. */

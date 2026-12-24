@@ -212,7 +212,13 @@ export class Merges {
       isListed:
         (records.reasons.length > 0 && !records.isDecidedNotDuplicate) ||
         (await this.hrHeadRequests.isOpen(ids)),
-      blockedBy: isOneOfThem ? 'own_record' : records.isRelated ? 'related' : null,
+      blockedBy: isOneOfThem
+        ? 'own_record'
+        : records.isRelated
+          ? 'related'
+          : hasOneLeft(first, second)
+            ? 'one_has_left'
+            : null,
       mayJoin: may('duplicates.resolve'),
       question: mayAnswer ? question : null,
       outcome: {
@@ -251,6 +257,14 @@ export class Merges {
   }
 }
 
+/** Then one of the two records is wrong, and joining them would hide which. */
+const hasOneLeft = (...both: [PersonOnDay, PersonOnDay]): boolean =>
+  both.some(({ isFormerLearner }) => isFormerLearner) &&
+  both.some(
+    ({ isLearner, memberNumber, status }) =>
+      isLearner || (memberNumber !== null && status !== 'terminated'),
+  );
+
 function requireNotBlocked(blockedBy: MergeComparison['blockedBy'], personId: string): void {
   if (blockedBy === 'own_record') throw new NoAccess(['duplicates.resolve'], personId);
   if (blockedBy === 'related') {
@@ -258,6 +272,13 @@ function requireNotBlocked(blockedBy: MergeComparison['blockedBy'], personId: st
       HttpStatus.CONFLICT,
       'merging.related',
       'They are on record as family of each other. End that first, if they are one person',
+    );
+  }
+  if (blockedBy === 'one_has_left') {
+    throw new ApiError(
+      HttpStatus.CONFLICT,
+      'merging.one_has_left',
+      'One of them has left or died, and the other is still here. An HR Officer puts that right first',
     );
   }
 }

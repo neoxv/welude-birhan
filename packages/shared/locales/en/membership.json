@@ -191,6 +191,37 @@
     "registration": "Registration",
     "decision": "Decision"
   },
+  "departures": {
+    "title": "Record that this Learner leaves or comes back",
+    "submit": "Record it",
+    "explanation": "A Learner who has left or died is a former Learner from that day on: on no Roster, in no total, and without a card. Everything recorded before stays.",
+    "what": "What to record",
+    "whatMissing": "Choose what to record",
+    "choices": {
+      "left": "Has left the school",
+      "died": "Has died",
+      "back": "Is back",
+      "mistake": "The last one was a mistake"
+    },
+    "days": {
+      "left": "First day away",
+      "died": "Day of the death",
+      "back": "First day back"
+    },
+    "dayHint": "Today or a day in the past.",
+    "dayMissing": "Enter the day",
+    "done": "It is recorded.",
+    "history": "Left and came back",
+    "kinds": {
+      "left": "Left the school",
+      "died": "Died"
+    },
+    "until": "Until",
+    "wasMistake": "Recorded by mistake",
+    "said": "Reason: {{reason}}",
+    "saidBack": "Back because: {{reason}}",
+    "saidMistake": "A mistake because: {{reason}}"
+  },
   "registered": "The Member is registered. The Member Number is {{memberNumber}}.",
   "filed": "Filed Forms",
   "whichForm": "Form",
@@ -243,6 +274,7 @@
   "errors": {
     "not_registered": "This person is on record only for someone else, without a gender and birth date. They have to be registered before they can file a Form.",
     "terminated": "This person has left the school. The HR Head records a readmission first.",
+    "learner_has_left": "It is on record that this Learner has left or died. An HR Officer first records that they are back, or that it was a mistake.",
     "already_member": "This person is a Member already. Only a Permanent Form can follow.",
     "form_not_needed": "This Member needs no other Form.",
     "too_young": "Nobody can become a Member before the age of 4.",

@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { CalledOff, DecisionDetails, TimelineItem } from '@wbssms/shared/decisions';
+import { daysAfter } from '@wbssms/shared/calendar';
+import type { Departure } from '@wbssms/shared/departures';
 import type { CorrectedFact, RecordedCorrection } from '@wbssms/shared/membership-corrections';
 import { FormType } from '@wbssms/shared/membership';
 import { useTranslation } from 'react-i18next';
@@ -58,7 +60,49 @@ export function TimelineTable({ personId }: { personId: string }) {
         )}
       </section>
       {data?.corrections && data.corrections.length > 0 && <Corrected items={data.corrections} />}
+      {data?.departures && data.departures.length > 0 && <Departed items={data.departures} />}
     </>
+  );
+}
+
+/** When they left as a Learner, died or came back. */
+function Departed({ items }: { items: Departure[] }) {
+  const { t } = useTranslation();
+  const { showDate } = useDates();
+  return (
+    <section className={styles.part}>
+      <h2>{t('membership:departures.history')}</h2>
+      <Table
+        name={t('membership:departures.history')}
+        rows={items}
+        rowKey={({ id }) => id}
+        columns={[
+          {
+            label: t('membership:timeline.what'),
+            cell: ({ kind }) => t(`membership:departures.kinds.${kind}`),
+          },
+          { label: t('membership:fields.startsOn'), cell: ({ startsOn }) => showDate(startsOn) },
+          {
+            label: t('membership:departures.until'),
+            cell: ({ kind, mistake, ...one }) => {
+              if (mistake) return t('membership:departures.wasMistake');
+              if (one.return) return showDate(daysAfter(one.return.startsOn, -1));
+              return kind === 'left' && t('membership:timeline.open');
+            },
+          },
+          {
+            label: t('membership:timeline.why'),
+            cell: ({ reason, mistake, ...one }) => (
+              <>
+                <div>{t('membership:departures.said', { reason })}</div>
+                {one.return && <div>{t('membership:departures.saidBack', one.return)}</div>}
+                {mistake && <div>{t('membership:departures.saidMistake', mistake)}</div>}
+              </>
+            ),
+          },
+        ]}
+      />
+    </section>
   );
 }
 

@@ -14,6 +14,10 @@ _Avoid_: Contact, user
 A Person registered to study or attend who does not yet hold a Membership.
 _Avoid_: Student, visitor, unregistered member
 
+**Former Learner**:
+A Learner of whom it is on record that they left the school or died. A Member who leaves is Terminated instead.
+_Avoid_: Terminated Learner, inactive, dropout
+
 **Member**:
 A Person who holds a Membership.
 _Avoid_: User, student

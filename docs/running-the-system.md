@@ -109,6 +109,7 @@ docker compose up --detach --wait
 
 - **Close every Session** on the day itself. One that is still open 30 days after the end of its month is left out of the figures of the school for good. The page "Sessions" lists those that were left open.
 - **After a power cut**, write down on paper who came. An HR Officer opens the Session on the page "Sessions", where it says "Not opened", chooses "Enter the attendance later", says why, enters everyone on the list and closes the Session. That is possible until the day on which it would lock, so 7 days after the Session if nobody changed the setting.
+- **When a Learner leaves or dies**, an HR Officer records it on the tab "Membership" of the person, under "Record that this Learner leaves or comes back". Otherwise they stay on the Roster and are Absent at every Session. The same form says that they are back, or that it was a mistake. For a Member, the HR Head records a Termination.
 - **Look at "Follow-up lists"** each week: Records Officers for people who turned 18 and birth dates to review, HR Officers for Probations that end, both for children whose guardian has died, HR Heads for people whose Section does not fit and for old dates to compare with the papers.
 - **Leave the system on over midnight.** It then does what is due on the new day, such as making a Child who turned 18 a Candidate. If it was off, it catches up when it starts.
 - **Look once a week** that there is a new backup, and that there is still room on the disk.

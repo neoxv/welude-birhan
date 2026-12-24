@@ -9,7 +9,9 @@ import { FollowUp } from './follow-up.ts';
 import { CorrectionsController } from './corrections.controller.ts';
 import { Corrections } from './corrections.ts';
 import { DecisionsController } from './decisions.controller.ts';
+import { DeparturesController } from './departures.controller.ts';
 import { Decisions } from './decisions.ts';
+import { LearnerDepartures } from './learner-departures.ts';
 import { MemberNumbers } from './member-numbers.ts';
 import { MembershipController } from './membership.controller.ts';
 import { MembersOnPaper } from './members-on-paper.ts';
@@ -26,6 +28,7 @@ import { Timelines } from './timelines.ts';
   controllers: [
     MembershipController,
     DecisionsController,
+    DeparturesController,
     CorrectionsController,
     TimelineController,
     FollowUpController,
@@ -37,6 +40,7 @@ import { Timelines } from './timelines.ts';
     Periods,
     Plans,
     Decisions,
+    LearnerDepartures,
     Corrections,
     Timelines,
     ComingOfAge,

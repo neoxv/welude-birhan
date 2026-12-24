@@ -129,6 +129,7 @@
       "card_unknown": "This is not a Member Card of the school. Check the person in by name.",
       "card_cancelled": "This card has been cancelled. Ask for the new card, or check the person in by name.",
       "member_terminated": "The Membership is Terminated. Ask them to speak to an HR Officer.",
+      "learner_has_left": "This Learner has left the school. Ask them to speak to an HR Officer.",
       "not_registered": "This person is neither a Learner nor a Member. Ask them to register first.",
       "no_access": "You may not check in this person. The card may be from another Section."
     },
@@ -149,6 +150,7 @@
         "card_unknown": "Not a Member Card",
         "card_cancelled": "Cancelled card",
         "member_terminated": "Terminated",
+        "learner_has_left": "Former Learner",
         "not_registered": "Not registered"
       }
     }
@@ -276,6 +278,7 @@
     "entry_too_late": "It is too late to enter the attendance of this Session. It would be locked by now.",
     "not_registered": "This person is neither a Learner nor a Member, so they cannot be checked in. Ask them to register first.",
     "member_terminated": "This person's Membership is Terminated, so they cannot be checked in. Ask them to speak to an HR Officer.",
+    "learner_has_left": "This Learner has left the school, so they cannot be checked in. Ask them to speak to an HR Officer.",
     "not_begun": "The Session has not begun yet, so it cannot be closed.",
     "cannot_close": "Only an open Session can be closed. This one was not opened, or somebody has already closed it.",
     "session_not_closed": "The Session has not been closed yet, so there is nothing to correct.",

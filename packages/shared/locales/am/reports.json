@@ -74,6 +74,7 @@
   },
   "kinds": {
     "learner": "ተማሪ",
+    "former_learner": "የቀድሞ ተማሪ",
     "member": "አባል"
   },
   "profiles": {

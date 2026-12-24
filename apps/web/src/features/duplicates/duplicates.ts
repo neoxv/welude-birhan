@@ -62,8 +62,11 @@ export const duplicatesQuery = (search: DuplicateSearch, asked: number) =>
   });
 
 /** On record only for another person, such as a guardian, and so still to be registered. */
-export const isOnlyRelative = ({ isLearner, memberNumber }: Partial<PersonSummary>) =>
-  isLearner === false && !memberNumber;
+export const isOnlyRelative = ({
+  isLearner,
+  isFormerLearner,
+  memberNumber,
+}: Partial<PersonSummary>) => isLearner === false && !isFormerLearner && !memberNumber;
 
 /** Records that the new person is the one with this id. */
 export const recordSamePerson = (id: string, as: NewAs) =>

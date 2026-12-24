@@ -138,7 +138,12 @@ export type SessionDetails = z.infer<typeof SessionDetails>;
  * All that check-in shows of a person, as they were on the day of the Session. The Member Number is
  * null for a Learner. Category and Status are not for operators.
  */
-export const Attendee = PersonSummary.omit({ isLearner: true, category: true, status: true });
+export const Attendee = PersonSummary.omit({
+  isLearner: true,
+  isFormerLearner: true,
+  category: true,
+  status: true,
+});
 export type Attendee = z.infer<typeof Attendee>;
 
 export const AttendanceRecord = z.object({
@@ -265,6 +270,7 @@ export const CardRefusal = z.enum([
   'card_unknown',
   'card_cancelled',
   'member_terminated',
+  'learner_has_left',
   'not_registered',
 ]);
 export type CardRefusal = z.infer<typeof CardRefusal>;

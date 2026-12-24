@@ -9,24 +9,13 @@ import {
   type PeopleSearch,
   type PeopleSearchPage,
 } from '@wbssms/shared/people-search';
-import {
-  and,
-  eq,
-  exists,
-  gt,
-  inArray,
-  isNotNull,
-  isNull,
-  lte,
-  or,
-  type SQL,
-  sql,
-} from 'drizzle-orm';
+import { and, eq, exists, gt, inArray, isNotNull, lte, or, type SQL, sql } from 'drizzle-orm';
 import { alias, QueryBuilder } from 'drizzle-orm/pg-core';
 import { NoAccess } from '../../platform/access.ts';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { isIncomplete } from './completeness.ts';
+import { isFormerLearnerOn, isLearnerOn } from './learners.ts';
 import { NameSearch } from './name-search.ts';
 import {
   byName,
@@ -190,18 +179,22 @@ const isInOneOfToday = (sections: 'all' | readonly string[], today: IsoDate) => 
 };
 
 const isMember = isNotNull(standing.memberNumber);
-const isLearner = (day: IsoDate) =>
-  and(isNull(standing.memberNumber), lte(person.learnerFrom, day));
 
 /** Whether they were a Learner or a Member on the day, and not only on record for somebody else. */
-const isRegistered = (day: IsoDate) => or(isMember, isLearner(day));
+const isRegistered = (day: IsoDate) => or(isMember, isLearnerOn(day));
+
+const ofKind: Record<NonNullable<PeopleFilters['kind']>, (day: IsoDate) => SQL> = {
+  member: () => isMember,
+  learner: isLearnerOn,
+  former_learner: isFormerLearnerOn,
+};
 
 function conditionsOf(filters: PeopleFilters, day: IsoDate): (SQL | undefined)[] {
   const { sectionId, kind, category, status, minAge, maxAge } = filters;
   const { gender, educationLevelId, occupationId, employmentId } = filters;
   return [
     sectionId && eq(sectionPeriod.sectionId, sectionId),
-    kind && (kind === 'member' ? isMember : isLearner(day)),
+    kind && ofKind[kind](day),
     category && eq(standing.category, category),
     status && eq(standing.status, status),
     // By the estimate, if a birth date is approximate, like the age that a profile shows.

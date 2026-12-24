@@ -24,10 +24,14 @@ const SEARCH_LIMIT = 20;
 /**
  * The Roster rule: whether someone in one of the Program's Sections is expected at its Sessions, and
  * so Absent if they do not come. Special Regular Members may not attend regular programs and Honorary
- * Members need not, but both can be checked in if they come. Learners have no Category or Status.
+ * Members need not, but both can be checked in if they come. Learners have no Category or Status, but may have
+ * left.
  */
-const isExpected = ({ category, status }: PersonOnDay): boolean =>
-  status !== 'terminated' && category !== 'special_regular' && category !== 'honorary';
+const isExpected = ({ isFormerLearner, category, status }: PersonOnDay): boolean =>
+  !isFormerLearner &&
+  status !== 'terminated' &&
+  category !== 'special_regular' &&
+  category !== 'honorary';
 
 /**
  * What someone is who did not come to a Session, as they were on its day. Null for whoever is not on

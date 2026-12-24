@@ -1,6 +1,7 @@
 import { z, type ZodType } from 'zod';
 import { inFieldGroup } from './access.ts';
 import { IsoDate } from './calendar.ts';
+import { Departure } from './departures.ts';
 import { FormType, Reference } from './membership.ts';
 import { Category, Status } from './standing.ts';
 import { RecordedCorrection } from './membership-corrections.ts';
@@ -198,5 +199,7 @@ export const Timeline = z.object({
   items: z.array(TimelineItem),
   /** What was put right about the Membership, the latest first. */
   corrections: inFieldGroup('decision_details', z.array(RecordedCorrection)),
+  /** When they left as a Learner, died or came back, the latest first. */
+  departures: inFieldGroup('decision_details', z.array(Departure)),
 });
 export type Timeline = z.infer<typeof Timeline>;

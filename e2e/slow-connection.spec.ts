@@ -92,7 +92,8 @@ test('someone to follow up opens from the home page although a longer list comes
   await signIn(page, school.users.records_officer);
   const person = (id: string) => ({
     ...{ id, givenName: 'Hana', fatherName: 'Dawit', grandfatherName: 'Alemu' },
-    ...{ memberNumber: 'C190001', sectionId: null, isLearner: false },
+    ...{ memberNumber: 'C190001', sectionId: null },
+    ...{ isLearner: false, isFormerLearner: false },
     ...{ category: 'child', status: 'active' },
   });
   const listOf = (items: object[]) => ({ items, total: items.length, pageSize: 50 });

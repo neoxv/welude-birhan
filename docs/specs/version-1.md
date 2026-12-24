@@ -169,6 +169,8 @@ The interface is in English by default, with Amharic as an option, and dates use
 112. As a Records Officer, I want to file an old paper Form with the date on it, so that the Member Number and the history are right.
 113. As an HR Head, I want a list of old dates that one officer entered alone, so that I can compare them with the papers.
 114. As an HR Officer, I want to enter the attendance of a past Session from a paper list, with a reason, so that a power cut does not leave a gap.
+115. As an HR Officer, I want to record that a Learner has left the school or died, so that nobody expects them at a Session.
+116. As an HR Officer, I want to record that a Learner who had left is back, so that they keep the same record and history.
 
 ## Implementation Decisions
 
@@ -259,6 +261,17 @@ The interface is in English by default, with Amharic as an option, and dates use
 - The page of the Session shows since when and by whom it was entered later. HR Officers also see the reason. The audit log names it.
 - Nobody enters their own attendance.
 
+**Learners who leave.** An HR Officer can record that a Learner has left the school or died, with the day and the reason. This is not a Status, because only Members have one.
+
+- From that day on they are a former Learner: on no Roster, in no total or follow-up list, without a card to print, and not checked in. What was recorded before stays, and so does every closed Session.
+- The day is not in the future, and not before the registration or before what was recorded last.
+- Someone who has left can come back, from a day after they left. Someone who left can be recorded as having died since. Whatever was recorded by mistake can be taken back with a reason, and then counts on no day.
+- A former Learner files no Form, by hand or in an import, until it is on record that they are back.
+- A guardian who died as a Learner counts like any guardian who has died: the child has nobody who can answer. One who has only left stays a guardian.
+- Two records are not joined while one is of a former Learner and the other of somebody who still belongs to the school.
+- Everyone who sees the person sees that they are a former Learner. The day, the reason, and whether they died are for those who see the reasons of decisions.
+- Nobody records this about themselves.
+
 ### Duplicates and merging
 
 - Matching uses the name key, birth year, and own or guardian phone. A probable match blocks saving until resolved.
@@ -279,6 +292,7 @@ Permissions combine role, scope, action and field group. The API enforces them a
 | Record decisions | – | – | – | Yes | – | – | – |
 | Correct a Membership | – | – | – | Yes | – | – | – |
 | Check old dates of Forms | – | – | – | Yes | – | – | – |
+| Record that Learners leave | – | – | Yes | – | – | – | – |
 | Reasons and references of decisions | – | – | View | View | – | – | – |
 | Cards | – | Yes | Yes | – | – | – | – |
 | Programs | – | – | Yes | – | – | – | – |

@@ -215,7 +215,9 @@ function Compared({ comparison, pair, onDone }: ComparisonProps & { comparison: 
       <Notice>{isDecided ? t('merging:hrHead.done') : undefined}</Notice>
       {comparison.isDecidedNotDuplicate && <p>{t('merging:notSame.already')}</p>}
       {blockedBy === 'own_record' && <p>{t('merging:blocked.own_record')}</p>}
-      {blockedBy === 'related' && <p>{t('merging:errors.related')}</p>}
+      {(blockedBy === 'related' || blockedBy === 'one_has_left') && (
+        <p>{t(`merging:errors.${blockedBy}`)}</p>
+      )}
       {outcome.needsHrHead && !question && <p>{t('merging:errors.hr_head_needed')}</p>}
       {canAsk && <AskHrHead pair={pair} isListed={comparison.isListed} />}
       {isRight >= 0 && <p>{t('merging:hrHead.settled', { number: isRight + 1 })}</p>}

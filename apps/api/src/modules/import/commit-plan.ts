@@ -422,8 +422,9 @@ export class CommitPlanner {
       // Nothing about them changes, except that a Learner can become the Member they are on paper.
       if (member && !memberNumber && !joined.has(personId)) {
         const checked = this.#rules.member(member, { birthDate, sectionId });
-        const problems =
-          checked.problems.length > 0
+        const problems = onRecord.person.isFormerLearner
+          ? [{ column: null, code: 'membership.learner_has_left' }]
+          : checked.problems.length > 0
             ? checked.problems
             : this.#rules.learner(checked.member, birthDate!);
         if (problems.length > 0) {

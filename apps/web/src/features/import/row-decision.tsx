@@ -14,6 +14,7 @@ import { Button } from '../../ui/button.tsx';
 import { Choice } from '../../ui/choice.tsx';
 import { Failure } from '../../ui/failure.tsx';
 import { Table } from '../../ui/table.tsx';
+import { isOnlyRelative } from '../duplicates/duplicates.ts';
 import { useSectionNames } from '../people/people.ts';
 import { Findings } from './findings.tsx';
 import { comparisonQuery, useReasons, useRowDecision } from './import.ts';
@@ -120,7 +121,7 @@ function Question({ question, comparison, answer, onAnswer }: QuestionProps) {
   const { id, about, person, row, canBeSame } = question;
   const name = person ? fullName(person) : (row?.name ?? '');
   const title = t(`import:decision.${about}`, { name });
-  const isRegistered = person && (person.isLearner || person.memberNumber !== null);
+  const isRegistered = person && !isOnlyRelative(person);
   const hint =
     about === 'guardian' ? 'guardian' : row ? 'row' : isRegistered ? 'learner' : 'relative';
   const other = comparison.others.find((each) => each.id === id);

@@ -4,6 +4,7 @@ import type { Category, Status } from '@wbssms/shared/standing';
 import { inArray, type SQL, sql, type SQLWrapper } from 'drizzle-orm';
 import { Database } from '../../platform/database/database.ts';
 import { inChunks } from '../../platform/database/chunks.ts';
+import { departure } from './tables.ts';
 
 /**
  * Gives a query with the standing of every Member on a day: the columns `person_id`,
@@ -21,7 +22,7 @@ export type NumberSource = SQL;
 /** Whether someone's Category today is one that people of this birth date have. */
 export type AgeRule = (personId: string, birthDate: RecordedDate) => Promise<boolean>;
 
-/** Gives a query with everyone who is recorded as dead: the columns `person_id` and `died_on`. */
+/** Gives a query with every Member who is recorded as dead: the columns `person_id` and `died_on`. */
 export type DeathSource = () => Promise<SQL>;
 
 /** What follows for a Membership from a birth date that has been corrected. */
@@ -96,9 +97,10 @@ export class Standings {
     const deaths = await this.deaths();
     const found = await inChunks(personIds, (some) =>
       this.database.connection
-        .select({ id: sql<string>`person_id`, diedOn: sql<IsoDate>`died_on::text` })
+        .select({ id: sql<string>`person_id`, diedOn: sql<IsoDate>`min(died_on)::text` })
         .from(sql`(${deaths}) AS deaths`)
-        .where(inArray(sql`person_id`, some)),
+        .where(inArray(sql`person_id`, some))
+        .groupBy(sql`person_id`),
     );
     return new Map(found.map(({ id, diedOn }) => [id, diedOn]));
   }
@@ -106,9 +108,14 @@ export class Standings {
   /** Everyone who is recorded as dead, to join in a query: the columns `person_id` and `died_on`. */
   async deaths(): Promise<SQL> {
     if (!this.#deaths) throw new Error('No module has registered the standing of people');
-    return this.#deaths();
+    return sql`${await this.#deaths()} UNION ALL ${diedAsLearner}`;
   }
 }
+
+/** Everyone who died as a Learner, in the same columns. */
+const diedAsLearner = sql`
+  SELECT person_id, starts_on AS died_on FROM ${departure}
+  WHERE kind = 'died' AND mistake_reason IS NULL`;
 
 /** The columns of the join, to select or to filter by. All are null for whoever is not a Member. */
 export const standing = {

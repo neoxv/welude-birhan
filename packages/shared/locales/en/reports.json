@@ -74,6 +74,7 @@
   },
   "kinds": {
     "learner": "Learner",
+    "former_learner": "Former Learner",
     "member": "Member"
   },
   "profiles": {

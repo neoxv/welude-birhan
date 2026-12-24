@@ -275,6 +275,12 @@ const commit = async (user: TestClient) => {
 const imports = (mayUpload: boolean, mayCommit: boolean) => async (user: TestClient) => {
   expect([await upload(user), await commit(user)]).toEqual([mayUpload, mayCommit]);
 };
+const recordLeaving: Attempt = async (user, { newcomer }) =>
+  isAllowed(
+    await user.post(`/api/people/${await register(officer, newcomer())}/departures`, {
+      ...{ kind: 'left', startsOn: '2026-12-20', reason: 'Moved away' },
+    }),
+  );
 const enterPast: Attempt = async (user, { person, programId }) => {
   // Attendance could be taken until 12 hours after it began, so until a minute after now.
   const time = `00:${String((minutes += 1)).padStart(2, '0')}`;
@@ -389,6 +395,10 @@ const meanings: Record<string, Record<string, (user: TestClient) => Promise<void
   'Check old dates of Forms': {
     Yes: reaches([checkDate, 'everywhere']),
     '–': reaches([checkDate, 'nowhere']),
+  },
+  'Record that Learners leave': {
+    Yes: reaches([recordLeaving, 'everywhere']),
+    '–': reaches([recordLeaving, 'nowhere']),
   },
   'Reasons and references of decisions': {
     View: reaches([seeReasons, 'everywhere']),

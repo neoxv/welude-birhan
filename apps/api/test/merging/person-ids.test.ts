@@ -2,9 +2,10 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { personIds } from '../../src/modules/merging/index.ts';
 import { checkIn, createProgram, openSession } from '../support/attendance.ts';
 import { linkAccount } from '../support/decisions.ts';
+import { depart, takeBack } from '../support/departures.ts';
 import { edit, editSpiritual } from '../support/editing.ts';
 import { familyOf, guardedBy, tie } from '../support/family.ts';
-import { PERMANENT_FORM, registerMember } from '../support/membership.ts';
+import { fileForm, PERMANENT_FORM, registerMember } from '../support/membership.ts';
 import { join } from '../support/merging.ts';
 import { bornOn, HANA, register, YONAS } from '../support/people.ts';
 import { queryAsOwner } from '../support/postgres.ts';
@@ -33,6 +34,7 @@ const OF_SOMETHING_ELSE = new Set([
   ...['membership.decision.recorded_by', 'membership.called_off.recorded_by'],
   'membership.correction.recorded_by',
   ...['people.section_period.decided_by', 'people.called_off_move.recorded_by'],
+  ...['recorded_by', 'returned_by', 'mistaken_by'].map((column) => `people.departure.${column}`),
   // Sections, and items of the lists in the settings.
   ...['attendance.program.section_ids', 'attendance.record.section_id'],
   ...['identity.role_grant.section_id', 'people.section_period.section_id'],
@@ -75,7 +77,10 @@ test('after a merge, the old id is only where it stays', async () => {
   const { id: kept } = await registerMember(officer, adult, PERMANENT_FORM);
   const { id: earlier } = await registerMember(officer, adult, PERMANENT_FORM);
   // Of `earlier` there is one of everything.
-  const { id: merged } = await registerMember(officer, adult, PERMANENT_FORM);
+  const merged = await register(officer, adult);
+  await depart(hr, merged, '2026-12-20');
+  await takeBack(hr, merged);
+  await fileForm(officer, merged, PERMANENT_FORM);
   await join(officer, { kept: merged, merged: earlier });
   await edit(officer, merged, { placeOfBirth: 'Adama' });
   await editSpiritual(hr, merged, { confessorFather: 'Abba Gebre' }, null);

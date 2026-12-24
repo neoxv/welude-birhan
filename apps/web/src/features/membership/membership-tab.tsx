@@ -23,6 +23,7 @@ import { peopleKey } from '../people/people.ts';
 import { Recorded } from '../people/profile/recorded.tsx';
 import { CorrectionForm } from './correction-form.tsx';
 import { DecisionForm } from './decision-form.tsx';
+import { DepartureForm } from './departure-form.tsx';
 import { FormFields, readFormFields, typeIn, useFormOptions } from './form-fields.tsx';
 import { membershipQuery } from './membership.ts';
 import styles from './membership.module.css';
@@ -48,12 +49,25 @@ export function MembershipTab({ person }: { person: PersonProfile }) {
       {membership && access.may('memberships.correct', person) && (
         <CorrectionForm key={person.id} personId={person.id} {...{ membership }} onDone={setDone} />
       )}
+      {!isOwn &&
+        (person.isLearner || person.isFormerLearner) &&
+        access.may('departures.record', person) && (
+          <DepartureForm key={person.id} person={person} onDone={setDone} />
+        )}
       {canFile.length > 0 ? (
         // Once a Form is filed, what was typed or refused before is no longer about this person.
         <FileForm key={canFile.join()} personId={person.id} types={canFile} onDone={setDone} />
       ) : (
         access.may('people.register', person) && (
-          <p>{t(isOwn ? 'membership:file.own' : 'membership:file.none')}</p>
+          <p>
+            {t(
+              isOwn
+                ? 'membership:file.own'
+                : person.isFormerLearner
+                  ? 'membership:errors.learner_has_left'
+                  : 'membership:file.none',
+            )}
+          </p>
         )
       )}
       <TimelineTable personId={person.id} />

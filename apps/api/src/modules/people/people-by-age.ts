@@ -5,6 +5,7 @@ import { and, eq, gt, inArray, lte, not, or, type SQL, sql } from 'drizzle-orm';
 import { Database } from '../../platform/database/database.ts';
 import { Sections } from '../settings/index.ts';
 import { isMinorOn, knownColumns } from './completeness.ts';
+import { isFormerLearnerOn } from './learners.ts';
 import { byName, People, type PersonOnDay } from './people.ts';
 import { covers } from './section-periods.ts';
 import { standing, Standings } from './standings.ts';
@@ -19,9 +20,9 @@ interface Misplaced {
 }
 
 /**
- * Finds people whose age calls for something. Terminated Members are never among them. The caller
- * decides whom the user may see: `sections` leaves out everyone who belongs to another Section or to
- * none, and `all` leaves out nobody.
+ * Finds people whose age calls for something. Terminated Members and former Learners are never among
+ * them. The caller decides whom the user may see: `sections` leaves out everyone who belongs to
+ * another Section or to none, and `all` leaves out nobody.
  */
 @Injectable()
 export class PeopleByAge {
@@ -80,7 +81,7 @@ export class PeopleByAge {
         and(
           lte(person.learnerFrom, day),
           sql`${sectionPeriod.sectionId} IS DISTINCT FROM ${fitting}`,
-          isPresent(sections),
+          isPresent(sections, day),
         ),
       )
       .orderBy(...byName);
@@ -99,7 +100,7 @@ export class PeopleByAge {
     day: IsoDate,
   ): Promise<PersonOnDay[]> {
     const found = await this.#onDay(day, {})
-      .where(and(isMeant, isPresent(sections)))
+      .where(and(isMeant, isPresent(sections, day)))
       .orderBy(...byName);
     const people = await this.people.stillThere(
       found.map(({ id }) => id),
@@ -117,8 +118,9 @@ export class PeopleByAge {
   }
 }
 
-const isPresent = (sections: SectionIds) =>
+const isPresent = (sections: SectionIds, day: IsoDate) =>
   and(
     sql`${standing.status} IS DISTINCT FROM 'terminated'`,
+    not(isFormerLearnerOn(day)),
     sections === 'all' ? undefined : inArray(sectionPeriod.sectionId, [...sections]),
   );

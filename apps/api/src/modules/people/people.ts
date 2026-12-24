@@ -28,6 +28,7 @@ import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
 import { PAGE_SIZE } from '../../platform/pages.ts';
 import { isIncomplete, knownColumns, missingDetails } from './completeness.ts';
+import { isFormerLearnerOn, isLearnerOn } from './learners.ts';
 import { NameSearch } from './name-search.ts';
 import { birthDateOf, detailsOf } from './person-details.ts';
 import { covers } from './section-periods.ts';
@@ -403,6 +404,7 @@ export class People {
         birthDatePrecision: person.birthDatePrecision,
         sectionId: sectionPeriod.sectionId,
         isLearner: isLearnerOn(day),
+        isFormerLearner: isFormerLearnerOn(day),
         ...standing,
         ...(more as T),
       })
@@ -415,9 +417,6 @@ export class People {
 // To join the Section and the standing that someone had on a day.
 const sectionOn = (day: IsoDate) => and(eq(sectionPeriod.personId, person.id), covers(day));
 const ofPerson = sql`standing.person_id = ${person.id}`;
-
-const isLearnerOn = (day: IsoDate) =>
-  sql<boolean>`${lte(person.learnerFrom, day)} IS TRUE AND ${isNull(standing.memberNumber)}`;
 
 export const byName = [
   asc(person.givenName),
