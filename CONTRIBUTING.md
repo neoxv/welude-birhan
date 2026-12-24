@@ -421,18 +421,25 @@ The attendance module owns Programs, Sessions and the records of who came. Its p
 - **A Session left open** is listed above the Sessions of every week, for everyone who may run it, until someone closes it (`GET /api/attendance/left-open-sessions`). It never closes by itself, because nobody would know whether attendance was really taken.
 - **A Session that was never opened** is shown as Not opened once its window is over. It cannot be closed, marks nobody Absent and counts in no report, so nobody has to dismiss it.
 - The log has one entry for the closing and none for each person, because those would tell an Auditor who did not come.
+- **Numbers tell too.** With one person missing, one Excused says who is On Leave. So whoever may not see basic details in the whole Program, such as an operator, gets one number for everyone who did not come, and `excused` is null. Someone limited to the Sections of the Program gets the numbers of those whom they may see, and `withheld` counts only people of other Sections who came: otherwise a difference would tell that somebody who has moved since was missing. Do the same wherever attendance is counted (#25).
 
 **Correcting** needs `attendance.correct`, which only HR Officers have. To let Section Heads correct their own Sessions, add it to their list in `access.ts`: the handler keeps to Sections already.
 
 - The officer says whether someone came: Present or Late. For whoever did not, only what `ifMissing` gives is accepted, by the decisions on record _now_. So a leave that was recorded too late can turn Absent into Excused, but nobody is excused without one. Someone who was not expected gets no status at all: the record stays with `status` null, and only those who may correct see it.
 - The page tells the officer where `ifMissing` differs from what is stored. Nothing is corrected by itself.
 - Whoever has a status can be corrected to have come, whatever was decided since. For anyone else the rules of check-in apply.
-- `correction` keeps every old value with the reason, the user and the time. Others see only that a record was corrected. How and when someone was checked in stays in the record.
+- A correction judges the person by the decisions on record now, also whether they were expected and in what Section. Without a correction a closed Session does not change.
+- `correction` keeps every old value with the reason, the user and the time, in the order of `sequence`. Others see only that a record was corrected. How and when someone was checked in stays in the record.
 - The name search for adding someone is a route of its own that also needs `attendance.correct`, so operators find nobody after closing.
 
 **Locking** is worked out whenever a Session is read: it can be corrected on the day of its closing and on as many whole days after it as the setting says, and is locked from the next midnight at the school. So a change of the setting applies to old Sessions too, and a higher number unlocks those that are recent enough. Put every change to a closed Session through `whileCorrectable`, which looks at the clock when its turn comes.
 
-**Merging two people** (#21) is no correction, and is possible in every state: add `AttendanceModule` to your `imports` and call `AttendanceMerge.moveAll(from, to)` in your transaction. Where both are on record, the one who came is kept, the earlier check-in if both did. The other record stays with `from`, without a status. It checks no permission and logs nothing: do both yourself.
+**Merging two people** (#21) is no correction, and is possible in every state: add `AttendanceModule` to your `imports` and call `AttendanceMerge.moveAll(from, to)` in your transaction. It checks no permission and logs nothing: do both yourself.
+
+- Where both are on record, whoever came is kept. If both came, or neither did, a correction beats what was not corrected, the later one if both were, and then the earlier check-in counts. The one that is kept was expected if either was, in the Section of that one. The other record stays with `from`, without a status.
+- **The order of locks**: first people (`Duplicates.recording`, `people.lock`, `Family.lockWithRelatives`), then whatever else belongs to them, such as card codes, then `moveAll`, and after it nothing that others could hold while they wait for a Session. `moveAll` locks the whole table of Sessions: it waits for each check-in, closing and correction under way, and holds up the next ones until your transaction ends. So call it as late as you can, do nothing slow after it, and never call it inside `whileOpen` or `whileCorrectable`.
+- For the same reason, work inside `whileOpen`, `whileCorrectable` and closing must lock no person and nothing else that a merge locks first. Reading them is fine, because it waits for no lock.
+- Someone merged away must no longer be on the Roster or be checked in: their empty record at an open Session would make a check-in fail. An old card or id leads to the survivor before `CheckIn` is asked.
 
 In API tests, `support/attendance.ts` has `createProgram`, `createSession`, `openSession`, `findByName`, `checkIn`, `closeSession`, `correct` and `attendanceAt`, which gives everyone's status by given name. The clock starts at 12:00 on 20 December 2026, so a Session of that day can be opened if it begins from 00:00 to 15:00.
 

@@ -313,6 +313,10 @@ test('a Session left open is closed, corrected and locked', async ({ page, syste
   await expect(main).toContainText('You see the names only while attendance is being taken.');
   await expect(main).not.toContainText(abel);
   await expect(main).not.toContainText('Nobody');
+  // One number, because Excused would tell who is On Leave.
+  const counts = page.getByLabel('How many have come');
+  await expect(counts).toContainText('Did not come');
+  await expect(counts).not.toContainText(/Excused|Absent/);
   await expect(page.getByText('Add someone who came')).toHaveCount(0);
   await expectAccessible(page);
 
@@ -332,6 +336,8 @@ test('a Session left open is closed, corrected and locked', async ({ page, syste
   const here = page.getByRole('table', { name: 'Here', exact: true });
   await expect(here.getByRole('row', { name: abel })).toContainText('11 Tahsas 2019 E.C., 08:50');
   await expect(missing.getByRole('row', { name: yonas })).toContainText('Absent');
+  await expect(counts).toContainText('Excused');
+  await expect(counts).toContainText('Absent');
   await expectAccessible(page);
   await page.getByRole('button', { name: `Correct ${yonas}` }).click();
   await expect(page.getByRole('heading', { name: `Correct ${yonas}` })).toBeFocused();
