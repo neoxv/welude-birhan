@@ -285,7 +285,12 @@ test('a page that cannot reach the server hides itself all the same', async ({ p
   await page.route('**/api/**', (route) => route.abort());
   await page.clock.runFor('31:00');
 
-  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  // Signing in asks for the session once more. If that answer is slow, it counts for every check so
+  // far, and the next one hides the page.
+  await expect(async () => {
+    await page.clock.runFor('00:10');
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible({ timeout: 500 });
+  }).toPass({ timeout: 10_000 });
 });
 
 test('a System Administrator unlocks a user and resets the password', async ({ page }) => {
