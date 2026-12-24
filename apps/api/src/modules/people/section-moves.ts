@@ -52,7 +52,9 @@ export class SectionMoves {
         ? refusedDate('before_beginning')
         : isTooFarAhead(day, today)
           ? refusedDate('too_far_ahead')
-          : sectionForAge(await this.sections.on(day), ageOn(birthDate.date, day))
+          : // A birth date can be corrected to a later day than that of the registration.
+            day >= birthDate.date &&
+              sectionForAge(await this.sections.on(day), ageOn(birthDate.date, day))
             ? undefined
             : tooYoung();
     return { ...place, earliest, objection };

@@ -32,6 +32,8 @@ type Tie = Pick<
   'id' | 'personId' | 'relativeId' | 'relationshipId' | 'isPrimaryGuardian'
 >;
 
+class ConnectedMeanwhile extends Error {}
+
 /** Who is related to whom, who is responsible for a child, and what those adults agreed to. */
 @Injectable()
 export class Family {
@@ -371,15 +373,23 @@ export class Family {
    * the change is to connect them with someone else on record, say so with `others`.
    */
   async lockWithRelatives(personId: string, ...others: string[]): Promise<void> {
-    const locked = new Set<string>();
-    for (;;) {
+    const around = async () => {
       const ties = await this.#tiesOf(personId);
-      const around = ties.flatMap((tie) => [tie.personId, tie.relativeId]);
-      const unlocked = [personId, ...others, ...around].filter((id) => !locked.has(id));
-      if (unlocked.length === 0) return;
-      await this.#lock(...unlocked);
-      // Someone may have been connected while this waited. Once the person is locked, nobody can be.
-      for (const id of unlocked) locked.add(id);
+      return [personId, ...others, ...ties.flatMap((tie) => [tie.personId, tie.relativeId])];
+    };
+    for (let ids = await around(); ; ids = await around()) {
+      try {
+        // Locks are given back when the part of a transaction in which they were taken fails.
+        await this.database.transaction(async () => {
+          await this.#lock(...ids);
+          // Someone may have been connected while this waited. To lock them as well would be out of
+          // order, so begin again. Once the person is locked, nobody else can be connected.
+          if ((await around()).some((id) => !ids.includes(id))) throw new ConnectedMeanwhile();
+        });
+        return;
+      } catch (error) {
+        if (!(error instanceof ConnectedMeanwhile)) throw error;
+      }
     }
   }
 

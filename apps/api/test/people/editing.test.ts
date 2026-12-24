@@ -1,8 +1,10 @@
+import pg from 'pg';
 import { expect } from 'vitest';
-import { auditEntries, whileChangesWait } from '../support/audit.ts';
+import { auditEntries, untilWaiting, whileChangesWait } from '../support/audit.ts';
 import type { TestClient } from '../support/client.ts';
+import { decide, move, signInAsHrHead } from '../support/decisions.ts';
 import { edit, historyOf, item, openDetails } from '../support/editing.ts';
-import { guardedBy, registerWithGuardian, tie } from '../support/family.ts';
+import { guardedBy, registerWithGuardian, relationship, tie } from '../support/family.ts';
 import { bornOn, HANA, register, SARA, YONAS } from '../support/people.ts';
 import { queryAsOwner } from '../support/postgres.ts';
 import { test } from '../support/test.ts';
@@ -300,6 +302,63 @@ test('a child and the guardian cannot both lose their phone at the same moment',
   ]);
 
   expect(results).toEqual([204, [400, 'family.phone_of_guardian']]);
+});
+
+test('an edit that meets a new relative does not hold up whoever has locked them', async ({
+  system,
+}) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  // Locks are taken in the order of the ids, so the relative must come before the person.
+  const [relative, id] = [
+    await register(officer, YONAS),
+    await register(officer, { ...YONAS, givenName: 'Abel' }),
+  ].sort() as [string, string];
+  const sibling = await relationship(officer, 'Sibling');
+  const save = await openDetails(officer, id);
+  const lock = (who: string) =>
+    `SELECT id FROM people.person WHERE id = '${who}' FOR NO KEY UPDATE`;
+  const others = [1, 2].map(() => new pg.Client({ connectionString: system.database.ownerUrl }));
+  const [connecting, changing] = others as [pg.Client, pg.Client];
+  for (const other of others) await other.connect();
+  try {
+    await connecting.query('BEGIN');
+    await connecting.query(lock(id));
+    const saved = result(save({ phones: ['0922000001'] }));
+    await untilWaiting(connecting, 1);
+    await connecting.query(
+      `INSERT INTO people.family_tie
+         (id, person_id, relative_id, relationship_id, is_primary_guardian, added_at)
+       VALUES (gen_random_uuid(), '${id}', '${relative}', '${sibling}', false, now())`,
+    );
+    await changing.query('BEGIN');
+    await changing.query(lock(relative));
+    await connecting.query('COMMIT');
+    // Now the edit finds the relative and has to wait for them, but must not keep the person.
+    await untilWaiting(changing, 1);
+    await changing.query("SET LOCAL lock_timeout = '3s'");
+    await changing.query(lock(id));
+    await changing.query('COMMIT');
+
+    expect(await saved).toBe(204);
+  } finally {
+    for (const other of others) await other.end();
+  }
+});
+
+test('a Section from before the corrected birth is refused', async ({ system }) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const { child } = await registerWithGuardian(officer, bornOn(HANA, '2024-03-01'));
+  const head = await signInAsHrHead(system);
+  system.clock.set('2026-12-30T09:00:00Z');
+  await edit(officer, child, { birthDate: { date: '2026-12-28', precision: 'day' } });
+
+  expect((await head.get(`/api/people/${child}/decisions?on=2026-12-25`)).body.sections).toEqual(
+    [],
+  );
+  expect(await result(decide(head, child, move(CHILDREN, '2026-12-25')))).toEqual([
+    400,
+    'people.too_young_for_section',
+  ]);
 });
 
 test('whoever is a parent or guardian on record stays an adult', async ({ system }) => {
