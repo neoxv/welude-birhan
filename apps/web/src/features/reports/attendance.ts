@@ -13,17 +13,10 @@ import {
 import { type Calendar, enteredAs, IsoDate, periodOf } from '@wbssms/shared/calendar';
 import { useSearchParams } from 'react-router';
 import { z } from 'zod';
-import { request } from '../../api.ts';
+import { onlyWhenAsked, request } from '../../api.ts';
 import { useDates } from '../../dates.ts';
 
 const attendanceKey = ['reports', 'attendance'];
-
-// A request counts as something that the user does, and these would otherwise happen by themselves.
-const onlyWhenAsked = {
-  refetchOnWindowFocus: false,
-  refetchOnReconnect: false,
-  placeholderData: keepPreviousData,
-} as const;
 
 export const reportedProgramsQuery = queryOptions({
   queryKey: [...attendanceKey, 'programs'],
@@ -34,6 +27,7 @@ export const attendanceSummaryQuery = (asked: AttendanceReport) =>
   queryOptions({
     queryKey: [...attendanceKey, 'summary', asked],
     queryFn: () => request(AttendanceSummary, 'POST', '/reports/attendance/summary', asked),
+    placeholderData: keepPreviousData,
     ...onlyWhenAsked,
   });
 
@@ -41,6 +35,7 @@ export const sessionAttendanceQuery = (asked: SessionAttendanceQuery) =>
   queryOptions({
     queryKey: [...attendanceKey, 'sessions', asked],
     queryFn: () => request(SessionAttendanceList, 'POST', '/reports/attendance/sessions', asked),
+    placeholderData: keepPreviousData,
     ...onlyWhenAsked,
   });
 
@@ -48,6 +43,7 @@ export const peopleAttendanceQuery = (asked: PeopleAttendanceQuery) =>
   queryOptions({
     queryKey: [...attendanceKey, 'people', asked],
     queryFn: () => request(PeopleAttendanceList, 'POST', '/reports/attendance/people', asked),
+    placeholderData: keepPreviousData,
     ...onlyWhenAsked,
   });
 
@@ -58,6 +54,7 @@ export const historyQuery = (personId: string, { from, to }: Period, page: numbe
       const asked = new URLSearchParams({ from, to, page: String(page) });
       return request(AttendanceHistory, 'GET', `/attendance/people/${personId}?${asked}`);
     },
+    placeholderData: keepPreviousData,
     ...onlyWhenAsked,
   });
 
@@ -65,6 +62,7 @@ export const schoolAttendanceQuery = (year: number) =>
   queryOptions({
     queryKey: [...attendanceKey, 'school', year],
     queryFn: () => request(SchoolAttendance, 'GET', `/reports/school/attendance?year=${year}`),
+    placeholderData: keepPreviousData,
     ...onlyWhenAsked,
   });
 

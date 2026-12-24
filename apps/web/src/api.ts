@@ -27,6 +27,14 @@ interface Options {
 }
 
 /**
+ * For the options of a query whose request is not a GET, such as a search by a name, which must not
+ * be in an address: `...onlyWhenAsked`. Such a request counts as something that the user does, so it
+ * must not be sent by itself when the window gets the focus or the connection is back. Otherwise a
+ * screen that nobody attends would stay signed in. A test refuses such a query without it.
+ */
+export const onlyWhenAsked = { refetchOnWindowFocus: false, refetchOnReconnect: false } as const;
+
+/**
  * Makes a request and checks the answer against its contract in packages/shared. The body is sent as
  * JSON, or as a form if it is `FormData` with a file.
  */
