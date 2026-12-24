@@ -1,0 +1,9 @@
+import { dateInAddisAbaba, daysAfter, type IsoDate } from '@wbssms/shared/calendar';
+
+/**
+ * The last day on which a closed Session can be corrected: the day at the school on which it was
+ * closed, and then this many whole days more. It is locked from the next midnight on. Nothing is
+ * stored, so a change of the setting applies at once, also to Sessions closed before.
+ */
+export const lastDayToCorrect = (closedAt: Date, lockingDays: number): IsoDate =>
+  daysAfter(dateInAddisAbaba(closedAt), lockingDays);

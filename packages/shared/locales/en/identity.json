@@ -189,7 +189,9 @@
     "two_step_reset": "Two-step sign-in turned off by an administrator",
     "recovery_codes_renewed": "New recovery codes made",
     "person_linked": "User linked to a Person",
-    "person_unlinked": "User no longer linked to a Person"
+    "person_unlinked": "User no longer linked to a Person",
+    "hr_head_linked": "HR Head linked to a Person",
+    "hr_head_unlinked": "HR Head no longer linked to a Person"
   },
   "records": {
     "account": "User"

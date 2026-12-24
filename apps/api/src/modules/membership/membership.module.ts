@@ -9,13 +9,14 @@ import { MemberNumbers } from './member-numbers.ts';
 import { MembershipController } from './membership.controller.ts';
 import { Memberships } from './memberships.ts';
 import { Periods } from './periods.ts';
+import { Plans } from './plans.ts';
 import { TimelineController } from './timeline.controller.ts';
 import { Timelines } from './timelines.ts';
 
 @Module({
   imports: [CardsModule, IdentityModule, PeopleModule, SettingsModule],
   controllers: [MembershipController, DecisionsController, TimelineController],
-  providers: [Memberships, MemberNumbers, Periods, Decisions, Timelines],
+  providers: [Memberships, MemberNumbers, Periods, Plans, Decisions, Timelines],
   exports: [Memberships],
 })
 export class MembershipModule {}

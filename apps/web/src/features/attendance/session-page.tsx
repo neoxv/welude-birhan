@@ -1,20 +1,29 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SessionDetails, type SessionPeople } from '@wbssms/shared/attendance';
-import { fullName } from '@wbssms/shared/people';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { request } from '../../api.ts';
 import { useDates } from '../../dates.ts';
-import { Button } from '../../ui/button.tsx';
+import { Button, ButtonLink } from '../../ui/button.tsx';
 import { Facts } from '../../ui/facts.tsx';
 import { Failure } from '../../ui/failure.tsx';
 import { Page } from '../../ui/page.tsx';
 import { Table } from '../../ui/table.tsx';
 import { useAccess } from '../identity/session.ts';
-import { useSectionNames } from '../people/people.ts';
-import { sessionPeopleQuery, sessionQuery, sessionsKey, useAudience } from './attendance.ts';
+import {
+  sessionPeopleQuery,
+  sessionQuery,
+  sessionsKey,
+  takesAttendance,
+  useAudience,
+  useStateNames,
+} from './attendance.ts';
 import styles from './attendance.module.css';
 import { CheckInByName } from './check-in-by-name.tsx';
+import { CloseSession } from './close-session.tsx';
+import { ClosedOn, PeopleOfClosed } from './closed-session.tsx';
+import { type PersonAt, usePersonColumns } from './columns.tsx';
 
 /** One Session: what it is, who has come and, on its Roster, who has not. It follows by itself. */
 export function SessionPage() {
@@ -34,18 +43,16 @@ export function SessionPage() {
   );
 }
 
-/** Whether people can be checked in now. */
-const takesAttendance = ({ state, attendance }: SessionDetails) =>
-  state === 'open' && attendance.timing === 'during';
-
 function Session({ session }: { session: SessionDetails }) {
   const { t } = useTranslation();
   const { showMoment } = useDates();
   const audienceOf = useAudience();
+  const stateName = useStateNames();
   const queryClient = useQueryClient();
   const { from, until, timing } = session.attendance;
   const times = { from: showMoment(from), until: showMoment(until) };
   const people = useQuery(sessionPeopleQuery(session.id));
+  const [hasJustClosed, setHasJustClosed] = useState(false);
   const open = useMutation({
     mutationFn: () => request(SessionDetails, 'POST', `/attendance/sessions/${session.id}/open`),
     // Also after a refusal: then someone else has just opened it.
@@ -64,7 +71,7 @@ function Session({ session }: { session: SessionDetails }) {
         <Facts
           facts={[
             [t('attendance:programs.audience'), audienceOf(session.program)],
-            [t('attendance:fields.state'), t(`attendance:states.${session.state}`)],
+            [t('attendance:fields.state'), stateName(session)],
           ]}
         />
       </div>
@@ -78,6 +85,7 @@ function Session({ session }: { session: SessionDetails }) {
       {session.state === 'open' && timing !== 'during' && (
         <p>{t('attendance:session.over', times)}</p>
       )}
+      <ClosedOn session={session} hasJustClosed={hasJustClosed} />
       {session.state === 'scheduled' && timing === 'during' && (
         <div className={styles.part}>
           <p>{t('attendance:session.notOpenYet')}</p>
@@ -93,7 +101,15 @@ function Session({ session }: { session: SessionDetails }) {
         {[
           { label: t('attendance:statuses.present'), count: session.present },
           { label: t('attendance:statuses.late'), count: session.late },
-          { label: t('attendance:session.missing'), count: session.missing },
+          ...(session.closing
+            ? // At an open Program nobody can be either.
+              session.program.sectionIds
+              ? [
+                  { label: t('attendance:statuses.excused'), count: session.closing.excused },
+                  { label: t('attendance:statuses.absent'), count: session.closing.absent },
+                ]
+              : []
+            : [{ label: t('attendance:session.missing'), count: session.missing }]),
         ].map(
           ({ label, count }) =>
             count !== null && (
@@ -105,11 +121,26 @@ function Session({ session }: { session: SessionDetails }) {
         )}
       </dl>
       {takesAttendance(session) && (
+        <div>
+          <ButtonLink look="main" to="scan">
+            {t('attendance:scanner.open')}
+          </ButtonLink>
+        </div>
+      )}
+      {takesAttendance(session) && (
         <CheckInByName sessionId={session.id} people={people.data?.items ?? []} />
+      )}
+      {session.state === 'open' && (
+        <CloseSession session={session} onClosed={() => setHasJustClosed(true)} />
       )}
       {people.error && <Failure error={people.error} onRetry={() => void people.refetch()} />}
       {!people.data && !people.error && <p>{t('app:loading')}</p>}
-      {people.data && <PeopleAt session={session} people={people.data} />}
+      {people.data &&
+        (session.closing ? (
+          <PeopleOfClosed session={session} people={people.data} />
+        ) : (
+          <PeopleAt session={session} people={people.data} />
+        ))}
     </>
   );
 }
@@ -118,27 +149,13 @@ function PeopleAt({ session, people }: { session: SessionDetails; people: Sessio
   const { t } = useTranslation();
   const { showMoment } = useDates();
   const access = useAccess();
-  const sectionName = useSectionNames();
   const { items, withheld } = people;
-  type Item = (typeof items)[number];
-  const latestFirst = (a: Item, b: Item) =>
+  const latestFirst = (a: PersonAt, b: PersonAt) =>
     b.record!.recordedAt.localeCompare(a.record!.recordedAt);
   const here = items.filter(({ record }) => record?.method).sort(latestFirst);
   const missing = items.filter(({ isExpected, record }) => isExpected && !record);
 
-  const name = {
-    label: t('attendance:fields.name'),
-    cell: ({ person }: Item) => fullName(person),
-  };
-  const number = {
-    label: t('attendance:session.number'),
-    cell: ({ person }: Item) => person.memberNumber ?? t('people:learner'),
-  };
-  const section = {
-    label: t('people:fields.sectionId'),
-    cell: ({ person }: Item) =>
-      person.sectionId ? sectionName(person.sectionId) : t('people:section.none'),
-  };
+  const { name, number, section, method } = usePersonColumns();
 
   return (
     <>
@@ -149,40 +166,35 @@ function PeopleAt({ session, people }: { session: SessionDetails; people: Sessio
             : t('attendance:session.namesWithheld')}
         </p>
       )}
-      <section className={styles.part}>
-        <h2>{t('attendance:session.here')}</h2>
-        {here.length === 0 ? (
-          <p>{t('attendance:session.nobodyHere')}</p>
-        ) : (
-          <Table
-            name={t('attendance:session.here')}
-            rows={here}
-            rowKey={({ person }) => person.id}
-            columns={[
-              name,
-              {
-                label: t('attendance:fields.status'),
-                cell: ({ record }) =>
-                  t('attendance:session.statusAt', {
-                    status: t(`attendance:statuses.${record!.status}`),
-                    time: showMoment(record!.recordedAt),
-                  }),
-              },
-              number,
-              section,
-              {
-                label: t('attendance:fields.method'),
-                cell: ({ record }) =>
-                  record!.reason &&
-                  t('attendance:session.byName', {
-                    reason: t(`attendance:reasons.${record!.reason}`),
-                    username: record!.recordedBy,
-                  }),
-              },
-            ]}
-          />
-        )}
-      </section>
+      {/* If some are not named, it would be wrong to say that nobody came. */}
+      {(here.length > 0 || withheld === 0) && (
+        <section className={styles.part}>
+          <h2>{t('attendance:session.here')}</h2>
+          {here.length === 0 ? (
+            <p>{t('attendance:session.nobodyHere')}</p>
+          ) : (
+            <Table
+              name={t('attendance:session.here')}
+              rows={here}
+              rowKey={({ person }) => person.id}
+              columns={[
+                name,
+                {
+                  label: t('attendance:fields.status'),
+                  cell: ({ record }) =>
+                    t('attendance:session.statusAt', {
+                      status: t(`attendance:statuses.${record!.status}`),
+                      time: showMoment(record!.recordedAt),
+                    }),
+                },
+                number,
+                section,
+                method,
+              ]}
+            />
+          )}
+        </section>
+      )}
       {session.program.sectionIds && missing.length > 0 && (
         <section className={styles.part}>
           <h2>{t('attendance:session.missing')}</h2>

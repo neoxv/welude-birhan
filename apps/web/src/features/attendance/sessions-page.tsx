@@ -9,8 +9,9 @@ import { Notice } from '../../ui/notice.tsx';
 import { Page } from '../../ui/page.tsx';
 import { SelectField } from '../../ui/select-field.tsx';
 import { Table } from '../../ui/table.tsx';
-import { programsQuery, weekQuery } from './attendance.ts';
+import { programsQuery, useStateNames, weekQuery } from './attendance.ts';
 import styles from './attendance.module.css';
+import { LeftOpen } from './left-open.tsx';
 
 /** Goes with the address of a week to say how many Sessions have just been set up. */
 export interface JustCreated {
@@ -27,6 +28,7 @@ export function SessionsPage() {
   const monday = startOfWeek(asked ?? today);
   const { data, error, refetch } = useQuery(weekQuery(monday));
   const programs = useQuery(programsQuery);
+  const stateName = useStateNames();
 
   const filter = { program: parameters.get('program'), state: parameters.get('state') };
   const shown = data?.items.filter(
@@ -50,6 +52,7 @@ export function SessionsPage() {
       <Notice>
         {state ? t('attendance:sessions.created', { count: state.created }) : undefined}
       </Notice>
+      <LeftOpen />
       <nav aria-label={t('attendance:sessions.weeks')} className={styles.links}>
         <Link to={toWeek(daysAfter(monday, -7))}>{t('attendance:sessions.previous')}</Link>
         <Link to={toWeek(startOfWeek(today))}>{t('attendance:sessions.thisWeek')}</Link>
@@ -108,7 +111,7 @@ export function SessionsPage() {
             { label: t('attendance:fields.location'), cell: ({ location }) => location },
             {
               label: t('attendance:fields.state'),
-              cell: (session) => t(`attendance:states.${session.state}`),
+              cell: stateName,
             },
             {
               label: t('attendance:sessions.came'),

@@ -78,13 +78,18 @@ export class People {
     @Inject(NameSearch) private readonly names: NameSearch,
   ) {}
 
-  /** These people by id, with their Section on that day. Leaves out ids that belong to nobody. */
+  /**
+   * These people by id, with their Section on that day, in the order of their names. Leaves out ids
+   * that belong to nobody.
+   */
   async byIds(
     ids: readonly string[],
     day: IsoDate = this.clock.today(),
   ): Promise<Map<string, PersonOnDay>> {
     if (ids.length === 0) return new Map();
-    const found = await this.#onDay(day).where(inArray(person.id, [...ids]));
+    const found = await this.#onDay(day)
+      .where(inArray(person.id, [...ids]))
+      .orderBy(...byName);
     return new Map(found.map((row) => [row.id, personOnDay(row)]));
   }
 

@@ -178,6 +178,28 @@ test('the Category and Status on the day of the Session decide, whenever the Ros
   }
 });
 
+test('a Section Head learns from no Roster what is planned for someone', async ({ system }) => {
+  const officer = await signInWith(system, { role: 'hr_officer' });
+  const head = await signInAsHrHead(system);
+  const member = async (givenName: string) =>
+    (await registerMember(officer, { ...YONAS, givenName }, FIRST_SEMESTER)).id;
+  await member('Staying');
+  await record(head, await member('Leaving'), await termination(head, '2026-12-27'));
+  await moveToSection(system, await member('Moving'), CHILDREN, '2026-12-27');
+  await moveToSection(system, await register(officer, HANA), YOUTH, '2026-12-27');
+  const programId = await createProgram(system, 'Bible study', [YOUTH]);
+  const id = await createSession(officer, programId, { date: '2026-12-27' });
+  const ofYouth = await signInWith(system, { role: 'section_head', sectionId: YOUTH });
+  const missing = async () => (await ofYouth.get(`${SESSIONS}/${id}`)).body.missing;
+
+  expect((await peopleAt(ofYouth, id)).expected).toEqual(['Leaving', 'Moving', 'Staying']);
+  expect(await missing()).toBe(3);
+
+  system.clock.set('2026-12-26T21:00:00Z');
+  expect((await peopleAt(ofYouth, id)).expected).toEqual(['Hana', 'Staying']);
+  expect(await missing()).toBe(2);
+});
+
 test('Special Regular and Honorary Members are checked in if they come', async ({ system }) => {
   const officer = await signInWith(system, { role: 'hr_officer' });
   const honorary = await registerMember(officer, { ...YONAS, givenName: 'Abel' }, HONORARY_FORM);

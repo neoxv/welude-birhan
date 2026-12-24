@@ -263,6 +263,120 @@ test('a Section Head sees and sets up only Sessions of the own Section', async (
   await expect(page.getByRole('heading', { name: 'No access' })).toBeVisible();
 });
 
+test('a Session left open is closed, corrected and locked', async ({ page, system }) => {
+  await system.setClock('2026-12-20T05:50:00Z');
+  await signInAs(page, 'hr_officer');
+  const { id: abelId, name: abel } = await register(page, 'Abel', NINETEEN);
+  const { name: yonas } = await register(page, 'Yonas', NINETEEN);
+  const { name: hana } = await register(page, 'Hana', TEN);
+  const { items } = await (await page.request.get('/api/sections')).json();
+  const youth = items.find(({ name }: { name: string }) => name === 'Youth').id;
+  const name = uniqueName('Bible study');
+  const program = await page.request.post('/api/attendance/programs', {
+    data: { name, sectionIds: [youth] },
+  });
+  const sessions = await page.request.post('/api/attendance/sessions', {
+    data: {
+      programId: (await program.json()).id,
+      date: '2026-12-20',
+      time: '09:00',
+      location: 'Main hall',
+      weeklyUntil: '2026-12-27',
+    },
+  });
+  const [{ id }, { id: next }] = (await sessions.json()).items;
+  await page.request.post(`/api/attendance/sessions/${id}/open`);
+  const checkIn = await page.request.post(`/api/attendance/sessions/${id}/check-ins`, {
+    data: { personId: abelId, reason: 'forgotten' },
+  });
+  expect(checkIn.status()).toBe(200);
+  await page.context().clearCookies();
+
+  // An operator finds it a week later, on a page that shows another week.
+  await system.setClock('2026-12-28T09:00:00Z');
+  await signInAs(page, 'attendance_operator');
+  await (await openMenu(page)).getByRole('link', { name: 'Sessions' }).click();
+  const leftOpen = page.getByRole('region', { name: 'Left open' });
+  await expect(leftOpen).toContainText(`${name}, 11 Tahsas 2019 E.C., 09:00`);
+  await expectAccessible(page);
+  await leftOpen.getByRole('link', { name }).click();
+  const main = page.getByRole('main');
+  await expect(main).toContainText('Close it, so that whoever did not come is recorded.');
+  await page.getByRole('button', { name: 'Close the Session' }).click();
+  await expect(page.getByRole('heading', { name: 'Close this Session?' })).toBeFocused();
+  await expect(main).toContainText('become Absent, or Excused if they were On Leave that day.');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Close it' }).click();
+  const closed = page.getByText('Closed on 19 Tahsas 2019 E.C., 12:00.');
+  await expect(closed).toContainText('until the end of 26 Tahsas 2019 E.C.');
+  await expect(closed).toBeFocused();
+  await expect(main).toContainText('You see the names only while attendance is being taken.');
+  await expect(main).not.toContainText(abel);
+  await expect(main).not.toContainText('Nobody');
+  await expect(page.getByText('Add someone who came')).toHaveCount(0);
+  await expectAccessible(page);
+
+  // The other one was never opened, and asks for nothing.
+  await page.goto('/attendance/sessions?week=2026-12-21');
+  await expect(page.getByRole('row', { name: new RegExp(name) })).toContainText('Not opened');
+  await expect(leftOpen.getByRole('link', { name })).toHaveCount(0);
+  await page.goto(`/attendance/sessions/${next}`);
+  await expect(main).toContainText('nothing more has to be done');
+  await expect(page.getByRole('button', { name: 'Close the Session' })).toHaveCount(0);
+
+  // An HR Officer corrects what was missed.
+  await page.context().clearCookies();
+  await signInAs(page, 'hr_officer');
+  await page.goto(`/attendance/sessions/${id}`);
+  const missing = page.getByRole('table', { name: 'Did not come' });
+  const here = page.getByRole('table', { name: 'Here', exact: true });
+  await expect(here.getByRole('row', { name: abel })).toContainText('11 Tahsas 2019 E.C., 08:50');
+  await expect(missing.getByRole('row', { name: yonas })).toContainText('Absent');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: `Correct ${yonas}` }).click();
+  await expect(page.getByRole('heading', { name: `Correct ${yonas}` })).toBeFocused();
+  await page.getByRole('button', { name: 'Save the correction' }).click();
+  const form = page.getByRole('region', { name: 'Correct', exact: true });
+  await expect(form.getByLabel('What is right')).toBeFocused();
+  await expect(form.getByLabel('Why it is corrected')).toHaveAccessibleDescription(/Say why/);
+  await expect(form.getByLabel('What is right').getByRole('option')).toHaveText([
+    'Choose',
+    'Present',
+    'Late',
+  ]);
+  await expectAccessible(page);
+  await form.getByLabel('What is right').selectOption('Present');
+  await form.getByLabel('Why it is corrected').fill('On the paper list');
+  await page.getByRole('button', { name: 'Save the correction' }).click();
+  await expect(main).toContainText('The correction is saved.');
+  const corrected = here.getByRole('row', { name: yonas });
+  await expect(corrected).toContainText('Present (corrected)');
+  await expect(corrected).toContainText('Absent, corrected to Present: On the paper list');
+  await expect(missing.getByText(yonas)).toHaveCount(0);
+
+  // Someone came whom nobody expected.
+  const add = page.getByRole('group').filter({ hasText: 'Add someone who came' });
+  await add.getByText('Add someone who came').click();
+  await add.getByLabel('Find by name').fill(hana.split(' ')[1]!);
+  await page.getByRole('button', { name: 'Search' }).click();
+  await page.getByRole('radio', { name: hana }).check();
+  await add.getByLabel('What is right').selectOption('Late');
+  await add.getByLabel('Why it is corrected').fill('Came with her brother');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Add them' }).click();
+  await expect(here.getByRole('row', { name: hana })).toContainText('Late (corrected)');
+  await expectAccessible(page);
+
+  await system.setClock('2027-01-04T21:00:00Z');
+  await page.goto(`/attendance/sessions/${id}`);
+  await expect(main).toContainText('and is now locked.');
+  await expect(corrected).toContainText('On the paper list');
+  await expect(page.getByRole('button', { name: /Correct/ })).toHaveCount(0);
+  await expect(page.getByText('Add someone who came')).toHaveCount(0);
+  await page.goto('/attendance/sessions?week=2026-12-14&state=locked');
+  await expect(page.getByRole('row', { name: new RegExp(name) })).toContainText('Locked');
+});
+
 test('check-in speaks Amharic', async ({ page, system }) => {
   await system.setClock('2026-12-20T05:50:00Z');
   await signInAs(page, 'hr_officer');
@@ -295,6 +409,15 @@ test('check-in speaks Amharic', async ({ page, system }) => {
   const here = page.getByRole('table', { name: amharic.session.here, exact: true });
   await expect(here).toContainText(name);
   await expect(here).toContainText(amharic.statuses.present);
+  await expectAccessible(page);
+  await system.setClock('2026-12-20T06:30:00Z');
+  await page.getByRole('button', { name: amharic.closing.start }).click();
+  await expect(page.getByRole('main')).toContainText(amharic.closing.nobodyExpected);
+  await page.getByRole('button', { name: amharic.closing.submit, exact: true }).click();
+  await page.getByRole('button', { name: amharic.corrections.start }).click();
+  await expect(page.getByRole('region').getByLabel(amharic.corrections.status)).toContainText(
+    amharic.corrections.notThere,
+  );
   await expectAccessible(page);
   await page.goto('/attendance/sessions/new');
   await expect(page.getByRole('heading', { name: amharic.sessions.add })).toBeVisible();

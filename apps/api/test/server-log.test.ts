@@ -7,6 +7,7 @@ import { Database } from '../src/platform/database/database.ts';
 import { YONAS } from './support/people.ts';
 import { queryAsOwner } from './support/postgres.ts';
 import { runCommand } from './support/run-command.ts';
+import { HANA_ROW, peopleFile, YONAS_ROW } from './support/spreadsheets.ts';
 import { ADMINISTRATOR, startTestSystem, type TestSystem } from './support/system.ts';
 import { signInWith } from './support/users.ts';
 
@@ -122,6 +123,46 @@ test('a person whom the database refuses stays out of the log', async ({ system,
   ]) {
     expect(log()).not.toContain(value);
   }
+});
+
+test('a file that cannot be kept stays out of the log', async ({ system, log }) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  await queryAsOwner(
+    system.database,
+    'ALTER TABLE import.row ADD CONSTRAINT refused CHECK (number < 3)',
+  );
+
+  const { status } = await officer.upload(
+    '/api/import/batches',
+    peopleFile(YONAS_ROW, HANA_ROW),
+    'Children of Gimbi.xlsx',
+  );
+  expect(status).toBe(500);
+
+  expect(log()).toContain('23514');
+  for (const value of ['Yonas', 'Hana', 'Alemu', 'Sara', '933000001', '911234567', 'Gimbi']) {
+    expect(log()).not.toContain(value);
+  }
+  // Nothing of it is left either.
+  expect((await officer.get('/api/import/batches')).body.items).toEqual([]);
+});
+
+test('a file that cannot be read leaves the place in the program, and nothing from the file', async ({
+  system,
+  log,
+}) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const file = peopleFile(HANA_ROW);
+  // Within the compressed texts of the sheet, so that unpacking fails.
+  const sheet = Buffer.from(file).indexOf('xl/worksheets/sheet1.xml');
+  file.fill(0xff, sheet + 60, sheet + 90);
+
+  const { body } = await officer.upload('/api/import/batches', file, 'Gimbi.xlsx');
+  expect(body.code).toBe('import.damaged');
+
+  expect(log()).toContain('A file could not be read. Error');
+  expect(log()).toContain('workbook.ts');
+  for (const value of ['Hana', 'Gimbi']) expect(log()).not.toContain(value);
 });
 
 test('other errors are logged as they are', async ({ system, log }) => {

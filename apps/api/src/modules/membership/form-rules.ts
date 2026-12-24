@@ -11,6 +11,9 @@ import type { NewStatuses } from './periods.ts';
 const TRANSFER_MONTHS = 3;
 const CLERGY_MONTHS = 6;
 
+/** What the rules need to know about someone who files a Form. */
+export type Applicant = Pick<PersonOnDay, 'birthDate' | 'isLearner' | 'category' | 'status'>;
+
 /**
  * Why this person cannot file such a Form on that day, or undefined if they can. The age is that of
  * the estimate if the birth date is approximate, except that someone counts as a child until they
@@ -18,7 +21,7 @@ const CLERGY_MONTHS = 6;
  */
 export function objectionTo(
   type: FormType,
-  { birthDate, isLearner, category, status }: PersonOnDay,
+  { birthDate, isLearner, category, status }: Applicant,
   day: IsoDate,
 ): ApiError | undefined {
   if (!birthDate || !(isLearner || category)) {
@@ -29,13 +32,7 @@ export function objectionTo(
     );
   }
   if (category) {
-    if (status === 'terminated') {
-      return new ApiError(
-        HttpStatus.CONFLICT,
-        'membership.terminated',
-        'Whoever left the school returns through a readmission, not a Form',
-      );
-    }
+    if (status === 'terminated') return hasLeft();
     if (type !== 'permanent') {
       return new ApiError(HttpStatus.CONFLICT, 'membership.already_member', 'Already a Member');
     }
@@ -71,6 +68,21 @@ export function objectionTo(
   return undefined;
 }
 
+export const hasLeft = () =>
+  new ApiError(
+    HttpStatus.CONFLICT,
+    'membership.terminated',
+    'Whoever left the school returns through a readmission, not a Form',
+  );
+
+/** Why someone without a Section cannot become a Member. */
+export const sectionNeeded = () =>
+  new ApiError(
+    HttpStatus.CONFLICT,
+    'membership.section_needed',
+    'The Member Number begins with the letter of a Section, and no Section has this age',
+  );
+
 export const categoryFrom: Record<FormType, Category> = {
   child: 'child',
   temporary: 'candidate',
@@ -91,7 +103,7 @@ export function statusesFrom(form: FormToFile, startsOn: IsoDate): NewStatuses {
       if (!form.clergy) return [{ status: 'active', startsOn }];
       const endsOn = lastDayOf(startsOn, CLERGY_MONTHS);
       return [
-        { status: 'probation', startsOn, endsOn, probationEndsOn: endsOn },
+        { status: 'probation', startsOn, probationEndsOn: endsOn },
         { status: 'active', startsOn: daysAfter(endsOn, 1) },
       ];
     }
@@ -104,13 +116,11 @@ export function statusesFrom(form: FormToFile, startsOn: IsoDate): NewStatuses {
 /** The same for a Child or Candidate who files a Permanent Form. Undefined if nothing changes. */
 export function statusesAfterPermanentForm(
   form: Extract<FormToFile, { type: 'permanent' }>,
-  present: { status: Status; endsOn: IsoDate | null; probationEndsOn: IsoDate | null },
+  present: { status: Status; probationEndsOn: IsoDate | null },
   day: IsoDate,
 ): NewStatuses | undefined {
   // Only a Probation ends with it. Whoever is Active stays so, and a leave goes on.
   if (present.status !== 'probation') return undefined;
-  // It is to become something else on a day that is known, such as Terminated.
-  if (present.endsOn) return undefined;
   if (form.clergy) return statusesFrom(form, day);
   const { probationEndsOn } = present;
   const isOver = !probationEndsOn || probationEndsOn < day;

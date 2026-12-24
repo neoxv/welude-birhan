@@ -1,9 +1,20 @@
 import { HttpStatus } from '@nestjs/common';
-import { ageOn, daysAfter, daysBetween, type IsoDate, yearsBefore } from '@wbssms/shared/calendar';
-import { SPECIAL_REGULAR_YEARS, type StatusDecision } from '@wbssms/shared/decisions';
+import {
+  ageOn,
+  daysAfter,
+  daysBetween,
+  type IsoDate,
+  monthsAfter,
+  yearsBefore,
+} from '@wbssms/shared/calendar';
+import {
+  SPECIAL_REGULAR_YEARS,
+  type StatusDecision,
+  YEARS_UNTIL_END,
+} from '@wbssms/shared/decisions';
 import type { Category, Status } from '@wbssms/shared/standing';
 import { ApiError } from '../../platform/api-error.ts';
-import type { Place } from '../../platform/database/periods.ts';
+import { type Place, placeFor, withoutChange } from '../../platform/database/periods.ts';
 import type { CategoryPeriod, NewStatuses, StatusPeriod } from './periods.ts';
 
 /** What the HR Head may record about a Membership, and what follows from it. */
@@ -26,6 +37,26 @@ export interface Moment {
   regular: { days: number };
 }
 
+export const momentOf = (
+  statuses: readonly StatusPeriod[],
+  categories: readonly CategoryPeriod[],
+  day: IsoDate,
+  today: IsoDate,
+): Moment => ({
+  day,
+  status: placeFor(statuses, day, today),
+  category: placeFor(categories, day, today),
+  regular: { days: regularDaysBefore(day, categories, statuses) },
+});
+
+export const categoryChangedLater = () =>
+  new ApiError(
+    HttpStatus.CONFLICT,
+    'membership.category_changed_later',
+    'The Category changed on a later day, on which the person was still a Member',
+    [{ path: 'startsOn', message: 'must not be before the last change of Category' }],
+  );
+
 export function objectionToStatus(
   to: Status,
   { day, status, category }: Moment,
@@ -38,6 +69,10 @@ export function objectionToStatus(
       'membership.status_not_possible',
       `${to} cannot follow ${present.status}`,
     );
+  }
+  // A Form or Special Regular would otherwise stand on days on which the person had left the school.
+  if (to === 'terminated' && day < category.earliest!) {
+    return categoryChangedLater();
   }
   if (present.status !== 'probation' || to !== 'active') return undefined;
   // Every other Category begins with a Form of its own, after which nothing more is owed.
@@ -73,7 +108,12 @@ export function objectionToSpecialRegular({
       'Only a Regular Member becomes Special Regular',
     );
   }
-  if (daysAfter(day, -regular.days) >= yearsBefore(day, SPECIAL_REGULAR_YEARS)) {
+  return objectionToRegularTime(regular.days, day);
+}
+
+/** Why so many days as a Regular Member before this one are not enough for Special Regular. */
+export function objectionToRegularTime(days: number, day: IsoDate): ApiError | undefined {
+  if (daysAfter(day, -days) >= yearsBefore(day, SPECIAL_REGULAR_YEARS)) {
     return new ApiError(
       HttpStatus.CONFLICT,
       'membership.regular_too_short',
@@ -82,6 +122,47 @@ export function objectionToSpecialRegular({
   }
   return undefined;
 }
+
+/**
+ * The id of the decision for Special Regular that is still to come but, with these Statuses, would no
+ * longer be possible. Undefined if there is none.
+ */
+export function brokenSpecialRegular(
+  statuses: readonly StatusPeriod[],
+  categories: readonly CategoryPeriod[],
+  today: IsoDate,
+): string | undefined {
+  const { plan } = placeFor(categories, today, today);
+  if (!plan) return undefined;
+  const without = withoutChange(categories, plan.changeId);
+  const objection = objectionToSpecialRegular(momentOf(statuses, without, plan.startsOn, today));
+  return objection && plan.changeId;
+}
+
+/** Why the last day of what is decided cannot be right. */
+export function objectionToEnd(decision: StatusDecision, today: IsoDate): ApiError | undefined {
+  const endsOn = 'endsOn' in decision ? decision.endsOn : null;
+  if (!endsOn) return undefined;
+  if (endsOn < decision.startsOn) {
+    return new ApiError(
+      HttpStatus.BAD_REQUEST,
+      'membership.ends_before_start',
+      'The last day is before the first',
+      [{ path: 'endsOn', message: 'must not be before the first day' }],
+    );
+  }
+  return objectionToLateEnd(endsOn, today);
+}
+
+export const objectionToLateEnd = (endsOn: IsoDate, today: IsoDate): ApiError | undefined =>
+  endsOn > monthsAfter(today, YEARS_UNTIL_END * 12)
+    ? new ApiError(
+        HttpStatus.BAD_REQUEST,
+        'membership.ends_too_late',
+        'The last day is too far in the future',
+        [{ path: 'endsOn', message: `must not be more than ${YEARS_UNTIL_END} years ahead` }],
+      )
+    : undefined;
 
 /**
  * How many days before this one someone was a Regular Member: every day in the Category Regular on
@@ -124,7 +205,7 @@ export function statusesDecided(decision: StatusDecision, category: Category): N
   const probationEndsOn = status === 'probation' ? endsOn : null;
   if (probationEndsOn && category === 'candidate') return [{ status, startsOn, probationEndsOn }];
   return [
-    { status, startsOn, endsOn, probationEndsOn },
+    { status, startsOn, probationEndsOn },
     { status: 'active', startsOn: daysAfter(endsOn, 1) },
   ];
 }

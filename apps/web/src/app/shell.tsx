@@ -1,14 +1,18 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, NavLink, Outlet, useLocation } from 'react-router';
+import { Link, matchPath, NavLink, Outlet, useLocation, useMatches } from 'react-router';
 import { Button } from '../ui/button.tsx';
 import { Logo } from '../ui/logo.tsx';
 import { Account } from './account.tsx';
 import { useAccess } from '../features/identity/session.ts';
+import type { PageHandle } from './feature.ts';
 import { navigationFor } from './features.ts';
 import styles from './shell.module.css';
 
-/** The frame around every page of a signed-in user: the school's bar, the menu and the page. */
+/**
+ * The frame around the pages of a signed-in user: the school's bar, the menu and the page. A page for
+ * the full screen gets no frame.
+ */
 export function Shell() {
   const { t } = useTranslation();
   const { pathname } = useLocation();
@@ -16,6 +20,19 @@ export function Shell() {
   // Remembering where the menu was opened closes it by itself when the user goes somewhere.
   const [menuOpenAt, setMenuOpenAt] = useState<string>();
   const isMenuOpen = menuOpenAt === pathname;
+  /** Whether the page belongs to an item whose address goes on from this one, such as the import. */
+  const isWithinAnother = (to: string) =>
+    navigation
+      .flatMap(({ items }) => items)
+      .some((item) => item.to.startsWith(`${to}/`) && matchPath(`${item.to}/*`, pathname));
+
+  if (useMatches().some(({ handle }) => (handle as PageHandle | undefined)?.isFullScreen)) {
+    return (
+      <main id="main">
+        <Outlet />
+      </main>
+    );
+  }
 
   return (
     <div className={styles.shell}>
@@ -60,7 +77,7 @@ export function Shell() {
             <ul className={styles.items}>
               {items.map(({ to, label }) => (
                 <li key={to}>
-                  <NavLink to={to} end={to === '/'} className={styles.item}>
+                  <NavLink to={to} end={to === '/' || isWithinAnother(to)} className={styles.item}>
                     {t(label)}
                   </NavLink>
                 </li>

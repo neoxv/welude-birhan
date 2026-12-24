@@ -40,6 +40,13 @@ docker compose cp proxy:/data/caddy/pki/authorities/local/root.crt "$work/root.c
 expect 'plain HTTP leads to HTTPS' "$site/login" \
   "$(curl --silent --output /dev/null --write-out '%{redirect_url}' "http://localhost:$HTTP_PORT/login")"
 expect 'the web application answers' 200 "$(status "$site/login")"
+page() { curl --silent --cacert "$work/root.crt" "$@"; }
+expect 'the proxy leaves the camera to the scanner' 'camera=(self), microphone=(), geolocation=()' \
+  "$(page --output /dev/null --write-out '%header{permissions-policy}' "$site/login")"
+script=$(page "$site/login" | grep --only-matching --max-count 1 '/assets/index-[^"]*\.js')
+decoder=$(page "$site$script" | grep --only-matching 'zxing_reader-[^"`]*\.wasm' | head -1)
+expect 'the decoder of the scanner comes from here' '200 application/wasm' \
+  "$(page --output /dev/null --write-out '%{http_code} %{content_type}' "$site/assets/$decoder")"
 expect 'the API reaches its database' 200 "$(status "$site/api/health")"
 expect 'nobody is signed in' 401 "$(status "$site/api/session")"
 expect 'the database keeps the values of a row out of its log' terse \

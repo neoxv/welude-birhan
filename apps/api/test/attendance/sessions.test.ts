@@ -7,6 +7,7 @@ import {
   closeSession,
   createProgram,
   createSession,
+  findByName,
   openSession,
   THIS_MORNING,
 } from '../support/attendance.ts';
@@ -39,6 +40,11 @@ describe('setting up', () => {
         startsAt: '2026-12-27T06:30:00.000Z',
         location: 'Main hall',
         state: 'scheduled',
+        attendance: {
+          from: '2026-12-27T03:30:00.000Z',
+          until: '2026-12-27T18:30:00.000Z',
+          timing: 'before',
+        },
         present: 0,
         late: 0,
       },
@@ -173,7 +179,7 @@ test('a Session is opened once', async ({ system }) => {
   expect(await auditEntries(system, 'attendance.session_opened')).toMatchObject([
     { record_type: 'attendance.session', record_id: id },
   ]);
-  await closeSession(system, id);
+  await closeSession(operator, id);
   expect((await open(id)).body.code).toBe('attendance.session_not_scheduled');
   expect((await operator.get(`${SESSIONS}/${id}`)).body.state).toBe('closed');
 
@@ -236,7 +242,7 @@ describe('attendance is taken from 3 hours before the Session begins until 12 ho
       ...attendance,
       timing: 'during',
     });
-    expect((await inTime.get(`${SESSIONS}/${id}/name-search?name=yonas`)).status).toBe(200);
+    expect((await findByName(inTime, id, 'yonas')).status).toBe(200);
     expect((await inTime.get(`${SESSIONS}/${id}/people`)).body.items).toHaveLength(1);
     expect((await checkIn(inTime, id, yonas)).record.status).toBe('late');
 
@@ -247,7 +253,7 @@ describe('attendance is taken from 3 hours before the Session begins until 12 ho
       attendance: { ...attendance, timing: 'after' },
     });
     for (const { status, body } of [
-      await after.get(`${SESSIONS}/${id}/name-search?name=hana`),
+      await findByName(after, id, 'hana'),
       await after.post(`${SESSIONS}/${id}/check-ins`, { personId: hana, reason: 'lost' }),
       await after.post(`${SESSIONS}/${id}/check-ins`, { personId: yonas, reason: 'lost' }),
     ]) {

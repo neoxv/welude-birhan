@@ -1,6 +1,7 @@
 /** The public interface of the people module: everything other modules may use. */
 export { PeopleModule as default } from './people.module.ts';
 export { People, type PeopleCounted, type PersonalInList, type PersonOnDay } from './people.ts';
+export { NewcomerChecks } from './newcomer-checks.ts';
 export { PeopleFinder } from './people-finder.ts';
 export { PersonalViews } from './personal-views.ts';
 export { Newcomers } from './newcomers.ts';

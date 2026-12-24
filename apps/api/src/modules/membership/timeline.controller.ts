@@ -22,8 +22,8 @@ export class TimelineController {
 
   /**
    * Shows how someone's Status, Category and Section went on. Why they changed is only for those who
-   * may see the details of decisions, and so is a change that was replaced before it began. A view
-   * of such details is logged.
+   * may see the details of decisions, and so is a change that was replaced before it began or that
+   * is still to come. A view of such details is logged.
    */
   @AllowInSection('basic_details.view')
   @Get()
@@ -34,8 +34,8 @@ export class TimelineController {
     @CurrentAccess() access: Access,
   ) {
     const person = await this.people.requireFor(access, 'basic_details.view', id);
-    const all = await this.timelines.of(id);
     const seesDetails = access.may('decision_details.view', person);
+    const all = await this.timelines.of(id, { withPlans: seesDetails });
     if (seesDetails && all.some(({ decision }) => decision)) {
       await this.audit.recordEvent({
         action: 'membership.decision_details_viewed',

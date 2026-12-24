@@ -9,7 +9,7 @@ import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { coversDay } from '../../platform/database/covers-day.ts';
 import { Database } from '../../platform/database/database.ts';
-import { type Period, placeFor } from '../../platform/database/periods.ts';
+import { type Period, placeFor, withoutPlans } from '../../platform/database/periods.ts';
 import { AuditTrail, changesBetween, RecordNames } from '../audit/index.ts';
 import { CardCodes } from '../cards/index.ts';
 import { People, type PersonOnDay, Registration, Standings } from '../people/index.ts';
@@ -17,7 +17,9 @@ import { Sections } from '../settings/index.ts';
 import { refusedDate } from './decision-rules.ts';
 import {
   categoryFrom,
+  hasLeft,
   objectionTo,
+  sectionNeeded,
   statusesAfterPermanentForm,
   statusesFrom,
 } from './form-rules.ts';
@@ -95,10 +97,23 @@ export class Memberships {
     return FormType.options.filter((type) => !objectionTo(type, person, this.clock.today()));
   }
 
-  /** The Membership as it is today, with its Forms. Null for whoever has none. */
-  async of(personId: string): Promise<Required<Membership> | null> {
+  /**
+   * The Membership as it is today, with its Forms. Null for whoever has none. Without `withPlans`, it
+   * does not tell that the Status is to end sooner through a decision that is still to come.
+   */
+  async of(
+    personId: string,
+    { withPlans }: { withPlans: boolean },
+  ): Promise<Required<Membership> | null> {
     const current = await this.current(personId);
     if (!current) return null;
+    const today = this.clock.today();
+    const statuses = await this.periods.statuses(current.id);
+    const { present } = placeFor(
+      withPlans ? statuses : withoutPlans(statuses, today),
+      today,
+      today,
+    );
     const forms = await this.database.connection
       .select({
         id: formTable.id,
@@ -113,7 +128,7 @@ export class Memberships {
       .from(formTable)
       .where(eq(formTable.membershipId, current.id))
       .orderBy(desc(formTable.filedOn), desc(formTable.recordedAt));
-    return { ...current, forms };
+    return { ...current, statusUntil: present!.endsOn, forms };
   }
 
   /** The id of the Membership of this person, if they have one. */
@@ -139,7 +154,6 @@ export class Memberships {
         categorySince: categoryPeriod.startsOn,
         status: statusPeriod.status,
         statusSince: statusPeriod.startsOn,
-        statusUntil: statusPeriod.endsOn,
         probationEndsOn: statusPeriod.probationEndsOn,
       })
       .from(membership)
@@ -159,17 +173,14 @@ export class Memberships {
       const { problem } = placeFor(periods, day, this.clock.today());
       if (problem) throw refusedDate(problem);
     }
+    // Only an import files a Form for a day in the past.
+    const { present } = placeFor(await this.periods.statuses(id), day, this.clock.today());
+    if (present?.status === 'terminated') throw hasLeft();
   }
 
   async #begin(person: PersonOnDay, form: FormToFile, joinedOn: IsoDate) {
     const sectionId = person.sectionId ?? (await this.registration.placeInSection(person));
-    if (!sectionId) {
-      throw new ApiError(
-        HttpStatus.CONFLICT,
-        'membership.section_needed',
-        'The Member Number begins with the letter of a Section, and no Section has this age',
-      );
-    }
+    if (!sectionId) throw sectionNeeded();
     const { letter } = await this.sections.require(sectionId);
     // A Learner keeps the code they have. Before the number, for which others may have to wait.
     await this.cardCodes.giveTo([person.id]);
@@ -182,8 +193,9 @@ export class Memberships {
     const formId = await this.#saveForm(id, form, joinedOn);
     const category = categoryFrom[form.type];
     const statuses = statusesFrom(form, joinedOn);
-    await this.periods.setCategory(id, { category, startsOn: joinedOn }, { formId });
-    await this.periods.setStatuses(id, statuses, { formId });
+    const source = { formId, filedOn: joinedOn };
+    await this.periods.setCategory(id, { category, startsOn: joinedOn }, source);
+    await this.periods.setStatuses(id, statuses, source);
     await this.#log(person.id, formId, form, null, {
       memberNumber,
       joinedOn,
@@ -210,10 +222,10 @@ export class Memberships {
     }
     const formId = await this.#saveForm(id, form, day);
     const category = categoryFrom[form.type];
-    await this.periods.setCategory(id, { category, startsOn: day }, { formId });
-    const { status, statusUntil: endsOn, probationEndsOn } = present;
-    const statuses = statusesAfterPermanentForm(form, { status, endsOn, probationEndsOn }, day);
-    if (statuses) await this.periods.setStatuses(id, statuses, { formId });
+    const source = { formId, filedOn: day };
+    await this.periods.setCategory(id, { category, startsOn: day }, source);
+    const statuses = statusesAfterPermanentForm(form, present, day);
+    if (statuses) await this.periods.setStatuses(id, statuses, source);
     const after = (await this.current(present.personId))!;
     await this.#log(present.personId, formId, form, present, after);
     return { memberNumber };
