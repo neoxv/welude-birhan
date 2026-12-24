@@ -456,11 +456,12 @@ test('a result can be seen even if the next card is there before the answer', as
   await hold(page, abel.card);
   await page.waitForTimeout(500);
   answerNow();
-  await expect(resultOn(page)).toContainText(abel.name);
+  const readDrawn = () =>
+    page.evaluate(() => (window as unknown as { drawn: { text: string; at: number }[] }).drawn);
+  // The page can say it before it is drawn.
+  await expect.poll(async () => (await readDrawn()).at(-1)?.text).toContain(abel.name);
 
-  const drawn = await page.evaluate(
-    () => (window as unknown as { drawn: { text: string; at: number }[] }).drawn,
-  );
+  const drawn = await readDrawn();
   const shown = drawn.findIndex(({ text }) => text.includes(hana.name));
   expect(drawn[shown]?.text).toContain('Present, 08:50');
   // Her department may be added a moment later, so it is her name that has to go.
