@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HrHeadAnswer, type HrHeadQuestion, type MergeComparison } from '@wbssms/shared/merging';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { z } from 'zod';
 import { command } from '../../api.ts';
 import { readInputs, useWrongFields } from '../../form.ts';
 import { Button } from '../../ui/button.tsx';
@@ -13,7 +14,7 @@ import styles from './merging.module.css';
 import { Options } from './options.tsx';
 
 /** Which one is right has to be said if the two do not agree. */
-const WithRight = HrHeadAnswer.refine(({ rightId }) => rightId !== null, { path: ['rightId'] });
+const WithRight = HrHeadAnswer.and(z.object({ rightId: z.uuid() }));
 
 interface Props {
   comparison: MergeComparison;

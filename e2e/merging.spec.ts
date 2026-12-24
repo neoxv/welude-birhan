@@ -189,11 +189,14 @@ test('an HR Head agrees before the time as a Regular Member changes, and an offi
   browser,
   system,
 }) => {
-  await signInAs(page, 'records_officer');
   const names = uniquePerson('Yonas');
-  await system.setClock('2026-12-10T09:00:00Z');
-  const first = await register(page, names, '0911 23 45 67', PERMANENT);
   await system.setClock('2026-12-20T09:00:00Z');
+  await signInAs(page, 'records_officer');
+  const first = await register(page, names, '0911 23 45 67', PERMANENT);
+  await system.setClock('2026-12-30T09:00:00Z');
+  // Nobody stays signed in for ten days.
+  await page.context().clearCookies();
+  await signInAs(page, 'records_officer');
   const second = await register(page, names, '0911 23 45 67', PERMANENT);
 
   await compare(page, { first, second });
@@ -234,7 +237,9 @@ test('a birth date that does not fit the Category is kept once the officer has c
   });
   await compare(page, { first, second });
   await page.getByRole('button', { name: 'Continue' }).click();
-  await page.getByRole('radio', { name: /^Birth date: keep .*2011/ }).check();
+  await page.getByRole('radio', { name: 'Birth date: keep 20 Meskerem 2004 E.C.' }).check();
+  const sections = page.getByRole('group', { name: 'Whose Sections are right?' });
+  await sections.getByRole('radio').first().check();
   const record = page.getByRole('group', { name: 'Which record goes on?' });
   await record.getByRole('radio').first().check();
   await page.getByLabel('How you know that they are one person').fill('He told us so');
