@@ -43,6 +43,10 @@ export type NewStatuses = readonly [NewStatus, ...NewStatus[]];
 export const isByAge = ({ category, formId, decisionId }: CategoryPeriod): boolean =>
   category === 'candidate' && !formId && !decisionId;
 
+/** Whether the person turned 18 as a Member after this day, on which they had left as it turns out. */
+export const isTakenBackBy = (period: CategoryPeriod, leftOn: IsoDate): boolean =>
+  isByAge(period) && !isReplaced(period) && period.startsOn > leftOn;
+
 /** What led to a period. A decision counts from the first day of what it says. */
 export type Source = { formId: string; filedOn: IsoDate } | { decisionId: string };
 
@@ -105,9 +109,7 @@ export class Periods {
    */
   async undoComingOfAge(membershipId: string, after: IsoDate, decisionId: string): Promise<void> {
     const before = await this.categories(membershipId);
-    const change = before.find(
-      (period) => isByAge(period) && !isReplaced(period) && period.startsOn > after,
-    );
+    const change = before.find((period) => isTakenBackBy(period, after));
     if (!change) return;
     await this.saveCategories(
       membershipId,

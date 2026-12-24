@@ -27,7 +27,7 @@ import {
 } from './form-rules.ts';
 import { evidenceIn } from './evidence.ts';
 import { MemberNumbers } from './member-numbers.ts';
-import { Periods } from './periods.ts';
+import { isByAge, Periods } from './periods.ts';
 import {
   categoryPeriod,
   decision,
@@ -234,10 +234,13 @@ export class Memberships {
       .getSQL();
   }
 
-  /** The day of a Form that follows another is bound by the same rule as that of a decision. */
+  /**
+   * The day of a Form that follows another is bound by the same rule as that of a decision. That they
+   * turned 18 is no such change: no paper says so, and the Form takes its place.
+   */
   async #requireDay({ id, status }: Current, day: IsoDate): Promise<void> {
     const changing: Period[][] = [
-      await this.periods.categories(id),
+      (await this.periods.categories(id)).filter((period) => !isByAge(period)),
       ...(status === 'probation' ? [await this.periods.statuses(id)] : []),
     ];
     for (const periods of changing) {

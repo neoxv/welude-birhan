@@ -149,6 +149,8 @@ export const PossibleDecisions = z.object({
   replaces: dayOfEach,
   /** Those of `statuses` that would call off Special Regular which is still to come. */
   endsSpecialRegular: z.array(Status),
+  /** Since when they are a Candidate by age, which a Termination on that day would take back. */
+  takesBackTurning18: IsoDate.nullable(),
   /** What can be called off, whatever day was asked about. */
   planned: z.array(PlannedChange),
   /** The Category on that day. */

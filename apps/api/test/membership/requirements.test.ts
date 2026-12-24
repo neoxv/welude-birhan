@@ -214,7 +214,11 @@ test('someone on record only for another person must be registered first', async
   const officer = await signInWith(system, { role: 'records_officer' });
   const { guardian } = await registerWithGuardian(officer, HANA);
 
-  expect(await membershipOf(officer, guardian)).toEqual({ membership: null, canFile: [] });
+  expect(await membershipOf(officer, guardian)).toEqual({
+    membership: null,
+    canFile: [],
+    isOwn: false,
+  });
   const { status, body } = await file(officer, guardian, HONORARY_FORM);
   expect([status, body.code]).toEqual([409, 'membership.not_registered']);
   expect((await file(officer, crypto.randomUUID(), CHILD_FORM)).status).toBe(404);

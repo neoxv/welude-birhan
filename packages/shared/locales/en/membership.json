@@ -99,6 +99,7 @@
     "optional": "{{hint}} Leave it empty if there is none.",
     "terminationReasonMissing": "Choose the reason",
     "replaces": "A change recorded for {{date}} will be replaced.",
+    "takesBackTurning18": "The change to Candidate from {{date}}, which came from turning 18, will be taken back: the person had left the school by then.",
     "endsSpecialRegular": "Special Regular, planned for later, will be called off: the Member would not have more than {{needed}} years as a Regular Member, or would have left by then.",
     "earliest": {
       "status": "The Status can change from {{date}} on.",
