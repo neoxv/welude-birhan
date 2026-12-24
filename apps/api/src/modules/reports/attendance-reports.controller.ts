@@ -27,6 +27,7 @@ import { CSV, Refuses, Returns, ReturnsFile, XLSX } from '../../platform/contrac
 import { AttendanceFigures } from '../attendance/index.ts';
 import { AttendanceFiles } from './attendance-files.ts';
 import { AttendanceReports } from './attendance-reports.ts';
+import { RefusesTooMany } from './report-files.ts';
 
 const OfPeriod = () =>
   Refuses(HttpStatus.BAD_REQUEST, 'The period ends in the future or before it begins');
@@ -98,6 +99,7 @@ export class AttendanceReportsController {
   @Post('attendance/summary/file')
   @ReturnsFile(XLSX, 'application/pdf')
   @OfPeriod()
+  @RefusesTooMany()
   saveSummary(
     @Body({ schema: AttendanceSummaryFile }) asked: AttendanceSummaryFile,
     @CurrentUser() user: User,
@@ -111,6 +113,7 @@ export class AttendanceReportsController {
   @Post('attendance/sessions/file')
   @ReturnsFile(XLSX, 'application/pdf', CSV)
   @OfPeriod()
+  @RefusesTooMany()
   saveSessions(
     @Body({ schema: SessionAttendanceFile }) asked: SessionAttendanceFile,
     @CurrentUser() user: User,
@@ -124,6 +127,7 @@ export class AttendanceReportsController {
   @Post('attendance/people/file')
   @ReturnsFile(XLSX, 'application/pdf', CSV)
   @OfPeriod()
+  @RefusesTooMany()
   savePeople(
     @Body({ schema: PeopleAttendanceFile }) asked: PeopleAttendanceFile,
     @CurrentUser() user: User,
@@ -136,6 +140,7 @@ export class AttendanceReportsController {
   @Allow('reports.view_totals')
   @Post('school/attendance/file')
   @ReturnsFile(XLSX, 'application/pdf')
+  @RefusesTooMany()
   saveSchool(
     @Body({ schema: SchoolAttendanceFile }) asked: SchoolAttendanceFile,
     @CurrentUser() user: User,

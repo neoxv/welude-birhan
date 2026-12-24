@@ -1,4 +1,4 @@
-import { Inject, Injectable, type StreamableFile } from '@nestjs/common';
+import { HttpException, HttpStatus, Inject, Injectable, type StreamableFile } from '@nestjs/common';
 import type { Access } from '@wbssms/shared/access';
 import {
   dateInAddisAbaba,
@@ -9,16 +9,16 @@ import {
 import type { PeopleSearch } from '@wbssms/shared/people-search';
 import type { ReportFormat } from '@wbssms/shared/reports';
 import { NoAccess, requireAccess, type User } from '../../platform/access.ts';
+import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
-import { CSV, type FileType, fileToSave, XLSX } from '../../platform/contract.ts';
+import { CSV, type FileType, fileToSave, Refuses, XLSX } from '../../platform/contract.ts';
+import { CurrentRequest } from '../../platform/current-request.ts';
 import { textsIn } from '../../platform/texts.ts';
 import { AuditTrail, type Json, SENSITIVE } from '../audit/index.ts';
 import { People, PersonalViews, type PersonOnDay } from '../people/index.ts';
-import { makeCsv } from './csv.ts';
-import { type ReportContent, type Sheet, sheetOf, type Writer } from './report-content.ts';
-import { makeReportPdf } from './report-pdf.ts';
-import { Turns } from './turns.ts';
-import { makeWorkbook } from './workbook.ts';
+import { makeFile } from './make-file.ts';
+import { type ReportContent, sheetOf, type Writer } from './report-content.ts';
+import { FileTurns } from './turns.ts';
 
 export interface WantedFile {
   /** Its name in the audit log, such as `member_list`. Its text is at `reports:names.<report>`. */
@@ -32,8 +32,15 @@ export interface WantedFile {
   filters?: Record<string, Json>;
 }
 
-/** So many files are made at once. The others wait, without holding any people in memory. */
-const AT_ONCE = 2;
+/** So many files one user can have on the way: one that is being made, and the others waiting. */
+const EACH = 4;
+
+/** Every route that gives a report as a file declares this. */
+export const RefusesTooMany = () =>
+  Refuses(HttpStatus.TOO_MANY_REQUESTS, 'The user already has as many files on the way as allowed');
+
+/** What web servers write in their logs when nobody is there to read an answer. */
+const CLIENT_CLOSED_REQUEST = 499;
 
 const fileTypes: Record<ReportFormat, FileType> = { pdf: 'application/pdf', xlsx: XLSX, csv: CSV };
 
@@ -44,56 +51,90 @@ const fileTypes: Record<ReportFormat, FileType> = { pdf: 'application/pdf', xlsx
  */
 @Injectable()
 export class ReportFiles {
-  readonly #turns = new Turns(AT_ONCE);
-
   constructor(
     @Inject(Clock) private readonly clock: Clock,
+    @Inject(CurrentRequest) private readonly request: CurrentRequest,
     @Inject(AuditTrail) private readonly audit: AuditTrail,
     @Inject(People) private readonly people: People,
     @Inject(PersonalViews) private readonly views: PersonalViews,
+    @Inject(FileTurns) private readonly turns: FileTurns,
   ) {}
 
-  /** `contentOf` reads what is in the report. It is called once it is this file's turn. */
+  /**
+   * Call it while answering a request. `contentOf` reads what is in the report, once it is this file's
+   * turn. If the user loses access or leaves before the file is given out, nobody gets it: the log
+   * then has the refusal, if they are still signed in, or `reports.export_stopped`.
+   */
   async make(
     wanted: WantedFile,
-    { preferences: { language, calendar } }: User,
+    { id, preferences: { language, calendar } }: User,
     access: Access,
     contentOf: (writer: Writer) => Promise<ReportContent>,
   ): Promise<StreamableFile> {
     if (!access.mayAnywhere('reports.view') && !access.may('reports.view_totals')) {
       throw new NoAccess(['reports.view', 'reports.view_totals']);
     }
-    return this.#turns.take(async () => {
-      const t = textsIn(language);
-      const writer: Writer = { t, showDate: (value) => formatDate(value, calendar, t) };
-      const content = await contentOf(writer);
-      const { detailed } = await this.#requireAccessTo(content, access);
+    if (this.turns.countOf(id) >= EACH) {
+      throw new ApiError(
+        HttpStatus.TOO_MANY_REQUESTS,
+        'reports.too_many_files',
+        `The user already has ${EACH} files on the way`,
+      );
+    }
+    const { report, format, day, search, filters } = wanted;
+    const details = { report, format, day, ...forLog({ ...search, ...filters }) };
+    const { left } = this.request;
+    try {
+      return await this.turns.take({ who: id, left }, async () => {
+        await this.#requireStill(access);
+        const t = textsIn(language);
+        const writer: Writer = { t, showDate: (value) => formatDate(value, calendar, t) };
+        const content = await contentOf(writer);
+        const { detailed } = await this.#requireAccessTo(content, access);
+        left.throwIfAborted();
 
-      const now = this.clock.now();
-      const madeAt = t('calendar:moment', {
-        date: writer.showDate(dateInAddisAbaba(now)),
-        time: timeInAddisAbaba(now),
-      });
-      const about: ReportContent['about'] = [
-        ...content.about,
-        [t('reports:file.made', {}), madeAt],
-      ];
-      const sheet = sheetOf({ ...content, about }, t, now);
-      const file = await made(wanted.format, sheet, madeAt);
+        const now = this.clock.now();
+        const madeAtText = t('calendar:moment', {
+          date: writer.showDate(dateInAddisAbaba(now)),
+          time: timeInAddisAbaba(now),
+        });
+        const about: ReportContent['about'] = [
+          ...content.about,
+          [t('reports:file.made', {}), madeAtText],
+        ];
+        const sheet = sheetOf({ ...content, about }, t, { madeAt: now, madeAtText, language });
+        const file = await makeFile({ sheet, format }, left);
 
-      if (detailed.length > 0) await this.views.record(detailed);
-      await this.audit.recordEvent({
-        action: 'reports.exported',
-        details: {
-          ...{ report: wanted.report, format: wanted.format, day: wanted.day },
-          rows: sheet.tables.reduce((sum, { rows }) => sum + rows.length, 0),
-          ...(detailed.length > 0 && { withPersonalDetails: true }),
-          ...forLog({ ...wanted.search, ...wanted.filters }),
-        },
+        await this.#requireStill(access);
+        left.throwIfAborted();
+        // From here on the log says that the file was given out, whatever happens.
+        if (detailed.length > 0) await this.views.record(detailed);
+        await this.audit.recordEvent({
+          action: 'reports.exported',
+          details: {
+            ...details,
+            rows: sheet.tables.reduce((sum, { rows }) => sum + rows.length, 0),
+            ...(detailed.length > 0 && { withPersonalDetails: true }),
+          },
+        });
+        const name = `${report.replaceAll('_', '-')}-${day}.${format}`;
+        return fileToSave(file, fileTypes[format], name);
       });
-      const name = `${wanted.report.replaceAll('_', '-')}-${wanted.day}.${wanted.format}`;
-      return fileToSave(file, fileTypes[wanted.format], name);
-    });
+    } catch (error) {
+      if (error !== left.reason) throw error;
+      await this.audit.recordEvent({ action: 'reports.export_stopped', details });
+      throw new HttpException('The user left before the file was ready', CLIENT_CLOSED_REQUEST);
+    }
+  }
+
+  /**
+   * Refuses if the user lost anything that they could do when they asked, whether it matters to this
+   * report or not: they may ask again, and then get what they may see now. So a report can go by the
+   * access that it began with, also in what is only counted.
+   */
+  async #requireStill(access: Access): Promise<void> {
+    const lost = (await this.request.admitAgain()).lostSince(access);
+    if (lost.length > 0) throw new NoAccess(lost);
   }
 
   /**
@@ -112,11 +153,6 @@ export class ReportFiles {
     }
     return { detailed };
   }
-}
-
-function made(format: ReportFormat, sheet: Sheet, madeAt: string): Buffer | Promise<Buffer> {
-  if (format === 'pdf') return makeReportPdf(sheet, madeAt);
-  return format === 'xlsx' ? makeWorkbook(sheet) : makeCsv(sheet);
 }
 
 /**
