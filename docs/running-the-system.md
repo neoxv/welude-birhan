@@ -112,13 +112,45 @@ Some things cannot be taken back. Tell the officers who do them:
 
 - **A decision** of the HR Head cannot be deleted. If it was wrong, record another one that puts it right.
 - **Two records that were joined** stay joined. The system asks before.
-- **An import** cannot be undone, so read the checked file well before "Enter into the register".
-  - It enters all of the chosen rows or none. If the connection fails, press the button again: nobody is added twice.
-  - "Same person" leaves the record of that person as it is. Someone known only as a guardian gets the missing details, and a Learner may become a Member.
-  - Put the rows with errors into a new Excel file of their own, correct them there, and upload it. The good rows need not wait.
-  - Children in the file who are 18 already become Candidates within a day. If only the year of birth is known, they appear on the follow-up list of birth dates.
-  - While a large file goes in, for some seconds nobody else can register people.
+- **An import** cannot be undone. See [Import people from Excel](#import-people-from-excel).
 - **A paper ID** from the old system is checked during an import. When you register someone by hand, search for the paper ID first, because the form does not notice that it is in use.
+
+## Import people from Excel
+
+A Records Officer does this. Tell them, before the first real file:
+
+- Read the checked file well before "Enter into the register", because it cannot be undone.
+- **Choose all rows of the same person together.** Only then are the guardian and the consent taken over from the later rows.
+- If the connection fails, press the button again. Nobody is added twice.
+- While a large file goes in, for some seconds nobody else can register people.
+- Put the rows with errors into a new Excel file of their own, correct them there, and upload it. The good rows need not wait.
+- "Same person" adds nobody, and what is on record stays. Someone known only as a guardian gets the missing details, and a Learner may become a Member.
+- Children in the file who are 18 already become Candidates within a day. If only the year of birth is known, they appear on the follow-up list of birth dates.
+
+The rows that fit go into the register. A row that no longer fits **comes back** with the reason beside it:
+
+| Why it comes back                                                     | What to do                                                                                                           |
+| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| The row is about yourself                                             | Another Records Officer enters it                                                                                    |
+| Two rows of the same person contradict each other                     | Leave out the row that is wrong, and save the other one again                                                        |
+| The guardian has died                                                 | Somebody who has died cannot be the primary guardian. Name another one                                               |
+| The person is a Learner on record, and the row needs the HR Head      | See below. Do **not** file the Form by hand: it would count from today, and give a wrong Member Number and history |
+
+For a Learner whose row needs the HR Head:
+
+1. Leave the row out, and put it into a new file.
+2. Write "Active" as the Status. Leave "Status since", "Status until", the reason and the decision empty. If the Category is Special Regular, write Regular.
+3. Upload the file and enter the row. If it comes back again, their Probation would still last: write "Probation" instead of "Active".
+4. Then the HR Head records the real Status or Category in the profile.
+
+A row that is in the register can also say what it did **not** take over. Read these after each import:
+
+| What the row says                             | What to do                                                                                                        |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| The Membership was not taken over             | Compare the row with the profile. If the row is right, the HR Head corrects it                                    |
+| The guardian was not taken over               | If this one is right, add them in the profile under "Family"                                                      |
+| The consent was not taken over                | If it is right, record it in the profile under "Family"                                                           |
+| The primary guardian on record was replaced   | The earlier one is still under "Family". If that person gave consent, check whether the new one has to give it too |
 
 ## Back up
 
