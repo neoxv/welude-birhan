@@ -11,6 +11,7 @@ import {
   formatDate,
   IsoDate,
   isMinor,
+  mayBe18BornBy,
   momentAt,
   monthsAfter,
   problemWith,
@@ -21,6 +22,7 @@ import {
   timeInAddisAbaba,
   toEthiopian,
   toGregorian,
+  turns18,
   yearsBefore,
 } from './calendar.ts';
 
@@ -377,6 +379,60 @@ describe('a child, until certainly 18', () => {
   test('someone born this year is a child, although the year may end after today', () => {
     const born = recordDate({ calendar: ethiopian, precision: 'year', year: 2019 }, recordedOn);
     expect(isMinor(recordBirth(born, recordedOn)!, recordedOn)).toBe(true);
+  });
+});
+
+describe('the day of turning 18', () => {
+  const recordedOn = '2026-12-20'; // 11 Tahsas 2019
+  const [ethiopian, gregorian] = ['ethiopian', 'gregorian'] as const;
+
+  test.each<[string, EnteredDate, string, string]>([
+    [
+      'a day',
+      { calendar: ethiopian, precision: 'day', year: 2001, month: 4, day: 11 },
+      '2026-12-20',
+      '2026-12-20',
+    ],
+    [
+      // 2017 has no 6 Pagume, so the 18th year is complete on New Year's Day.
+      'the last day of a long year',
+      { calendar: ethiopian, precision: 'day', year: 1999, month: 13, day: 6 },
+      '2025-09-11',
+      '2025-09-11',
+    ],
+    [
+      'a month',
+      { calendar: ethiopian, precision: 'month', year: 2001, month: 4 },
+      '2026-12-10',
+      '2027-01-08',
+    ],
+    ['a year', { calendar: ethiopian, precision: 'year', year: 2001 }, '2026-09-11', '2027-09-10'],
+    [
+      'a Gregorian year',
+      { calendar: gregorian, precision: 'year', year: 2008 },
+      // 1 January 2008 was 22 Tahsas 2000, which returns a day earlier in the Gregorian calendar.
+      '2025-12-31',
+      '2026-12-31',
+    ],
+    [
+      'an estimated age',
+      // Someone who is 17 today turns 18 tomorrow at the earliest.
+      { calendar: ethiopian, precision: 'age', age: 17 },
+      '2026-12-21',
+      '2027-12-21',
+    ],
+  ])('for someone whose birth is known to %s', (_, entered, earliest, latest) => {
+    const birthDate = recordDate(entered, recordedOn);
+    expect(turns18(birthDate)).toEqual({ earliest, latest });
+    // A query can narrow the register down to those who may be 18 without missing anyone.
+    expect(birthDate.date <= mayBe18BornBy(earliest)).toBe(true);
+  });
+
+  test('is the first on which someone has completed 18 years, whenever they were born', () => {
+    for (let born = '2003-09-01'; born < '2012-01-01'; born = daysAfter(born, 1)) {
+      const { latest } = turns18({ date: born, precision: 'day' });
+      expect([ageOn(born, daysAfter(latest, -1)), ageOn(born, latest)], born).toEqual([17, 18]);
+    }
   });
 });
 
