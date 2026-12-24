@@ -1,0 +1,23 @@
+.list {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.list > p {
+  max-width: 44rem;
+  margin: 0;
+}
+
+.overview {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  align-items: start;
+  gap: var(--space-8) var(--space-6);
+}
+
+.all {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch);
+}

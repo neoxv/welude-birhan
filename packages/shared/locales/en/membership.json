@@ -150,6 +150,7 @@
     "calledOff": "Called off before it began",
     "calledOffBecause": "Called off because of another decision",
     "automatic": "By itself, when the time before it ended",
+    "turned18": "Turned 18",
     "registration": "Registration",
     "decision": "Decision"
   },
@@ -167,6 +168,7 @@
     "joinedOn": "Joined on",
     "oldPaperId": "Old paper ID",
     "category": "Category",
+    "categorySince": "First day of the Category",
     "status": "Status",
     "probationEndsOn": "End of Probation",
     "completionVerified": "Completion verified",
@@ -184,12 +186,14 @@
   },
   "audit": {
     "form_filed": "Form filed",
+    "category_changed": "Category changed",
     "decision_recorded": "Decision recorded",
     "decision_details_viewed": "Reasons for decisions viewed"
   },
   "records": {
     "form": "Form",
-    "decision": "Decision"
+    "decision": "Decision",
+    "membership": "Membership"
   },
   "errors": {
     "not_registered": "This person is on record only for someone else, without a gender and birth date. They have to be registered before they can file a Form.",
@@ -202,6 +206,8 @@
     "joined_in_future": "The day of joining is in the future. Check it.",
     "section_needed": "No Section has this age, and the Member Number begins with the letter of one. Ask a System Administrator to check the ages of the Sections.",
     "numbers_used_up": "All Member Numbers of this Section and year have been issued. Ask a System Administrator to allow longer numbers. Nothing was saved.",
+    "not_a_child": "Only a Child can be made a Candidate, and this person is none, or no longer. Load the page again.",
+    "perhaps_not_18": "With this approximate birth date, the person may still be under 18. Find out the exact date and correct it, or wait until the last day it can be.",
     "before_joining": "The day is before this person became a Member. Check it.",
     "later_change": "A later change is on record already. Choose the day of that change or a later one.",
     "too_far_ahead": "The day is more than a year ahead. Check the year.",

@@ -10,6 +10,7 @@ import { NewcomerChecks } from './newcomer-checks.ts';
 import { NameSearch } from './name-search.ts';
 import { Newcomers } from './newcomers.ts';
 import { PeopleController } from './people.controller.ts';
+import { PeopleByAge } from './people-by-age.ts';
 import { PeopleFinder } from './people-finder.ts';
 import { People } from './people.ts';
 import { PersonalViews } from './personal-views.ts';
@@ -33,6 +34,7 @@ import { Standings } from './standings.ts';
   ],
   providers: [
     People,
+    PeopleByAge,
     Standings,
     Newcomers,
     NewcomerChecks,
@@ -49,6 +51,7 @@ import { Standings } from './standings.ts';
   ],
   exports: [
     People,
+    PeopleByAge,
     PeopleFinder,
     PersonalViews,
     Standings,

@@ -19,15 +19,20 @@ export const searchQuery = (search: PeopleSearchPage) =>
  * The address of a search, so that going back and keeping or sending a link work. What was typed may
  * be a name or a phone, so it stands behind the #, a part that a browser never sends to a server.
  */
-export function addressOf({ text, ...filters }: PeopleSearch, page = 1): To {
-  const parameters = new URLSearchParams();
+export function addressOf(
+  { text, ...filters }: PeopleSearch,
+  page = 1,
+  /** For a page other than the register that searches in the same way, with what else it is about. */
+  { pathname = '/members', more = {} }: { pathname?: string; more?: Record<string, string> } = {},
+): To {
+  const parameters = new URLSearchParams(more);
   for (const [name, value] of Object.entries(filters)) {
     // A filter that was removed is there without a value.
     if ((value as unknown) !== undefined) parameters.set(name, String(value));
   }
   if (page > 1) parameters.set('page', String(page));
   return {
-    pathname: '/members',
+    pathname,
     search: parameters.toString(),
     hash: text ? new URLSearchParams({ text }).toString() : '',
   };
