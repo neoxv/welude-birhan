@@ -28,9 +28,9 @@ If the page does not open at all: are both on the same Wi-Fi, and not on a guest
 
 On the computer, open the same `https://` address. The browser there warns about the certificate, which you can accept for this trial.
 
-1. As the System Administrator, create a user with the role HR Officer and one with the role Attendance Operator.
+1. Sign in as the System Administrator. The first time, the system asks for two-step sign-in, so have an authenticator app ready on any phone. Then create a user with the role HR Officer and one with the role Attendance Operator.
 2. As the HR Officer, register three made-up people and print their cards (Member Cards). Print at 100%, not "fit to page".
-3. On the page of one of them, open "Card" and cancel the code, but keep the printed card.
+3. On the page of one of them, use "Cancel the code", but keep the printed card.
 4. Create a Program that is open to everyone, set up a Session for today that starts in about 10 minutes, and open it.
 
 ## 4. Scan
