@@ -401,6 +401,33 @@ return this.reportFiles.make(
 
 `npm run test:api -- large-report` measures files with 5,000 people, also several at once, and the memory that they hold.
 
+### Attendance reports
+
+`AttendanceFigures` in the attendance module counts, and is the only place that does. The person's history, the reports and the files all ask it, and a report that counts attendance must do so too. `attendance-agrees.test.ts` compares every one of them, and the pages of the Sessions, with a plain count of random data. `npm run test:api -- large-attendance` measures them with 5,000 people and three years of Sundays while cards are scanned.
+
+**The rate** is `attendanceRate`: Present and Late, divided by Present, Late and Absent, in whole percent. Nothing else may work it out.
+
+| Case                                               | What counts                                                                                                                                                  |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Late                                               | Came                                                                                                                                                         |
+| Excused                                            | In neither half, so it changes no rate. It is shown as a number of its own                                                                                   |
+| Nothing but Excused, or nothing at all             | No rate (`null`, shown as No data), which is not 0%                                                                                                          |
+| Not expected, such as at an open Program           | `visits` if they came, and no part in the rate                                                                                                               |
+| Session scheduled, never opened or still open      | Not counted                                                                                                                                                  |
+| Closed or locked Session                           | On the day in Addis Ababa on which it begins, also if it goes on after midnight                                                                              |
+| Corrected record                                   | As it is now                                                                                                                                                 |
+| Record without a status                            | Not counted: the person was not expected and did not come, or the record belonged to someone who was merged into another                                     |
+| Joined, left, moved or went On Leave in the period | Each record keeps whether the person was expected, and in what Section, from the closing or the last correction. A decision recorded later changes no report |
+
+**Absent in a row** (`missedInARow`) is how often someone was Absent since they last came _as expected_, by the end of the period and over all Programs in the report. Excused neither counts nor ends it, and a visit does not end it. Whoever was expected fewer times than the filter asks for is not found. The spec does not define this; it is a choice made here.
+
+**Who sees what:**
+
+- With `reports.view` in some Sections only, a record counts if it is of one of those Sections and the person belonged to one of them on that day, by the decisions on record now. That is what the page of the Session shows them, so no difference tells of a move that was recorded later.
+- **Auditors get months, not Sessions.** Who was On Leave or Absent must not follow from a number, and the log tells them whose record was corrected. So `ofSchool` takes an Ethiopian year and nothing else, counts only Locked Sessions of months that are over, and gives one number for all who did not come. It gives no rate, because Absent could be worked out from it. If fewer than 10 people were expected in a month, that number is left out, also from the total. Add no filter to it. The days of Pagume belong to Nehase.
+- Operators and System Administrators get nothing.
+- `missedInARow` in a filter is logged as `SENSITIVE`.
+
 ## Attendance
 
 The attendance module owns Programs, Sessions and the records of who came. Its parts:

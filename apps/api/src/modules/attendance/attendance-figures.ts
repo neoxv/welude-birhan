@@ -138,7 +138,9 @@ export class AttendanceFigures {
     const { seen } = await this.#scope(asked, access);
     const { personId, missedInARow: atLeast } = asked;
     const last = (condition: SQL) =>
-      sql<Date | null>`max(${seen.startsAt}) FILTER (WHERE ${condition})`.mapWith(session.startsAt);
+      sql`max(${seen.startsAt}) FILTER (WHERE ${condition})`.mapWith(
+        session.startsAt,
+      ) as SQL<Date | null>;
     const people = this.database.connection
       .select({
         personId: seen.personId,

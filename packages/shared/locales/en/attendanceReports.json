@@ -15,6 +15,7 @@
     "days": "{{from}} to {{to}}",
     "show": "Show this period",
     "missing": "Enter this day",
+    "noSuchYear": "Enter a year from {{first}} to {{last}}.",
     "inFuture": "A report is about today or a day in the past.",
     "backwards": "The last day is before the first day.",
     "explanation": "Both days are included. A Session counts on the day on which it begins, also if it goes on all night."
