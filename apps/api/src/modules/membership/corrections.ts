@@ -373,9 +373,9 @@ const typesFor = (birthDate: RecordedDate | null, day: IsoDate) =>
   );
 
 /** The same Form, but as it should have been: another row, beside which the old one is kept. */
-const as = <T extends Step>(step: T, what: { form: FormToFile }): FormStep => ({
+const as = (step: FormStep, what: { form: FormToFile }): FormStep => ({
   ...step,
-  ...{ id: randomUUID(), what, isCorrected: true },
+  ...{ id: randomUUID(), what, isCorrected: true, wrongForm: step.wrongForm ?? step.what.form },
 });
 const movedTo = (step: FormStep, on: IsoDate): FormStep =>
   step.on === on ? step : { ...as(step, step.what), on };

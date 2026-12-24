@@ -65,6 +65,8 @@ export interface Step {
   statuses: readonly StatusPeriod[];
   /** Whether a correction made it what it is, so that its periods have to be found out again. */
   isCorrected?: boolean;
+  /** The Form that was on record in its place, if a correction made it another one. */
+  wrongForm?: FormToFile;
 }
 
 export interface OnRecord {
@@ -205,12 +207,15 @@ function periodsFrom(step: Step, { categories, statuses }: Following) {
   };
 }
 
-/** The end of a Probation that a paper told stays, although the rules would lead to another. */
-function asOnPaper({ what, statuses }: Step, found: NewStatuses): NewStatuses {
+/**
+ * The end of a Probation that a paper told stays, although the rules would lead to another. A paper
+ * told it if it is not the one that followed from the Form as it was on record.
+ */
+function asOnPaper({ what, statuses, wrongForm }: Step, found: NewStatuses): NewStatuses {
   const [{ status, startsOn }, next] = found;
   const [old] = statuses;
   if (typeof what !== 'object' || !('form' in what) || !old?.probationEndsOn) return found;
-  const [meant] = statusesFrom(what.form, old.startsOn);
+  const [meant] = statusesFrom(wrongForm ?? what.form, old.startsOn);
   const told = old.probationEndsOn;
   if (status !== 'probation' || told === meant.probationEndsOn || told < startsOn) return found;
   const after: NewStatus[] = next ? [{ ...next, startsOn: daysAfter(told, 1) }] : [];

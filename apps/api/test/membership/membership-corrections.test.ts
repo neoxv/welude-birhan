@@ -315,6 +315,22 @@ describe('a Form', () => {
     });
   });
 
+  // All were filed on 25 Hamle 2018. Three months end on 24 Tikimt, and six on 24 Tir.
+  test.each([
+    { was: 'a transfer', wrong: TRANSFER, is: 'clergy', right: CLERGY_FORM, until: '2027-02-01' },
+    { was: 'clergy', wrong: CLERGY_FORM, is: 'a transfer', right: TRANSFER, until: '2026-11-03' },
+    { was: 'a transfer', wrong: TRANSFER, is: 'a student', right: FIRST_SEMESTER, until: null },
+  ])('of $was that is of $is: Probation as if filed so', async ({ wrong, right, until }) => {
+    const filed = await member('1990-01-01', ['2026-08-01', right]);
+    const id = await member('1990-01-01', ['2026-08-01', wrong]);
+
+    await corrected(head, id, await asForm(id, right));
+
+    expect((await membership(id)).probationEndsOn).toBe(until);
+    expect(await periodsOf(head, id, 'status')).toEqual(await periodsOf(head, filed, 'status'));
+    expect(await standingOf(head, id)).toMatchObject({ status: 'probation' });
+  });
+
   test('of the wrong type gives the right Category, and leaves no trace of the wrong one', async () => {
     const id = await member('1990-01-01', ['2026-10-01', HONORARY_FORM]);
     const { memberNumber } = await standingOf(head, id);
