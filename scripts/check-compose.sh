@@ -32,6 +32,8 @@ expect 'so does an answer of the API' \
 expect 'the description of the API may have styles and pictures in its page, but no scripts' \
   "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; $ours" \
   "$(header content-security-policy /api/docs)"
+expect 'an answer of the API does not say what the system is built with' '' \
+  "$(header x-powered-by /api/health)$(header server /api/health)"
 expect 'the description of the API is served' '200 text/html; charset=utf-8' \
   "$(page --output /dev/null --write-out '%{http_code} %{content_type}' "$site/api/docs")"
 https_only_for() { # site address: what a proxy for it says about using HTTPS only
@@ -42,8 +44,17 @@ https_only_for() { # site address: what a proxy for it says about using HTTPS on
       echo "127.0.0.1 $SITE_ADDRESS" >> /etc/hosts
       awk "{ print } /^\{\$/ && !done { print \"local_certs\"; done = 1 }" /etc/caddy/Caddyfile > /tmp/Caddyfile
       caddy start --config /tmp/Caddyfile --adapter caddyfile > /dev/null 2>&1
-      wget --server-response --output-document /dev/null "https://$SITE_ADDRESS/login" 2>&1 | tr -d "\r" |
-        awk "tolower(\$1) == \"strict-transport-security:\" { print \$2; found = 1 } END { if (!found) print \"nothing\" }"
+      # It makes its certificate after it has started, so the first tries may get no answer. No answer
+      # at all must not pass for an answer without the header.
+      for _ in $(seq 40); do
+        answer=$(wget --server-response --output-document /dev/null "https://$SITE_ADDRESS/login" 2>&1 | tr -d "\r")
+        case $answer in *HTTP/*) break ;; esac
+        sleep 0.5
+      done
+      echo "$answer" | awk "
+        /HTTP\// { answered = 1 }
+        tolower(\$1) == \"strict-transport-security:\" { held = \$2 }
+        END { print !answered ? \"no answer\" : (held ? held : \"nothing\") }"
     ' 2>/dev/null
 }
 expect 'localhost is not held to HTTPS, which would hold everything else on this computer to it' \

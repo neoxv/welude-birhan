@@ -29,7 +29,9 @@ http://{$SITE_ADDRESS} {
 		# Only the scanner needs any of these, and only on pages of our own.
 		Permissions-Policy "camera=(self), microphone=(), geolocation=()"
 		Content-Security-Policy {content_security_policy}
+		# Nobody outside has to know what the system is built with.
 		-Server
+		-X-Powered-By
 	}
 	# A name on the internet, for which the certificate comes from Let's Encrypt, is opened with HTTPS
 	# only for a year from each visit. Not `localhost`, an IP address or a name of a local network: a
