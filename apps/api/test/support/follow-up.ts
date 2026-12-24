@@ -9,6 +9,7 @@ export const FOLLOW_UP_LISTS = {
   guardians: ['records_officer', 'hr_officer'],
   probations: ['hr_officer'],
   sections: ['hr_head'],
+  'old-dates': ['hr_head'],
 } as const satisfies Record<string, readonly Role[]>;
 export type FollowUpList = keyof typeof FOLLOW_UP_LISTS;
 
@@ -27,6 +28,10 @@ export async function followUp(browser: TestClient, list: FollowUpList) {
 /** Who is on a follow-up list, by id and in order. */
 export const listed = async (browser: TestClient, list: FollowUpList): Promise<string[]> =>
   (await followUp(browser, list)).items.map(({ id }: { id: string }) => id);
+
+/** An HR Head has compared an old date with the paper. */
+export const checkOldDate = (head: TestClient, formId: string) =>
+  head.post(`/api/follow-up/old-dates/${formId}/check`);
 
 /** An officer finds that a Child with an approximate birth date is 18. */
 export const confirm18 = (officer: TestClient, personId: string) =>

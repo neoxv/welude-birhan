@@ -33,6 +33,7 @@ const onList: Record<FollowUpList, (string | null)[]> = {
   guardians: [INTERMEDIATES, YOUTH],
   probations: [YOUTH, ADULTS],
   sections: [YOUTH, ADULTS, null],
+  'old-dates': [YOUTH, ADULTS],
 };
 
 let system: TestSystem;
@@ -58,6 +59,17 @@ beforeAll(async () => {
     const guarded = { ...YONAS, family: HANA.family, sectionId };
     const { id } = await registerMember(officer, guarded, PERMANENT_FORM);
     await correctBirth(officer, id, '2011-10-01');
+  }
+  // Two whose papers are of the year before.
+  for (const [birthDate, sectionId] of [
+    ['2000-01-01', YOUTH],
+    ['1980-01-01', ADULTS],
+  ] as const) {
+    await registerMember(
+      officer,
+      { ...bornOn(YONAS, birthDate), sectionId },
+      { ...PERMANENT_FORM, filedOn: '2025-10-01' },
+    );
   }
   // Two whose father dies.
   const father = await registerMember(officer, bornOn(YONAS, '1980-01-01'), FIRST_SEMESTER);

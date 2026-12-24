@@ -341,7 +341,10 @@ export class CommitPlanner {
       }
       if (joining) {
         const { birthDate, sectionId } = checked;
-        members.push({ personId: id, member: joining.member, birthDate, sectionId, row });
+        members.push({
+          ...{ personId: id, member: joining.member, birthDate, sectionId, row },
+          wasLearner: false,
+        });
       }
     }
     return isDone;
@@ -436,7 +439,10 @@ export class CommitPlanner {
           continue;
         }
         joined.set(personId, row);
-        members.push({ personId, member: checked.member, birthDate: birthDate!, sectionId, row });
+        members.push({
+          ...{ personId, member: checked.member, birthDate: birthDate!, sectionId, row },
+          wasLearner: true,
+        });
       }
       const from = joined.get(personId);
       settled.push({

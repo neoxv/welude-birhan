@@ -109,6 +109,18 @@ export const followUpLists: readonly FollowUpList[] = [
       { label: 'followUp:sections.fitting', Cell: FittingSection, main: true },
     ],
   }),
+  list<'old-dates'>({
+    path: 'old-dates',
+    needs: 'follow_up.old_dates',
+    title: 'followUp:oldDates.title',
+    explanation: 'followUp:oldDates.explanation',
+    columns: [
+      { label: 'followUp:oldDates.dates', Cell: DatesOnRecord, main: true },
+      { label: 'followUp:oldDates.recorded', Cell: RecordedOn },
+      { label: 'followUp:oldDates.action', Cell: CheckDates },
+      section,
+    ],
+  }),
 ];
 
 /** The lists that the user may read, at least for some Sections. */
@@ -228,4 +240,56 @@ function FittingSection({ row }: { row: ListRow<'sections'> }) {
   const { t } = useTranslation();
   const sectionName = useSectionNames();
   return row.fittingSectionId ? sectionName(row.fittingSectionId) : t('followUp:sections.nothing');
+}
+
+function DatesOnRecord({ row }: { row: ListRow<'old-dates'> }) {
+  const { t } = useTranslation();
+  const { showDate } = useDates();
+  return row.forms.map(({ id, type, filedOn }) => (
+    <div key={id}>
+      {t('followUp:oldDates.date', {
+        form: t(`membership:forms.${type}`),
+        date: showDate(filedOn),
+      })}
+    </div>
+  ));
+}
+
+function RecordedOn({ row }: { row: ListRow<'old-dates'> }) {
+  const { showDate } = useDates();
+  const days = new Set(row.forms.map(({ recordedOn }) => recordedOn));
+  return [...days].map((day) => <div key={day}>{showDate(day)}</div>);
+}
+
+/** An HR Head says that a date is that on the paper. A wrong one is corrected in the profile. */
+function CheckDates({ row, onDone }: CellProps<'old-dates'>) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const confirm = useMutation({
+    mutationFn: ({ id }: { id: string; form: string }) =>
+      command('POST', `/follow-up/old-dates/${id}/check`),
+    onSuccess: (_, { form }) => {
+      onDone(t('followUp:oldDates.done', { form, name: fullName(row) }));
+      return queryClient.invalidateQueries({ queryKey: peopleKey });
+    },
+  });
+  if (row.blockedBy) return t(`followUp:oldDates.blocked.${row.blockedBy}`);
+  return (
+    <>
+      {row.forms.map(({ id, type }) => {
+        const form = t(`membership:forms.${type}`);
+        return (
+          <Button
+            key={id}
+            busy={confirm.isPending && confirm.variables.id === id}
+            aria-label={t('followUp:oldDates.confirmPerson', { form, name: fullName(row) })}
+            onClick={() => confirm.mutate({ id, form })}
+          >
+            {t('followUp:oldDates.confirm', { form })}
+          </Button>
+        );
+      })}
+      {confirm.error && <Failure error={confirm.error} />}
+    </>
+  );
 }

@@ -2,7 +2,7 @@ import amharic from '../packages/shared/locales/am/membership.json' with { type:
 import amharicPreferences from '../packages/shared/locales/am/preferences.json' with { type: 'json' };
 import { fillEssentials, fillGuardian, uniquePerson } from './support/people.ts';
 import { expect, expectAccessible, openMenu, type Page, signIn, test } from './support/test.ts';
-import { signInAs } from './support/users.ts';
+import { signInAs, signInAsHrHead } from './support/users.ts';
 
 const register = (page: Page) =>
   page.getByRole('button', { name: 'Register', exact: true }).click();
@@ -21,7 +21,7 @@ test('a child is registered with a Child Form and gets a Member Number', async (
   await page.getByLabel('Old paper ID').fill('WB/0417');
   await expectAccessible(page);
   await register(page);
-  await expect(page.getByRole('alert')).toHaveText('The Child Form is only for people under 18.');
+  await expect(page.getByRole('alert')).toContainText('only for people who were under 18');
 
   await page.getByRole('group', { name: 'Birth date' }).getByLabel('Year').fill('2008');
   await fillGuardian(page, uniquePerson('Sara'));
@@ -65,9 +65,9 @@ test('a Learner files a Temporary and then a Permanent Form, and keeps the numbe
   await submit.click();
   const which = page.getByLabel('Which Form');
   await expect(which).toBeFocused();
-  // Only the Forms for this age are offered.
+  // An adult may have filed a Child Form long ago.
   await expect(which.getByRole('option')).toHaveText([
-    ...['Choose', 'Temporary Form', 'Permanent Form', 'Honorary Form'],
+    ...['Choose', 'Child Form', 'Temporary Form', 'Permanent Form', 'Honorary Form'],
   ]);
   await which.selectOption('Temporary Form');
   await submit.click();
@@ -144,4 +144,42 @@ test('a System Administrator chooses how future Member Numbers are written', asy
     await save.click();
     await expect(page.getByRole('status')).toHaveText(/./);
   }
+});
+
+test('an old Form counts from the date on the paper, which an HR Head compares later', async ({
+  page,
+  system,
+}) => {
+  await system.setClock('2026-12-20T09:00:00Z');
+  const yonas = uniquePerson('Yonas');
+  await signInAs(page, 'records_officer');
+  await page.goto('/members/new');
+  await page.getByLabel('Form', { exact: true }).selectOption('Permanent Form');
+  await fillEssentials(page, yonas, '1990');
+  await page.getByLabel('I have seen proof that Year 2 is completed').check();
+  await page.getByLabel('The person has signed the believer declaration').check();
+  await page.getByLabel('The person has accepted the bylaws').check();
+  const paper = page.getByRole('group', { name: 'Date on the paper' });
+  await expect(paper.getByLabel('Year')).toHaveValue('2019');
+  await paper.getByLabel('Year').fill('');
+  await register(page);
+  await expect(paper).toContainText('Fill in every part of the date');
+  await paper.getByLabel('Year').fill('2017');
+  await expectAccessible(page);
+  await register(page);
+
+  await expect(page.getByRole('status')).toHaveText(/The Member Number is Y17\d{4}\.$/);
+  const main = page.getByRole('main');
+  await page.getByRole('link', { name: 'Membership' }).click();
+  await expect(main).toContainText('Regular, since 11 Tahsas 2017 E.C.');
+
+  await signInAsHrHead(page);
+  await page.goto('/follow-up/old-dates');
+  const name = Object.values(yonas).join(' ');
+  const row = page.getByRole('row', { name });
+  await expect(row).toContainText('Permanent Form: 11 Tahsas 2017 E.C.');
+  await expectAccessible(page);
+  await row.getByRole('button', { name: `Permanent Form: date is right, ${name}` }).click();
+  await expect(page.getByText(`Permanent Form of ${name}: the date is right.`)).toBeVisible();
+  await expect(row).toHaveCount(0);
 });

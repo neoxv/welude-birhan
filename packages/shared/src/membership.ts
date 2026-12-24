@@ -25,6 +25,8 @@ export type FormType = z.infer<typeof FormType>;
 const base = {
   /** The number on an old paper, by which the person can still be found. */
   oldPaperId: optional(Reference),
+  /** The date on the paper, from which it counts. Null for today. */
+  filedOn: optional(IsoDate),
 };
 
 export const ChildForm = z.object({ type: z.literal('child'), ...base });

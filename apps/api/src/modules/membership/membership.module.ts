@@ -15,6 +15,7 @@ import { MembershipController } from './membership.controller.ts';
 import { MembersOnPaper } from './members-on-paper.ts';
 import { MembershipMerge } from './membership-merge.ts';
 import { Memberships } from './memberships.ts';
+import { OldDates } from './old-dates.ts';
 import { Periods } from './periods.ts';
 import { Plans } from './plans.ts';
 import { TimelineController } from './timeline.controller.ts';
@@ -40,6 +41,7 @@ import { Timelines } from './timelines.ts';
     Timelines,
     ComingOfAge,
     FollowUp,
+    OldDates,
     MembershipMerge,
   ],
   exports: [Memberships, MembersOnPaper, MembershipMerge],

@@ -325,10 +325,11 @@ describe('a Form', () => {
     ]);
   });
 
-  test('that is imported makes nobody Regular on a day on which they had left', async () => {
+  test('that is of an earlier day makes nobody Regular on a day on which they had left', async () => {
     const id = await registerAsMemberSince(
       officer,
-      bornOn(YONAS, '2005-06-01'),
+      // Still a Child, because nobody has said on which day they turned 18.
+      bornOn(YONAS, '2005-06-01', 'year'),
       '2020-01-10',
       CHILD_FORM,
     );
@@ -348,7 +349,7 @@ describe('a Form', () => {
     expect(await commit('2026-12-04')).toEqual([201, undefined]);
   });
 
-  test('that is imported follows the same rule for its day', async () => {
+  test('that is of an earlier day follows the same rule for its day', async () => {
     const { id } = await registerMember(officer, YONAS, FIRST_SEMESTER);
     system.clock.set('2027-01-20T09:00:00Z');
     await record(head, id, await termination(head, '2027-01-05'), readmission('2027-01-10'));

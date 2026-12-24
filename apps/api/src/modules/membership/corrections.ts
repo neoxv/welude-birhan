@@ -165,7 +165,7 @@ export class Corrections {
     by: { id: string; userId: string },
   ): Promise<CorrectedFact[]> {
     const today = this.clock.today();
-    const { steps: old, plans, onRecord } = await this.#onRecord(membershipId);
+    const { steps: old, plans, onRecord, toCheck } = await this.#onRecord(membershipId);
     const corrected = this.#corrected(old, correction, person.birthDate);
     const changed = afterCorrection(onRecord, { old, corrected, plans }, person.birthDate, today);
     const isStillThere = new Set(corrected.map(({ id }) => id));
@@ -184,6 +184,8 @@ export class Corrections {
         ...evidenceIn(step.what.form),
         ...{ id: step.id, membershipId, type: step.what.form.type },
         ...{ filedOn: step.on, recordedAt: step.recordedAt },
+        // Who corrects the date has compared it with the paper.
+        isDateToCheck: correction.kind === 'form' && toCheck.has(correction.formId),
       });
     }
     await connection
@@ -324,7 +326,8 @@ export class Corrections {
       new Map(decisions.map((row) => [row.id, row])),
       this.clock.today(),
     );
-    return { ...steps, onRecord };
+    const toCheck = new Set(forms.filter((row) => row.isDateToCheck).map(({ id }) => id));
+    return { ...steps, onRecord, toCheck };
   }
 
   /** What is so today, as far as a correction can change it. */

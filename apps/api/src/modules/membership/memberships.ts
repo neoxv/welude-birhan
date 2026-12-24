@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { Access } from '@wbssms/shared/access';
-import type { IsoDate } from '@wbssms/shared/calendar';
+import { daysAfter, type IsoDate, turns18 } from '@wbssms/shared/calendar';
 import { type Form, FormType, type Membership } from '@wbssms/shared/membership';
 import { and, desc, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
 import { QueryBuilder } from 'drizzle-orm/pg-core';
@@ -27,6 +27,7 @@ import {
 } from './form-rules.ts';
 import { evidenceIn } from './evidence.ts';
 import { MemberNumbers } from './member-numbers.ts';
+import { isOldDate } from './old-dates.ts';
 import { isByAge, Periods, areByAge } from './periods.ts';
 import {
   categoryPeriod,
@@ -37,11 +38,11 @@ import {
   statusPeriod,
 } from './tables.ts';
 
-/** A Form as it is filed. Only an import may say that a completion could not be verified. */
+/** What a Form says. Only an import may say that a completion could not be verified. */
 export type FormToFile = Form extends infer F
   ? F extends { completionVerified: true }
-    ? Omit<F, 'completionVerified'> & { completionVerified: boolean }
-    : F
+    ? Omit<F, 'completionVerified' | 'filedOn'> & { completionVerified: boolean }
+    : Omit<F, 'filedOn'>
   : never;
 
 type Current = NonNullable<Awaited<ReturnType<Memberships['current']>>>;
@@ -85,20 +86,20 @@ export class Memberships {
   /**
    * Files a Form for someone on record. A Learner becomes a Member with a new number; a Child or
    * Candidate becomes Regular and keeps theirs. Everything is saved in one transaction, or nothing.
-   * `joinedOn` is for an import: the day in the past on which someone became a Member.
+   * It counts from the date on the paper, which may lie in the past.
    */
   async file(
     personId: string,
     form: FormToFile,
     access: Access,
-    { joinedOn }: { joinedOn?: IsoDate } = {},
+    filedOn: IsoDate | null = null,
   ): Promise<{ memberNumber: string }> {
     return this.database.transaction(async () => {
       // Of two officers with a Form for the same person, the second sees what the first has done.
       await this.people.lock(personId);
       const person = await this.people.requireFor(access, 'people.register', personId);
       await this.linkedPeople.requireSomeoneElse(personId, 'people.register');
-      const day = joinedOn ?? this.clock.today();
+      const day = filedOn ?? this.clock.today();
       if (day > this.clock.today()) {
         throw new ApiError(
           HttpStatus.BAD_REQUEST,
@@ -116,9 +117,13 @@ export class Memberships {
     });
   }
 
-  /** The Forms that this person may file today. */
+  /** The Forms that this person may file: one of today, or one that lay on paper until now. */
   formsFor(person: PersonOnDay): FormType[] {
-    return FormType.options.filter((type) => !objectionTo(type, person, this.clock.today()));
+    const today = this.clock.today();
+    // An adult may have been a Member since childhood.
+    const child = person.birthDate && daysAfter(turns18(person.birthDate).latest, -1);
+    const days = child && child < today ? [child, today] : [today];
+    return FormType.options.filter((type) => days.some((day) => !objectionTo(type, person, day)));
   }
 
   /**
@@ -231,16 +236,16 @@ export class Memberships {
    * turned 18 is no such change: no paper says so, and the Form takes its place.
    */
   async #requireDay({ id, status }: Current, day: IsoDate): Promise<void> {
+    const statuses = await this.periods.statuses(id);
+    const { present } = placeFor(statuses, day, this.clock.today());
     const changing: Period[][] = [
       (await this.periods.categories(id)).filter((period) => !isByAge(period)),
-      ...(status === 'probation' ? [await this.periods.statuses(id)] : []),
+      ...([status, present?.status].includes('probation') ? [statuses] : []),
     ];
     for (const periods of changing) {
       const { problem } = placeFor(periods, day, this.clock.today());
       if (problem) throw refusedDate(problem);
     }
-    // Only an import files a Form for a day in the past.
-    const { present } = placeFor(await this.periods.statuses(id), day, this.clock.today());
     if (present?.status === 'terminated') throw hasLeft();
   }
 
@@ -261,6 +266,14 @@ export class Memberships {
     const statuses = statusesFrom(form, joinedOn);
     const source = { formId, filedOn: joinedOn };
     await this.periods.setCategory(id, { category, startsOn: joinedOn }, source);
+    // Known from the birth date, as if the Form had been in the system all along.
+    const { birthDate } = person;
+    if (form.type === 'child' && birthDate?.precision === 'day') {
+      const startsOn = turns18(birthDate).latest;
+      if (startsOn <= this.clock.today()) {
+        await this.periods.setCategory(id, { category: 'candidate', startsOn }, 'age');
+      }
+    }
     await this.periods.setStatuses(id, statuses, source);
     await this.#log(person.id, formId, form, null, {
       memberNumber,
@@ -305,6 +318,7 @@ export class Memberships {
       membershipId,
       type: form.type,
       filedOn,
+      isDateToCheck: isOldDate(filedOn, this.clock.today()),
       recordedAt: this.clock.now(),
     });
     return id;

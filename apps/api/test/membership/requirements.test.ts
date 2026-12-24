@@ -107,7 +107,10 @@ test('on the 18th Ethiopian birthday the Permanent Form takes the place of the C
   expect(await attempt(CHILD_FORM)).toEqual([201, undefined]);
 
   system.clock.set('2026-12-20T21:00:00Z');
-  expect((await membershipOf(officer, id)).canFile).toEqual(['temporary', 'permanent', 'honorary']);
+  // They may have been a Child until yesterday, if the paper says so.
+  expect((await membershipOf(officer, id)).canFile).toEqual([
+    ...['child', 'temporary', 'permanent', 'honorary'],
+  ]);
   expect(await attempt(CHILD_FORM)).toEqual([400, 'membership.child_form_of_adult']);
   expect(await attempt(PERMANENT_FORM)).toEqual([201, undefined]);
 });

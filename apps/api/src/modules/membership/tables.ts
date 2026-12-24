@@ -52,6 +52,8 @@ export const form = schema.table('form', {
   bylawsAccepted: boolean('bylaws_accepted'),
   churchEducation: text('church_education'),
   decisionReference: text('decision_reference'),
+  /** Whether an HR Head still has to compare its date with the paper. See `OldDates`. */
+  isDateToCheck: boolean('is_date_to_check').notNull().default(false),
   /** The correction that set it aside, as in the tables below. Then it counts for nothing any more. */
   correctedIn: uuid('corrected_in'),
 });

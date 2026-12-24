@@ -1,6 +1,7 @@
 import { z, type ZodRawShape } from 'zod';
 import { inFieldGroup } from './access.ts';
 import { IsoDate } from './calendar.ts';
+import { FormType } from './membership.ts';
 import { PersonSummary } from './people.ts';
 
 /**
@@ -71,6 +72,17 @@ export const ProbationsEnding = listOf({
   next: AfterProbation,
 });
 export type ProbationsEnding = z.infer<typeof ProbationsEnding>;
+
+/**
+ * Members with a Form of an earlier Ethiopian year that one officer put on record alone, whoever has
+ * waited longest first. An HR Head compares the dates with the papers.
+ */
+export const OldDatesToCheck = listOf({
+  forms: z.array(z.object({ id: z.uuid(), type: FormType, filedOn: IsoDate, recordedOn: IsoDate })),
+  /** Why the user cannot check them: it is their own record, or nobody knows whether it is. */
+  blockedBy: z.enum(['own_record', 'user_unknown']).nullable(),
+});
+export type OldDatesToCheck = z.infer<typeof OldDatesToCheck>;
 
 /** Learners and Members whose age does not fit their Section today, ordered by name. */
 export const PeopleOutsideSection = listOf({

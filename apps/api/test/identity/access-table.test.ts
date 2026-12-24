@@ -35,6 +35,7 @@ const table = {
   'follow_up.guardians': '     -  x  x  -  -  -  -',
   'follow_up.probations': '    -  -  x  -  -  -  -',
   'follow_up.sections': '      -  -  -  x  -  -  -',
+  'follow_up.old_dates': '     -  -  -  x  -  -  -',
   'cards.manage': '            -  x  x  -  -  -  -',
   'programs.manage': '         -  -  x  -  -  -  -',
   'sessions.run': '            -  -  x  -  x  s  -',

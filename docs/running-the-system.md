@@ -108,7 +108,7 @@ docker compose up --detach --wait
 ## Every day and every month
 
 - **Close every Session** on the day itself. One that is still open 30 days after the end of its month is left out of the figures of the school for good. The page "Sessions" lists those that were left open.
-- **Look at "Follow-up lists"** each week: Records Officers for people who turned 18 and birth dates to review, HR Officers for Probations that end, both for children whose guardian has died, HR Heads for people whose Section does not fit.
+- **Look at "Follow-up lists"** each week: Records Officers for people who turned 18 and birth dates to review, HR Officers for Probations that end, both for children whose guardian has died, HR Heads for people whose Section does not fit and for old dates to compare with the papers.
 - **Leave the system on over midnight.** It then does what is due on the new day, such as making a Child who turned 18 a Candidate. If it was off, it catches up when it starts.
 - **Look once a week** that there is a new backup, and that there is still room on the disk.
 
@@ -116,6 +116,7 @@ Some things cannot be taken back. Tell the officers who do them:
 
 - **A decision** of the HR Head cannot be deleted. If it was wrong, record another one that puts it right. If Special Regular was recorded by mistake, the HR Head takes it back under "Correct the Membership".
 - **A Member Number** never changes, even if the year of joining was wrong and is corrected.
+- **An old paper Form** is filed with the date on the paper, not with today's date. The Member Number gets the year of that date and keeps it. If the date is of an earlier year, it appears on the list "Old dates to check" of the HR Head, who compares it with the paper. Nothing waits for that.
 - **What was copied wrongly from the papers of a Membership** can be corrected by an HR Head, with a reason, on the tab "Membership" of the profile: the old paper ID, the day of joining, since when somebody is Regular, what a Form says ("not verified" too), and a wrong Category. Nobody corrects their own. If something was recorded for a later day that would then not have been possible, such as a leave, the system says so and changes nothing.
 - **Two records that were joined** stay joined. The system asks before.
 - **An import** cannot be undone. See [Import people from Excel](#import-people-from-excel).
@@ -141,14 +142,13 @@ The rows that fit go into the register. A row that no longer fits **comes back**
 | The row is about yourself                                             | Another Records Officer enters it                                                                                    |
 | Two rows of the same person contradict each other                     | Leave out the row that is wrong, and save the other one again                                                        |
 | The guardian has died                                                 | Somebody who has died cannot be the primary guardian. Name another one                                               |
-| The person is a Learner on record, and the row needs the HR Head      | See below. Do **not** file the Form by hand: it would count from today, and give a wrong Member Number and history |
+| The person is a Learner on record, and the row needs the HR Head      | See below                                                                                                          |
 
 For a Learner whose row needs the HR Head:
 
-1. Leave the row out, and put it into a new file.
-2. Write "Active" as the Status. Leave "Status since", "Status until", the reason and the decision empty. If the Category is Special Regular, write Regular.
-3. Upload the file and enter the row. If it comes back again, their Probation would still last: write "Probation" instead of "Active".
-4. Then the HR Head records the real Status or Category in the profile.
+1. Leave the row out.
+2. File the Form by hand in the profile, under "Membership", with the **date on the paper**. If they joined with one Form and became Regular with a later one, file both, the earlier one first.
+3. Then the HR Head records the Status or Category in the profile.
 
 A row that is in the register can also say what it did **not** take over. Read these after each import:
 

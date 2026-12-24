@@ -30,6 +30,7 @@ export const Permission = z.enum([
   'follow_up.guardians',
   'follow_up.probations',
   'follow_up.sections',
+  'follow_up.old_dates',
   'cards.manage',
   'programs.manage',
   /** Set up, open, run and close Sessions, and check people in. */
@@ -105,6 +106,7 @@ export const permissionsOf: Record<Role, readonly Permission[]> = {
     'decisions.record',
     'memberships.correct',
     'follow_up.sections',
+    'follow_up.old_dates',
     'reports.view',
     'reports.view_totals',
   ],

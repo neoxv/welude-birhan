@@ -166,6 +166,8 @@ The interface is in English by default, with Amharic as an option, and dates use
 ### Added on 24 December 2026
 
 111. As an HR Head, I want to correct what was copied wrongly from the papers of a Membership, with a reason, so that a slip of the pen does not stay for ever.
+112. As a Records Officer, I want to file an old paper Form with the date on it, so that the Member Number and the history are right.
+113. As an HR Head, I want a list of old dates that one officer entered alone, so that I can compare them with the papers.
 
 ## Implementation Decisions
 
@@ -242,6 +244,13 @@ The interface is in English by default, with Amharic as an option, and dates use
 - The old values, the reason and who corrected them stay on record. HR Officers and HR Heads see them on the timeline.
 - Nobody corrects their own Membership: the rule is the same as for decisions.
 
+**The date on the paper.** A Form filed by hand counts from the date on the paper. Unless the officer changes it, that is today.
+
+- The year in the Member Number, the Probation and the day since when someone is Regular follow from this date. So does turning 18: an adult can file the Child Form of their childhood.
+- The date is never in the future, and not before what is on record for the Membership. The age that a Form needs is the age on that day.
+- A date is old if it lies in an earlier Ethiopian year than the day on which it was entered. Old dates count at once. The HR Head has a list of them: of Forms filed by hand, and of imported rows about someone who was a Learner on record already.
+- The HR Head marks each one as compared with the paper, or corrects it. Nobody marks their own, and an account that is linked to nobody marks none.
+
 ### Duplicates and merging
 
 - Matching uses the name key, birth year, and own or guardian phone. A probable match blocks saving until resolved.
@@ -261,6 +270,7 @@ Permissions combine role, scope, action and field group. The API enforces them a
 | Import | – | Upload, commit | Upload | – | – | – | – |
 | Record decisions | – | – | – | Yes | – | – | – |
 | Correct a Membership | – | – | – | Yes | – | – | – |
+| Check old dates of Forms | – | – | – | Yes | – | – | – |
 | Reasons and references of decisions | – | – | View | View | – | – | – |
 | Cards | – | Yes | Yes | – | – | – | – |
 | Programs | – | – | Yes | – | – | – | – |

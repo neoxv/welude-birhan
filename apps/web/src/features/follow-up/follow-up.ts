@@ -3,6 +3,7 @@ import {
   AgesUnlikeCategory,
   BirthDatesToReview,
   ChildrenWithoutGuardian,
+  OldDatesToCheck,
   PeopleOutsideSection,
   PeopleTurned18,
   ProbationsEnding,
@@ -18,6 +19,7 @@ const contracts = {
   guardians: ChildrenWithoutGuardian,
   probations: ProbationsEnding,
   sections: PeopleOutsideSection,
+  'old-dates': OldDatesToCheck,
 };
 export type ListPath = keyof typeof contracts;
 
@@ -28,6 +30,7 @@ interface Lists {
   guardians: ChildrenWithoutGuardian;
   probations: ProbationsEnding;
   sections: PeopleOutsideSection;
+  'old-dates': OldDatesToCheck;
 }
 export type ListRow<P extends ListPath> = Lists[P]['items'][number];
 

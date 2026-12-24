@@ -15,16 +15,18 @@ import { Explanation } from './text.ts';
 
 const [FirstSemesterForm, TransferForm] = TemporaryForm.options;
 
+const notHere = { oldPaperId: true, filedOn: true } as const;
+
 /** What a Form really says. Its day and the old paper ID are corrected by themselves. */
 export const CorrectedForm = z.discriminatedUnion('type', [
-  ChildForm.omit({ oldPaperId: true }),
+  ChildForm.omit(notHere),
   z.discriminatedUnion('basis', [
     // An import may have come without proof, which may turn up or prove wrong.
-    FirstSemesterForm.omit({ oldPaperId: true }).extend({ completionVerified: z.boolean() }),
-    TransferForm.omit({ oldPaperId: true }),
+    FirstSemesterForm.omit(notHere).extend({ completionVerified: z.boolean() }),
+    TransferForm.omit(notHere),
   ]),
-  PermanentForm.omit({ oldPaperId: true }).extend({ completionVerified: z.boolean() }),
-  HonoraryForm.omit({ oldPaperId: true }),
+  PermanentForm.omit(notHere).extend({ completionVerified: z.boolean() }),
+  HonoraryForm.omit(notHere),
 ]);
 export type CorrectedForm = z.infer<typeof CorrectedForm>;
 

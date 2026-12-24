@@ -12,8 +12,9 @@ import {
 import type { TestClient, TestResponse } from './support/client.ts';
 import { answerToCorrection } from './support/corrections.ts';
 import { decide, leave, record, signInAsHrHead, suspension } from './support/decisions.ts';
+import { checkOldDate } from './support/follow-up.ts';
 import { comparisonOf, merge } from './support/merging.ts';
-import { file, PERMANENT_FORM, registerMember } from './support/membership.ts';
+import { file, membershipOf, PERMANENT_FORM, registerMember } from './support/membership.ts';
 import { answered, HANA, register, YONAS } from './support/people.ts';
 import { check, peopleFile, tryToCommit, YONAS_ROW } from './support/spreadsheets.ts';
 import { startTestSystem, type TestSystem } from './support/system.ts';
@@ -179,6 +180,18 @@ const correctMembership: Attempt = async (user, { person }) => {
   const isCorrected = isAllowed({ status, body: { code } } as TestResponse);
   expect(isAllowed(mayLook)).toBe(isCorrected);
   return isCorrected;
+};
+const checkDate: Attempt = async (user, { newcomer, sectionId }) => {
+  const form = sectionId === CHILDREN ? { type: 'child' } : PERMANENT_FORM;
+  const old = { ...form, filedOn: '2025-10-01' };
+  const { id } = await registerMember(officer, newcomer(), old);
+  const [{ id: formId }] = (await membershipOf(officer, id)).membership.forms;
+  const list = await user.get('/api/follow-up/old-dates');
+  const isListed =
+    list.status === 200 && list.body.items.some((one: { id: string }) => one.id === id);
+  const isChecked = isAllowed(await checkOldDate(user, formId));
+  expect(isListed).toBe(isChecked);
+  return isChecked;
 };
 const seeReasons: Attempt = async (user, { person }) => {
   const response = await user.get(`/api/people/${person}/timeline`);
@@ -356,6 +369,10 @@ const meanings: Record<string, Record<string, (user: TestClient) => Promise<void
   'Correct a Membership': {
     Yes: reaches([correctMembership, 'everywhere']),
     '–': reaches([correctMembership, 'nowhere']),
+  },
+  'Check old dates of Forms': {
+    Yes: reaches([checkDate, 'everywhere']),
+    '–': reaches([checkDate, 'nowhere']),
   },
   'Reasons and references of decisions': {
     View: reaches([seeReasons, 'everywhere']),

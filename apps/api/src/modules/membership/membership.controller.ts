@@ -36,12 +36,13 @@ export class MembershipController {
   @Refuses(HttpStatus.BAD_REQUEST, 'A requirement is missing, or the Form is not for this age')
   @Refuses(HttpStatus.CONFLICT, 'Someone on record may be the same person, or no numbers are left')
   register(
-    @Body({ schema: NewMember }) { form, ...newcomer }: NewMember,
+    @Body({ schema: NewMember }) { form: filed, ...newcomer }: NewMember,
     @CurrentAccess() access: Access,
   ): Promise<RegisteredMember> {
+    const { filedOn, ...form } = filed;
     return this.duplicates.recording(async () => {
       const { id } = await this.registration.registerLearner(newcomer, access);
-      return { id, ...(await this.memberships.file(id, form, access)) };
+      return { id, ...(await this.memberships.file(id, form, access, filedOn)) };
     });
   }
 
@@ -54,10 +55,10 @@ export class MembershipController {
   @Refuses(HttpStatus.CONFLICT, 'The person cannot file this Form, or no numbers are left')
   file(
     @Param({ schema: PersonPath }) { id }: z.infer<typeof PersonPath>,
-    @Body({ schema: Form }) form: Form,
+    @Body({ schema: Form }) { filedOn, ...form }: Form,
     @CurrentAccess() access: Access,
   ): Promise<FormAccepted> {
-    return this.memberships.file(id, form, access);
+    return this.memberships.file(id, form, access, filedOn);
   }
 
   /** Shows someone's Membership and the Forms they may file. */

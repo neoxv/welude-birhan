@@ -53,7 +53,7 @@ describe('each role', () => {
 
     if (role !== 'section_head') {
       const { canFile } = await membershipOf(browser, learner);
-      expect(canFile).toEqual(files ? ['temporary', 'permanent', 'honorary'] : []);
+      expect(canFile).toEqual(files ? ['child', 'temporary', 'permanent', 'honorary'] : []);
     }
     const target = { ...(await answered(browser, HANA)), form: CHILD_FORM };
     expect((await browser.post('/api/members', target)).status).toBe(files ? 201 : 403);

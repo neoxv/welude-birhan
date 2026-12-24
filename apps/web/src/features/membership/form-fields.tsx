@@ -2,7 +2,9 @@ import { type FiledForm, FormType } from '@wbssms/shared/membership';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Draft, IsWrong } from '../../form.ts';
+import { useDates } from '../../dates.ts';
 import { CheckField } from '../../ui/check-field.tsx';
+import { DateField, type DateFieldValue } from '../../ui/date-field.tsx';
 import { SelectField } from '../../ui/select-field.tsx';
 import { TextField } from '../../ui/text-field.tsx';
 import styles from './membership.module.css';
@@ -159,9 +161,41 @@ export function FormFields({ type, prefix, isWrong, filed }: Props) {
           t('membership:fields.decisionReference'),
           t('membership:form.referenceHint'),
         )}
-      {!filed &&
-        text('oldPaperId', t('membership:fields.oldPaperId'), t('membership:form.oldPaperIdHint'))}
+      {!filed && (
+        <>
+          <PaperDate
+            name={`${prefix}filedOn`}
+            error={isWrong(`${prefix}filedOn`) ? t('membership:form.filedOnMissing') : undefined}
+          />
+          {text(
+            'oldPaperId',
+            t('membership:fields.oldPaperId'),
+            t('membership:form.oldPaperIdHint'),
+          )}
+        </>
+      )}
     </div>
+  );
+}
+
+/** The day from which the Form counts: today, unless the paper is older. */
+function PaperDate({ name, error }: { name: string; error: string | undefined }) {
+  const { t } = useTranslation();
+  const { today } = useDates();
+  const [start] = useState({ date: today, precision: 'day' as const });
+  const [value, setValue] = useState<DateFieldValue>(start);
+  return (
+    <>
+      <DateField
+        label={t('membership:form.filedOn')}
+        defaultValue={start}
+        onChange={setValue}
+        hint={t('membership:form.filedOnHint')}
+        error={error}
+      />
+      {/* A field that was emptied is found wrong. Left out, it would mean today. */}
+      <input type="hidden" name={name} value={typeof value === 'object' ? value.date : 'none'} />
+    </>
   );
 }
 

@@ -300,7 +300,7 @@
     "not_for_category": "This does not go with the Category. Correct one of them.",
     "not_for_status": "This does not go with the Status. Correct one of them.",
     "answers_disagree": "The answers about who is the same person do not go together. Look at them again.",
-    "needs_decision": "This person is a Learner on record already. Only the HR Head can record this Status or Category for them. Do not file the Form by hand, because it would count from today. Leave this row out. Upload the row in a new file with the Status Active, and nothing about since when, until when, the reason or the decision. If the Category is Special Regular, write Regular. If even such a row comes back, their Probation would still last, so write Probation. Commit it, and then let the HR Head record the Status or Category in the profile.",
+    "needs_decision": "This person is a Learner on record already. Only the HR Head can record this Status or Category for them. Leave this row out. File the Form by hand in the profile, with the date on the paper. Then let the HR Head record the Status or Category there.",
     "own_record": "This row is about you: your account is or was linked to this person. Another Records Officer has to save and commit it.",
     "rows_disagree": "Another row of the same person says something else here, or nothing. Leave out the row that is wrong, then save the other one again. If the other one is in the register already, leave this one out; if this one is right, the HR Head corrects the Membership in the profile.",
     "guardian_is_relative": "This guardian is on record as another relative of the person, such as a sister. In the profile of the person, choose $t(family:makePrimary) beside them under Family. Then save this row again.",
