@@ -24,6 +24,7 @@ import { CheckInByName } from './check-in-by-name.tsx';
 import { CloseSession } from './close-session.tsx';
 import { ClosedOn, PeopleOfClosed } from './closed-session.tsx';
 import { type PersonAt, usePersonColumns } from './columns.tsx';
+import { EnteredLater, LaterEntry } from './later-entry.tsx';
 
 /** One Session: what it is, who has come and, on its Roster, who has not. It follows by itself. */
 export function SessionPage() {
@@ -91,9 +92,10 @@ function Session({ session }: { session: SessionDetails }) {
             : t('attendance:session.neverOpened', times)}
         </p>
       )}
-      {session.state === 'open' && timing !== 'during' && (
+      {session.state === 'open' && timing !== 'during' && !session.enteredLater && (
         <p>{t('attendance:session.over', times)}</p>
       )}
+      <EnteredLater session={session} />
       <ClosedOn session={session} hasJustClosed={hasJustClosed} />
       {session.state === 'scheduled' && timing === 'during' && (
         <div className={styles.part}>
@@ -136,6 +138,7 @@ function Session({ session }: { session: SessionDetails }) {
       {takesAttendance(session) && (
         <CheckInByName sessionId={session.id} people={people.data?.items ?? []} />
       )}
+      <LaterEntry session={session} people={people.data?.items ?? []} />
       {session.state === 'open' && (
         <CloseSession session={session} onClosed={() => setHasJustClosed(true)} />
       )}

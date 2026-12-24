@@ -67,7 +67,15 @@ export class Attendees {
   ) {}
 
   /** The Session, with how many on its Roster have no record, or how it closed. */
-  async details(session: FoundSession, access: Access): Promise<SessionDetails> {
+  async details(found: FoundSession, access: Access): Promise<SessionDetails> {
+    const mayCorrect = coversProgram(access, 'attendance.correct', found.program);
+    const session = {
+      ...found,
+      enteredLater: found.enteredLater && {
+        ...found.enteredLater,
+        reason: mayCorrect ? found.enteredLater.reason : null,
+      },
+    };
     if (!session.closing) {
       const missing = (await this.everyoneAt(session, this.#rosterDay(session, access))).filter(
         ({ isExpected, record }) => isExpected && !record,
@@ -78,7 +86,7 @@ export class Attendees {
         closing: null,
       };
     }
-    const notHere = await this.#notHere(session, access);
+    const notHere = await this.#notHere(found, access);
     return {
       ...session,
       missing: session.program.sectionIds && 0,

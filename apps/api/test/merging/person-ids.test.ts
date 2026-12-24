@@ -24,6 +24,7 @@ afterAll(() => system.stop());
 const OF_SOMETHING_ELSE = new Set([
   // Accounts, whose own link to a Person moves.
   ...['attendance.correction.corrected_by', 'attendance.record.recorded_by'],
+  'attendance.session.entered_later_by',
   ...['audit.entry.actor_id', 'identity.linked_person.account_id', 'import.batch.uploaded_by'],
   ...['import.commit.committed_by', 'import.possible_duplicate.answered_by'],
   ...['people.detail_change.changed_by', 'people.spiritual_change.changed_by'],

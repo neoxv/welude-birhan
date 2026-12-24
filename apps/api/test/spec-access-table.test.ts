@@ -6,6 +6,8 @@ import {
   closeSession,
   createProgram,
   createSession,
+  enterLater,
+  enterPerson,
   findByName,
   openSession,
 } from './support/attendance.ts';
@@ -273,6 +275,20 @@ const commit = async (user: TestClient) => {
 const imports = (mayUpload: boolean, mayCommit: boolean) => async (user: TestClient) => {
   expect([await upload(user), await commit(user)]).toEqual([mayUpload, mayCommit]);
 };
+const enterPast: Attempt = async (user, { person, programId }) => {
+  // Attendance could be taken until 12 hours after it began, so until a minute after now.
+  const time = `00:${String((minutes += 1)).padStart(2, '0')}`;
+  const id = await createSession(officer, programId, { time });
+  system.clock.advance({ minutes: 60 });
+  try {
+    const mayBegin = isAllowed(await enterLater(user, id));
+    if (!mayBegin) await enterLater(officer, id);
+    expect(isAllowed(await enterPerson(user, id, person))).toBe(mayBegin);
+    return mayBegin;
+  } finally {
+    system.clock.advance({ minutes: -60 });
+  }
+};
 const saveNames = async (user: TestClient) =>
   isAllowed(await user.post('/api/reports/members/list/file', { format: 'csv' }));
 const saveTotals = async (user: TestClient) => {
@@ -390,6 +406,10 @@ const meanings: Record<string, Record<string, (user: TestClient) => Promise<void
     Yes: reaches([runSession, 'everywhere']),
     Section: reaches([runSession, 'own Section']),
     '–': reaches([runSession, 'nowhere']),
+  },
+  'Enter past attendance': {
+    Yes: reaches([enterPast, 'everywhere']),
+    '–': reaches([enterPast, 'nowhere']),
   },
   'Reports and export': {
     Yes: reports('everywhere', true, true),

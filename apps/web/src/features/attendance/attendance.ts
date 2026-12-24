@@ -1,7 +1,6 @@
 import { queryOptions } from '@tanstack/react-query';
 import {
   type Attendee,
-  FoundPeople,
   type Program,
   Programs,
   SessionDetails,
@@ -59,9 +58,6 @@ export const sessionPeopleQuery = (id: string) =>
 /** Whether people can be checked in now. */
 export const takesAttendance = ({ state, attendance }: SessionDetails) =>
   state === 'open' && attendance.timing === 'during';
-
-export const searchByName = (sessionId: string, name: string) =>
-  request(FoundPeople, 'POST', `/attendance/sessions/${sessionId}/name-search`, { name });
 
 /** Says for whom a Program is: everyone, or the names of its Sections. */
 export function useAudience(): (program: Pick<Program, 'sectionIds'>) => string {

@@ -98,3 +98,18 @@ export async function attendanceAt(browser: TestClient, sessionId: string) {
     ]),
   );
 }
+
+/** Begins to enter the attendance of a past Session from a paper list. */
+export const enterLater = (
+  officer: TestClient,
+  sessionId: string,
+  reason = 'The power was cut, so there is only a paper list',
+) => officer.post(`/api/attendance/sessions/${sessionId}/later-entry`, { reason });
+
+/** Enters someone from the paper list. */
+export const enterPerson = (
+  officer: TestClient,
+  sessionId: string,
+  personId: string,
+  status: 'present' | 'late' = 'present',
+) => officer.post(`/api/attendance/sessions/${sessionId}/later-entry/people`, { personId, status });

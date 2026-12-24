@@ -320,12 +320,13 @@ test('a Session left open is closed, corrected and locked', async ({ page, syste
   await expect(page.getByText('Add someone who came')).toHaveCount(0);
   await expectAccessible(page);
 
-  // The other one was never opened, and asks for nothing.
+  // The other one was never opened, which only an HR Officer can still do something about.
   await page.goto('/attendance/sessions?week=2026-12-21');
   await expect(page.getByRole('row', { name: new RegExp(name) })).toContainText('Not opened');
   await expect(leftOpen.getByRole('link', { name })).toHaveCount(0);
   await page.goto(`/attendance/sessions/${next}`);
-  await expect(main).toContainText('nothing more has to be done');
+  await expect(main).toContainText('an HR Officer can enter who came');
+  await expect(page.getByText('Enter the attendance later')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Close the Session' })).toHaveCount(0);
 
   // An HR Officer corrects what was missed.
@@ -427,5 +428,65 @@ test('check-in speaks Amharic', async ({ page, system }) => {
   await expectAccessible(page);
   await page.goto('/attendance/sessions/new');
   await expect(page.getByRole('heading', { name: amharic.sessions.add })).toBeVisible();
+  await expectAccessible(page);
+});
+
+test('an HR Officer enters a Session that nobody opened from a paper list', async ({
+  page,
+  system,
+}) => {
+  await system.setClock('2026-12-20T09:00:00Z');
+  const name = uniqueName('Choir');
+  await signInAs(page, 'hr_officer');
+  const { name: abel } = await register(page, 'Abel', NINETEEN);
+  const { name: yonas } = await register(page, 'Yonas', NINETEEN);
+  const { items } = await (await page.request.get('/api/sections')).json();
+  const youth = items.find((section: { name: string }) => section.name === 'Youth');
+  const program = await page.request.post('/api/attendance/programs', {
+    data: { name, sectionIds: [youth.id] },
+  });
+  const created = await page.request.post('/api/attendance/sessions', {
+    data: {
+      ...{ programId: (await program.json()).id, date: '2026-12-20', time: '09:00' },
+      location: 'Main hall',
+    },
+  });
+  const [{ id }] = (await created.json()).items;
+
+  await system.setClock('2026-12-22T09:00:00Z');
+  await page.goto(`/attendance/sessions/${id}`);
+  const main = page.getByRole('main');
+  await expect(main).toContainText('Until the end of 18 Tahsas 2019 E.C., an HR Officer can enter');
+  await page.getByText('Enter the attendance later').click();
+  await page.getByRole('button', { name: 'Begin' }).click();
+  await expect(page.getByLabel('Why it is entered later')).toBeFocused();
+  await expectAccessible(page);
+  await page.getByLabel('Why it is entered later').fill('The power was cut');
+  await page.getByRole('button', { name: 'Begin' }).click();
+  await expect(main).toContainText(
+    /Entered later by .+, since 13 Tahsas 2019 E\.C\., 12:00: The power was cut/,
+  );
+
+  const list = page.getByRole('region', { name: 'Enter from the paper list' });
+  await list.getByLabel('Name').fill(abel);
+  await list.getByRole('button', { name: 'Search' }).click();
+  await list.getByRole('button', { name: abel }).click();
+  await expect(page.getByRole('heading', { name: `How did ${abel} come?` })).toBeFocused();
+  await expectAccessible(page);
+  await list.getByRole('button', { name: 'Late', exact: true }).click();
+  await expect(list).toContainText(`${abel}: Late`);
+  await expect(page.getByRole('table', { name: 'Here', exact: true })).toContainText(
+    'By name: From the paper list',
+  );
+
+  await page.getByRole('button', { name: 'Close the Session' }).click();
+  await page.getByRole('button', { name: 'Close it' }).click();
+  await expect(main).toContainText('Closed on 13 Tahsas 2019 E.C., 12:00.');
+  await expect(main).toContainText('The power was cut');
+  const missing = page.getByRole('table', { name: 'Did not come' });
+  await expect(missing.getByRole('row', { name: yonas })).toContainText('Absent');
+  await openMenu(page);
+  await page.getByRole('radio', { name: amharicPreferences.languageName }).click();
+  await expect(main).toContainText(amharic.reasons.paper_list);
   await expectAccessible(page);
 });

@@ -27,6 +27,11 @@ export const session = attendance.table('session', {
   location: text('location').notNull(),
   openedAt: timestamp('opened_at', { withTimezone: true }),
   closedAt: timestamp('closed_at', { withTimezone: true }),
+  /** Since when, by whom and why the attendance is entered from a paper list. Null if it is not. */
+  enteredLaterAt: timestamp('entered_later_at', { withTimezone: true }),
+  enteredLaterBy: uuid('entered_later_by'),
+  enteredLaterByUsername: text('entered_later_by_username'),
+  enteredLaterReason: text('entered_later_reason'),
 });
 
 export const record = attendance.table('record', {

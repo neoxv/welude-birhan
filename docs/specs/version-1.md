@@ -168,6 +168,7 @@ The interface is in English by default, with Amharic as an option, and dates use
 111. As an HR Head, I want to correct what was copied wrongly from the papers of a Membership, with a reason, so that a slip of the pen does not stay for ever.
 112. As a Records Officer, I want to file an old paper Form with the date on it, so that the Member Number and the history are right.
 113. As an HR Head, I want a list of old dates that one officer entered alone, so that I can compare them with the papers.
+114. As an HR Officer, I want to enter the attendance of a past Session from a paper list, with a reason, so that a power cut does not leave a gap.
 
 ## Implementation Decisions
 
@@ -251,6 +252,13 @@ The interface is in English by default, with Amharic as an option, and dates use
 - A date is old if it lies in an earlier Ethiopian year than the day on which it was entered. Old dates count at once. The HR Head has a list of them: of Forms filed by hand, and of imported rows about someone who was a Learner on record already.
 - The HR Head marks each one as compared with the paper, or corrects it. Nobody marks their own, and an account that is linked to nobody marks none.
 
+**Attendance entered later.** If a Session was not opened within 12 hours after it began, or was left open, an HR Officer can enter who came from a paper list, with a reason.
+
+- This is possible until the day on which the Session would lock if it had been closed on its own day, so seven days later by default. A closed or Locked Session is never opened again. A month is stored for Auditors only after that day.
+- The officer says who came, in time or late. Then the Session is closed as usual, and everyone is judged by its own day.
+- The page of the Session shows since when and by whom it was entered later. HR Officers also see the reason. The audit log names it.
+- Nobody enters their own attendance.
+
 ### Duplicates and merging
 
 - Matching uses the name key, birth year, and own or guardian phone. A probable match blocks saving until resolved.
@@ -275,6 +283,7 @@ Permissions combine role, scope, action and field group. The API enforces them a
 | Cards | – | Yes | Yes | – | – | – | – |
 | Programs | – | – | Yes | – | – | – | – |
 | Sessions and check-in | – | – | Yes | – | Yes | Section | – |
+| Enter past attendance | – | – | Yes | – | – | – | – |
 | Reports and export | – | Yes | Yes | Yes | – | Section | Totals only |
 | Audit log | – | – | – | – | – | – | View |
 | Users and settings | Yes | – | – | – | – | – | Setting history |
