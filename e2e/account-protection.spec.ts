@@ -218,11 +218,11 @@ for (const { how, end } of [
     // Whatever the page still remembers would show while the server has not answered yet.
     let answer = () => {};
     const answered = new Promise<void>((resolve) => (answer = resolve));
-    await page.route('**/api/people?*', async (route) => {
+    await page.route('**/api/people/search', async (route) => {
       await answered;
       await route.continue();
     });
-    const asked = page.waitForRequest('**/api/people?*');
+    const asked = page.waitForRequest('**/api/people/search');
     await fillIn(page, second);
     if (page.url().endsWith('/login')) await page.waitForURL((url) => url.pathname !== '/login');
     if (!page.url().endsWith('/members')) {

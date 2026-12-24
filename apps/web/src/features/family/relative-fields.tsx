@@ -70,7 +70,7 @@ export function RelativeFields({ prefix, isWrong, asGuardian = false }: Props) {
       ) : (
         <PersonSearch
           name={`${prefix}relative.id`}
-          path="/relatives"
+          path="/relatives/search"
           answer={Relatives}
           isWrong={isWrong(`${prefix}relative.id`)}
         />

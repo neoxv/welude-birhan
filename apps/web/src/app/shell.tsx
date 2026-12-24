@@ -24,7 +24,15 @@ export function Shell() {
 
   return (
     <div className={styles.shell}>
-      <a className={styles.skip} href="#main">
+      <a
+        className={styles.skip}
+        href="#main"
+        onClick={(event) => {
+          // A page may keep something of its own behind the # of the address, such as a search.
+          event.preventDefault();
+          document.getElementById('main')!.focus();
+        }}
+      >
         {t('app:skipToContent')}
       </a>
       <header className={styles.bar}>

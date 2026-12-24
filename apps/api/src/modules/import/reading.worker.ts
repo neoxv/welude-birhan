@@ -9,15 +9,25 @@ export interface Job {
   template: Template;
 }
 export type Answer =
-  { people: PeopleSheet } | { problem: UnusableFile['problem']; fields: UnusableFile['fields'] };
+  | { people: PeopleSheet }
+  | {
+      problem: UnusableFile['problem'];
+      fields: UnusableFile['fields'];
+      /** Where reading failed for another reason than those that are foreseen, for the log. */
+      failedAt?: string;
+    };
+
+// Without the message, which could repeat what is in the file.
+Error.prepareStackTrace = (error, places) => [error.name, ...places].join('\n    at ');
 
 function read({ file, template }: Job): Answer {
   try {
     return { people: findPeople(readWorkbook(file, rowsToRead(template)), template) };
   } catch (error) {
-    // The libraries throw errors of their own, which could repeat what is in the file.
-    if (!(error instanceof UnusableFile)) return { problem: 'damaged', fields: undefined };
-    return { problem: error.problem, fields: error.fields };
+    if (error instanceof UnusableFile) return { problem: error.problem, fields: error.fields };
+    // The libraries do not say what they stumble over, so it may also be a mistake in this program.
+    const failedAt = error instanceof Error ? error.stack : undefined;
+    return { problem: 'damaged', fields: undefined, ...(failedAt && { failedAt }) };
   }
 }
 

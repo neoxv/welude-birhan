@@ -102,5 +102,7 @@ test(
     expect(last.notices).toEqual(['more_duplicates']);
     // Twenty who may be the same person. The guardian is the one of the first row, without a question.
     expect(last.duplicates).toHaveLength(21);
+    const numbers = last.duplicates.map(({ row }: { row: { number: number } }) => row.number);
+    expect(numbers).toEqual(numbers.toSorted((a: number, b: number) => a - b));
   },
 );

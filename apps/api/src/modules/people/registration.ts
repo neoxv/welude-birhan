@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { Inject, Injectable } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { Access } from '@wbssms/shared/access';
 import type { RecordedDate } from '@wbssms/shared/calendar';
-import type { NewPerson } from '@wbssms/shared/people';
+import { MAX_PHONES, type Names, type NewPerson } from '@wbssms/shared/people';
+import { eq } from 'drizzle-orm';
 import { requireAccess } from '../../platform/access.ts';
+import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
 import { AuditTrail, changesBetween } from '../audit/index.ts';
@@ -12,9 +14,15 @@ import { Duplicates } from './duplicates.ts';
 import { Family } from './family.ts';
 import { possibleBirth, sectionFor } from './newcomer-rules.ts';
 import { Newcomers } from './newcomers.ts';
-import type { PersonOnDay } from './people.ts';
+import { People, type PersonOnDay } from './people.ts';
 import type { KnownPeople } from './known-people.ts';
-import { changesOf, columnsOf, requireOfferedItems } from './person-details.ts';
+import {
+  birthDateOf,
+  changesOf,
+  columnsOf,
+  completed,
+  requireOfferedItems,
+} from './person-details.ts';
 import { SectionPeriods } from './section-periods.ts';
 import { person } from './tables.ts';
 
@@ -31,12 +39,14 @@ export class Registration {
     @Inject(Family) private readonly family: Family,
     @Inject(Newcomers) private readonly newcomers: Newcomers,
     @Inject(Duplicates) private readonly duplicates: Duplicates,
+    @Inject(People) private readonly people: People,
   ) {}
 
   /**
-   * Registers a newcomer as a Learner from today on. First come the checks that need nothing saved;
-   * then everything is saved in one transaction, a new guardian too, or nothing is. It is refused
-   * while anyone whom the newcomer or the new guardian resembles is undecided.
+   * Registers a newcomer as a Learner from today on. Everything is saved in one transaction, a new
+   * guardian too, or nothing is. It is refused while anyone whom the newcomer or the new guardian
+   * resembles is undecided. Someone who is on record for another person (`onRecordAs`) keeps their
+   * id, and all that is recorded about them.
    *
    * To register many in one transaction, ask `Duplicates.known()` once in it and pass that on.
    */
@@ -46,21 +56,49 @@ export class Registration {
     known?: KnownPeople,
   ): Promise<{ id: string }> {
     const today = this.clock.today();
-    const birthDate = possibleBirth(newcomer.personal.birthDate, today);
-    const sectionId = await this.#sectionFor(newcomer.sectionId, birthDate);
-    requireAccess(access, 'people.register', { sectionId });
-    await requireOfferedItems(this.lists, newcomer.work);
-
-    const id = randomUUID();
-    const details = columnsOf({
+    const typed = columnsOf({
       ...newcomer,
-      personal: { ...newcomer.personal, birthDate },
+      personal: {
+        ...newcomer.personal,
+        birthDate: possibleBirth(newcomer.personal.birthDate, today),
+      },
     });
     return this.duplicates.recording(async () => {
       const others = known ?? (await this.duplicates.known());
-      await this.database.connection
-        .insert(person)
-        .values({ ...details, id, learnerFrom: today, registeredAt: this.clock.now() });
+      const onRecord = newcomer.onRecordAs
+        ? await this.#onRecord(newcomer.onRecordAs, access)
+        : undefined;
+      const details = onRecord ? completed(onRecord, typed) : typed;
+      if (details.phones.length > MAX_PHONES) {
+        throw new ApiError(
+          HttpStatus.BAD_REQUEST,
+          'people.too_many_phones',
+          'With those on record there would be more than five phones',
+          [
+            {
+              path: 'contact.phones',
+              message: `must be at most ${MAX_PHONES} with those on record`,
+            },
+          ],
+        );
+      }
+      const birthDate = birthDateOf(details)!;
+      const sectionId = await this.#sectionFor(newcomer.sectionId, birthDate);
+      requireAccess(access, 'people.register', { sectionId });
+      await requireOfferedItems(this.lists, newcomer.work);
+
+      const id = onRecord?.id ?? randomUUID();
+      if (onRecord) {
+        await this.database.connection
+          .update(person)
+          .set({ ...details, learnerFrom: today })
+          .where(eq(person.id, id));
+        await this.family.requireAdultIfResponsible(id);
+      } else {
+        await this.database.connection
+          .insert(person)
+          .values({ ...details, id, learnerFrom: today, registeredAt: this.clock.now() });
+      }
       if (sectionId) await this.sectionPeriods.begin(id, sectionId, today);
       await this.audit.recordChange({
         action: 'people.learner_registered',
@@ -68,15 +106,34 @@ export class Registration {
         recordId: id,
         personId: id,
         changes: {
-          ...changesOf(details),
+          ...changesOf(details, onRecord),
           ...changesBetween(null, { sectionId }, { sensitive: 'all' }),
         },
       });
       const guardianId = await this.family.begin(id, newcomer.family, access);
-      await this.#requireDecisions(others, { ...newcomer, id, birthDate }, guardianId, access);
+      await this.#requireDecisions(
+        others,
+        newcomer,
+        { ...details, id, birthDate },
+        guardianId,
+        access,
+      );
       await this.newcomers.registered(id);
       return { id };
     });
+  }
+
+  /** What is known about someone who is on record only for another person, while nobody else changes it. */
+  async #onRecord(id: string, access: Access): Promise<typeof person.$inferSelect> {
+    await this.people.requireFor(access, 'people.register', id);
+    await this.people.lock(id);
+    const [row] = await this.database.connection.select().from(person).where(eq(person.id, id));
+    if (!row!.learnerFrom) return row!;
+    throw new ApiError(
+      HttpStatus.CONFLICT,
+      'people.already_registered',
+      'The person is a Learner or a Member already',
+    );
   }
 
   /**
@@ -102,31 +159,35 @@ export class Registration {
   /** Last of all, so that the officer is asked about duplicates only once the rest is right. */
   async #requireDecisions(
     known: KnownPeople,
-    newcomer: NewPerson & { id: string; birthDate: RecordedDate },
+    { family, notDuplicateOf }: NewPerson,
+    saved: Names & { id: string; birthDate: RecordedDate; phones: string[] },
     guardianId: string | undefined,
     access: Access,
   ): Promise<void> {
-    const relative = newcomer.family.guardian?.relative;
+    const relative = family.guardian?.relative;
     const isNew = relative?.kind === 'new';
     const guardian =
       isNew && guardianId
         ? this.family.newRelative(guardianId, relative, 'family.guardian.relative', access)
         : undefined;
-    const guardianPhones = isNew ? relative.phones : guardianId && known.get(guardianId)?.phones;
+    const guardianPhones = isNew
+      ? relative.phones
+      : guardianId
+        ? known.get(guardianId)?.phones
+        : undefined;
     await this.duplicates.requireDecisions(known, [
       {
-        id: newcomer.id,
+        id: saved.id,
         someone: {
-          ...newcomer,
-          phones: newcomer.contact.phones,
-          guardianPhones: guardianPhones || [],
+          ...saved,
+          guardianPhones: guardianPhones ?? known.get(saved.id)?.guardianPhones ?? [],
         },
-        notDuplicateOf: newcomer.notDuplicateOf,
+        notDuplicateOf,
         path: '',
         reach: this.family.reach('learner', access),
         newGuardian: guardian && {
           ...guardian,
-          isSomeoneElse: newcomer.family.guardian!.isSomeoneElse,
+          isSomeoneElse: family.guardian!.isSomeoneElse,
         },
       },
       ...(guardian ? [guardian] : []),

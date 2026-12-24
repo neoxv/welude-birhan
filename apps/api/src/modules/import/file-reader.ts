@@ -39,6 +39,7 @@ export class FileReader {
       else this.#free += 1;
     }
     if ('people' in answer) return answer.people;
+    if (answer.failedAt) this.#logger.warn(`A file could not be read. ${answer.failedAt}`);
     throw refusalOf(answer.problem, answer.fields);
   }
 

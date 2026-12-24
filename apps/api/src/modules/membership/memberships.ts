@@ -278,6 +278,7 @@ const standingOn = (day: IsoDate) =>
     .select({
       person_id: membership.personId,
       member_number: membership.memberNumber,
+      old_paper_id: membership.oldPaperId,
       category: categoryPeriod.category,
       status: statusPeriod.status,
     })

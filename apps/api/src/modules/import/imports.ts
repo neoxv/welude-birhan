@@ -214,6 +214,10 @@ export class Imports {
       };
       result.set(rowId, [...(result.get(rowId) ?? []), duplicate]);
     }
+    // Those in the register first, and then in the order of the file.
+    for (const duplicates of result.values()) {
+      duplicates.sort((a, b) => (a.row?.number ?? 0) - (b.row?.number ?? 0));
+    }
     return result;
   }
 

@@ -147,6 +147,24 @@ test('a file that cannot be kept stays out of the log', async ({ system, log }) 
   expect((await officer.get('/api/import/batches')).body.items).toEqual([]);
 });
 
+test('a file that cannot be read leaves the place in the program, and nothing from the file', async ({
+  system,
+  log,
+}) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const file = peopleFile(HANA_ROW);
+  // Within the compressed texts of the sheet, so that unpacking fails.
+  const sheet = Buffer.from(file).indexOf('xl/worksheets/sheet1.xml');
+  file.fill(0xff, sheet + 60, sheet + 90);
+
+  const { body } = await officer.upload('/api/import/batches', file, 'Gimbi.xlsx');
+  expect(body.code).toBe('import.damaged');
+
+  expect(log()).toContain('A file could not be read. Error');
+  expect(log()).toContain('workbook.ts');
+  for (const value of ['Hana', 'Gimbi']) expect(log()).not.toContain(value);
+});
+
 test('other errors are logged as they are', async ({ system, log }) => {
   expect((await system.client().get('/api/failing/own-mistake')).status).toBe(500);
 
