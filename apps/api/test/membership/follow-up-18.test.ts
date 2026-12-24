@@ -4,6 +4,7 @@ import type { TestClient } from '../support/client.ts';
 import { ExampleImportModule } from '../support/example-import.ts';
 import { confirm18, followUp, listed } from '../support/follow-up.ts';
 import { record, signInAsHrHead, termination } from '../support/decisions.ts';
+import { edit } from '../support/editing.ts';
 import {
   CHILD_FORM,
   fileForm,
@@ -152,6 +153,24 @@ test('the review names nobody’s birth date, and whoever is certainly 18 comes 
   expect(JSON.stringify(items)).not.toMatch(/birth|2009|2008|2001/);
   // Not a view of a child's personal details.
   expect(await views()).toBe(before);
+});
+
+test('once the exact birth date is found out, the daily job does the rest', async () => {
+  const id = await member(YEAR_ONLY, CHILD_FORM);
+  goTo('2027-03-01');
+  expect(await listed(officer, 'birth-dates')).toEqual([id]);
+
+  const birthDate = { date: '2009-02-10', precision: 'day' };
+  expect((await edit(officer, id, { birthDate })).status).toBe(204);
+  expect(await listed(officer, 'birth-dates')).toEqual([]);
+  expect(await listed(officer, 'turned-18')).toEqual([id]);
+  await system.runDailyJobs();
+
+  // Born on 3 Yekatit 2001, so 18 on 3 Yekatit 2019.
+  expect((await membershipOf(officer, id)).membership).toMatchObject({
+    ...{ category: 'candidate', categorySince: '2027-02-10', status: 'active' },
+  });
+  expect(await listed(officer, 'turned-18')).toEqual([id]);
 });
 
 test('an officer makes a Child a Candidate once they are certainly 18', async () => {

@@ -1,8 +1,9 @@
 import { describe, expect } from 'vitest';
 import { auditEntries } from '../support/audit.ts';
 import type { TestClient } from '../support/client.ts';
+import { edit, historyOf, openDetails } from '../support/editing.ts';
 import { familyOf, registerWithGuardian } from '../support/family.ts';
-import { PERMANENT_FORM, registerMember } from '../support/membership.ts';
+import { fileForm, PERMANENT_FORM, registerMember } from '../support/membership.ts';
 import { HANA, notDuplicates, register, SARA, YONAS } from '../support/people.ts';
 import { found } from '../support/searching.ts';
 import { ADULTS } from '../support/settings.ts';
@@ -80,6 +81,53 @@ test('what is on record stays, and only what is missing is added', async ({ syst
     personal: { placeOfBirth: 'Adama' },
     contact: { phones: ['+251933000001', '+251911000009'], address: { kebele: '12' } },
   });
+});
+
+test('what is added is in the change history, and an edit that began before is told', async ({
+  system,
+}) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const { guardian } = await registerWithGuardian(officer, HANA);
+  const save = await openDetails(officer, guardian);
+
+  await officer.post('/api/people', { ...REST, onRecordAs: guardian });
+
+  const items = await historyOf(officer, guardian);
+  expect(items).toMatchObject([
+    {
+      ...{ names: [], reason: null },
+      personal: [
+        { field: 'gender', old: null, new: 'female' },
+        { field: 'birthDate', old: null, new: REST.personal.birthDate },
+      ],
+    },
+  ]);
+  expect((await save({ gender: 'male' })).body.code).toBe('editing.changed_meanwhile');
+  expect((await edit(officer, guardian, { kebele: '7' }, null)).status).toBe(204);
+});
+
+test('someone about whom nothing was missing has no change in the history', async ({ system }) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const { guardian } = await registerWithGuardian(officer, HANA);
+  await edit(officer, guardian, REST.personal, null);
+
+  expect(await attempt(officer, { ...REST, onRecordAs: guardian })).toEqual([201, 'registered']);
+
+  expect(await historyOf(officer, guardian)).toHaveLength(1);
+});
+
+test('a view of the Forms of a guardian is logged like one of the profile', async ({ system }) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const { child, guardian } = await registerWithGuardian(officer, HANA);
+  await officer.post('/api/people', { ...REST, onRecordAs: guardian });
+  await fileForm(officer, guardian, PERMANENT_FORM);
+  const views = async () =>
+    (await auditEntries(system, 'family.guardian_viewed')).map(({ person_id }) => person_id);
+  const before = await views();
+
+  await officer.get(`/api/people/${guardian}/membership`);
+
+  expect(await views()).toEqual([...before, child]);
 });
 
 test('the phones on record and the new ones are at most five', async ({ system }) => {

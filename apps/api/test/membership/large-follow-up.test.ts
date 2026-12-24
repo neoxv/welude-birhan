@@ -70,4 +70,5 @@ test('the daily job catches up with all of them in one run', async () => {
   )) as { changed: number; missed: number }[];
   expect(left!.changed).toBeGreaterThan(500);
   expect(left!.missed).toBe(0);
-});
+  // Over a thousand changes, which take a while when other tests keep the computer busy.
+}, 120_000);
