@@ -34,7 +34,7 @@ export interface NewStatus {
 export type NewStatuses = readonly [NewStatus, ...NewStatus[]];
 
 /** What led to a period. A decision counts from the first day of what it says. */
-type Source = { formId: string; filedOn: IsoDate } | { decisionId: string };
+export type Source = { formId: string; filedOn: IsoDate } | { decisionId: string };
 
 /**
  * Which Category and Status a Membership has, and when. The database refuses two of a kind on the
@@ -166,7 +166,8 @@ function endsWithoutForm(plan: [StatusPeriod, ...StatusPeriod[]]): typeof plan {
   return [first, { ...first, id: randomUUID(), status: 'active', startsOn, probationEndsOn: null }];
 }
 
-function newPeriod(source: Source, startsOn: IsoDate) {
+/** A period that a change adds, for a calculation. */
+export function newPeriod(source: Source, startsOn: IsoDate) {
   const isForm = 'formId' in source;
   return {
     ...{ id: randomUUID(), startsOn, endsOn: null, replacedBy: null },

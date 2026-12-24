@@ -23,6 +23,7 @@ import {
   statusesAfterPermanentForm,
   statusesFrom,
 } from './form-rules.ts';
+import { evidenceIn } from './evidence.ts';
 import { MemberNumbers } from './member-numbers.ts';
 import { Periods } from './periods.ts';
 import { categoryPeriod, form as formTable, membership, statusPeriod } from './tables.ts';
@@ -314,18 +315,3 @@ type Logged = Pick<
 const logged = ({ joinedOn, oldPaperId, category, status, probationEndsOn }: Logged) => ({
   ...{ joinedOn, oldPaperId, category, status, probationEndsOn },
 });
-
-/** What a Form says, in the columns of its row. */
-function evidenceIn(form: FormToFile) {
-  const transfer = form.type === 'temporary' && form.basis === 'transfer' ? form : undefined;
-  const permanent = form.type === 'permanent' ? form : undefined;
-  return {
-    completionVerified: 'completionVerified' in form ? form.completionVerified : null,
-    formerSchool: transfer?.formerSchool ?? null,
-    letterReference: transfer?.letterReference ?? null,
-    believerDeclared: permanent?.believerDeclared ?? null,
-    bylawsAccepted: permanent?.bylawsAccepted ?? null,
-    churchEducation: permanent?.clergy?.churchEducation ?? null,
-    decisionReference: form.type === 'honorary' ? form.decisionReference : null,
-  };
-}

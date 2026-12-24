@@ -2,7 +2,7 @@ import type { Role } from '@wbssms/shared/identity';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { auditEntries } from '../support/audit.ts';
 import type { TestClient } from '../support/client.ts';
-import { check, HANA_ROW, peopleFile, YONAS_ROW } from '../support/spreadsheets.ts';
+import { check, HANA_ROW, peopleFile, tryToCommit, YONAS_ROW } from '../support/spreadsheets.ts';
 import { startTestSystem, type TestSystem } from '../support/system.ts';
 import { CHILDREN, signInWith } from '../support/users.ts';
 
@@ -27,10 +27,11 @@ async function tryAll(browser: TestClient) {
     await browser.get(`/api/import/batches/${batchId}`),
     await browser.get(`/api/import/batches/${batchId}/rows`),
     await browser.get(`/api/import/batches/${batchId}/file`),
+    await browser.get(`/api/import/batches/${batchId}/rows/2/comparison`),
   ];
   return answers.map(({ status }) => status);
 }
-const ALLOWED = [200, 201, 200, 200, 200, 200];
+const ALLOWED = [200, 201, 200, 200, 200, 200, 200];
 
 test.each<{ role: Role; allowed: boolean }>([
   { role: 'system_administrator', allowed: false },
@@ -46,19 +47,70 @@ test.each<{ role: Role; allowed: boolean }>([
     ...(role === 'section_head' && { sectionId: CHILDREN }),
   });
 
-  expect(await tryAll(browser)).toEqual(allowed ? ALLOWED : Array(6).fill(403));
+  expect(await tryAll(browser)).toEqual(allowed ? ALLOWED : Array(ALLOWED.length).fill(403));
 });
 
 test.each<Role>(['records_officer', 'hr_officer'])(
   '%s of one Section cannot import, for a file has people of all Sections',
   async (role) => {
     const browser = await signInWith(system, { role, sectionId: CHILDREN });
-    expect(await tryAll(browser)).toEqual(Array(6).fill(403));
+    expect(await tryAll(browser)).toEqual(Array(ALLOWED.length).fill(403));
   },
 );
 
+/** What decides who enters the register. The row that is asked for has errors, so nothing changes. */
+async function tryToDecide(browser: TestClient) {
+  const answers = [
+    await browser.put(`/api/import/batches/${batchId}/rows/3/decision`, {
+      ...{ leaveOut: true, answers: [] },
+    }),
+    await tryToCommit(browser, batchId, [3]),
+  ];
+  return answers.map(({ status }) => status);
+}
+
+test.each<Role>([
+  'system_administrator',
+  'hr_officer',
+  'hr_head',
+  'attendance_operator',
+  'section_head',
+  'auditor',
+])('%s decides nothing and commits nothing', async (role) => {
+  const browser = await signInWith(system, {
+    role,
+    ...(role === 'section_head' && { sectionId: CHILDREN }),
+  });
+  expect(await tryToDecide(browser)).toEqual([403, 403]);
+});
+
+test('a Records Officer decides and commits, unless they are limited to a Section', async () => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  expect(await tryToDecide(officer)).toEqual([409, 201]);
+  const limited = await signInWith(system, { role: 'records_officer', sectionId: CHILDREN });
+  expect(await tryToDecide(limited)).toEqual([403, 403]);
+});
+
+test.each<{ role: Role; status: number }>([
+  { role: 'system_administrator', status: 403 },
+  { role: 'records_officer', status: 200 },
+  { role: 'hr_officer', status: 200 },
+  { role: 'hr_head', status: 403 },
+  { role: 'attendance_operator', status: 403 },
+  { role: 'section_head', status: 403 },
+  { role: 'auditor', status: 200 },
+])('$role asks where a person came from: $status', async ({ role, status }) => {
+  const browser = await signInWith(system, {
+    role,
+    ...(role === 'section_head' && { sectionId: CHILDREN }),
+  });
+  const answer = await browser.get(`/api/import/origins/${crypto.randomUUID()}`);
+  expect(answer.status).toBe(status);
+});
+
 test('nobody who has not signed in gets anywhere', async () => {
-  expect(await tryAll(system.client())).toEqual(Array(6).fill(401));
+  expect(await tryAll(system.client())).toEqual(Array(ALLOWED.length).fill(401));
+  expect(await tryToDecide(system.client())).toEqual([401, 401]);
 });
 
 test('a file that is refused for who sends it is not even read', async () => {
@@ -111,7 +163,8 @@ test('the list says who uploaded a file, when and under which name', async () =>
     fileName: 'Section A (2).xlsx',
     uploadedAt: '2026-12-21T09:00:00.000Z',
     uploadedBy: username,
-    counts: { rows: 2, error: 1, duplicate: 0, ready: 1 },
+    counts: { rows: 2, error: 1, duplicate: 0, ready: 1, leftOut: 0, committed: 0 },
+    commits: [],
     exampleRows: [],
     absentColumns: [],
   });

@@ -114,12 +114,56 @@
     "guardian": "The guardian is the same as in row {{row}}: {{name}}."
   },
   "fields": {
-    "rows": "Rows"
+    "rows": "Rows",
+    "registered": "Registered",
+    "onRecord": "On record already",
+    "guardians": "Guardians recorded with them",
+    "import": "Import",
+    "row": "Row",
+    "guardian": "Guardian",
+    "consent": "Consent",
+    "decision": "Decisions",
+    "givenName": "$t(people:fields.givenName)",
+    "fatherName": "$t(people:fields.fatherName)",
+    "grandfatherName": "$t(people:fields.grandfatherName)",
+    "sectionId": "$t(people:fields.sectionId)",
+    "gender": "$t(people:fields.gender)",
+    "birthDate": "$t(people:fields.birthDate)",
+    "birthDatePrecision": "$t(people:fields.birthDatePrecision)",
+    "baptismalName": "$t(people:fields.baptismalName)",
+    "placeOfBirth": "$t(people:fields.placeOfBirth)",
+    "phones": "$t(people:fields.phones)",
+    "subCity": "$t(people:fields.subCity)",
+    "woreda": "$t(people:fields.woreda)",
+    "kebele": "$t(people:fields.kebele)",
+    "houseNumber": "$t(people:fields.houseNumber)",
+    "landmark": "$t(people:fields.landmark)",
+    "emergencyName": "$t(people:fields.emergencyName)",
+    "emergencyPhone": "$t(people:fields.emergencyPhone)",
+    "educationLevelId": "$t(people:fields.educationLevelId)",
+    "fieldOfStudy": "$t(people:fields.fieldOfStudy)",
+    "occupationId": "$t(people:fields.occupationId)",
+    "employmentId": "$t(people:fields.employmentId)",
+    "skillIds": "$t(people:fields.skillIds)",
+    "memberNumber": "$t(membership:fields.memberNumber)",
+    "joinedOn": "$t(membership:fields.joinedOn)",
+    "oldPaperId": "$t(membership:fields.oldPaperId)",
+    "category": "$t(membership:fields.category)",
+    "status": "$t(membership:fields.status)"
   },
   "audit": {
     "file_checked": "Import file checked",
     "rows_viewed": "Rows of an import viewed",
-    "file_downloaded": "Original file of an import downloaded"
+    "file_downloaded": "Original file of an import downloaded",
+    "rows_committed": "Rows of an import committed",
+    "person_added": "Person imported",
+    "membership_added": "Membership imported",
+    "guardian_added": "Guardian imported",
+    "guardian_named": "Named as a guardian by an import",
+    "row_decided": "Possible duplicates of a row decided",
+    "row_left_out": "Row of an import left out",
+    "row_compared": "Row of an import compared with similar people",
+    "person_compared": "Compared with a row of an import"
   },
   "records": {
     "batch": "Import"
@@ -161,7 +205,15 @@
     "date_and_age": "Fill in the birth date or the estimated age, not both.",
     "only_for_members": "This is only for Members. Choose a Category or leave this empty.",
     "not_for_category": "This does not go with the Category. Correct one of them.",
-    "not_for_status": "This does not go with the Status. Correct one of them."
+    "not_for_status": "This does not go with the Status. Correct one of them.",
+    "answers_disagree": "The answers about who is the same person do not go together. Look at them again.",
+    "needs_decision": "This person is a Learner on record already. Only the HR Head can record this Status or Category for them. Leave the row out, file the Form in the profile, and let the HR Head record the rest.",
+    "already_committed": "This row is in the register already, so nothing about it can change here.",
+    "row_wrong": "This row has errors. Correct it in the spreadsheet and upload it again.",
+    "row_not_found": "There is no such row in this file.",
+    "no_such_question": "This row has changed in the meantime. Load the page again.",
+    "own_guardian": "Nobody can be their own guardian.",
+    "same_as_two": "Nobody can be the same as two people in the register. If those two are one person, resolve that under Duplicates first."
   },
   "columns": {
     "givenName": {

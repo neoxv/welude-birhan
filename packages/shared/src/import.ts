@@ -1,6 +1,8 @@
 import { z } from 'zod';
+import { RecordedDate } from './calendar.ts';
 import { DuplicateReason } from './duplicates.ts';
-import { MissingDetail, PersonSummary } from './people.ts';
+import { Gender, MissingDetail, Names, PersonSummary } from './people.ts';
+import { Standing } from './standing.ts';
 
 /** The largest file that is taken, and the most people in it. */
 export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
@@ -113,13 +115,18 @@ export const ImportNotice = z.enum([
 export type ImportNotice = z.infer<typeof ImportNotice>;
 
 /**
- * `error` if anything is wrong, `duplicate` if the person or the guardian may be somebody else in the
- * register or the file, and otherwise `ready`. Each row counts once, in this order.
+ * `error` if anything is wrong, `duplicate` as long as an officer has to say whether the person or the
+ * guardian is somebody else in the register or the file, and otherwise `ready`. Each row counts once,
+ * in this order. An officer can leave a row out. Once a row is committed, nothing about it changes.
  */
-export const ImportRowState = z.enum(['error', 'duplicate', 'ready']);
+export const ImportRowState = z.enum(['error', 'duplicate', 'ready', 'left_out', 'committed']);
 export type ImportRowState = z.infer<typeof ImportRowState>;
 
 const About = z.enum(['person', 'guardian']);
+
+/** Whether two people who resemble each other are the same. */
+export const SameOrOther = z.enum(['same', 'other']);
+export type SameOrOther = z.infer<typeof SameOrOther>;
 
 export const ImportDuplicate = z.object({
   id: z.uuid(),
@@ -134,8 +141,16 @@ export const ImportDuplicate = z.object({
   /** Whom they resemble: someone in the register, or else in an earlier row of the file. */
   person: PersonSummary.nullable(),
   row: z.object({ number: z.int(), as: About, name: z.string() }).nullable(),
+  /** What an officer decided. Null as long as nobody did, and where there is no question. */
+  answer: SameOrOther.nullable(),
+  /** False for someone who is named as their own guardian: that cannot be meant. */
+  canBeSame: z.boolean(),
 });
 export type ImportDuplicate = z.infer<typeof ImportDuplicate>;
+
+/** Whether a commit registered the person of a row, or they were on record already. */
+export const ImportOutcome = z.enum(['registered', 'on_record']);
+export type ImportOutcome = z.infer<typeof ImportOutcome>;
 
 export const ImportRow = z.object({
   id: z.uuid(),
@@ -149,8 +164,25 @@ export const ImportRow = z.object({
   /** What would make the profile incomplete. Empty for a row with errors. */
   missing: z.array(MissingDetail),
   duplicates: z.array(ImportDuplicate),
+  /** Who it is in the register, once it is committed, and whether that registered them. */
+  committed: z.object({ personId: z.uuid(), outcome: ImportOutcome }).nullable(),
 });
 export type ImportRow = z.infer<typeof ImportRow>;
+
+/** Rows that entered the register together. */
+export const ImportCommit = z.object({
+  id: z.uuid(),
+  committedAt: z.iso.datetime(),
+  /** The username. */
+  committedBy: z.string(),
+  rows: z.int(),
+  /** How many of them were registered, and how many had been before. */
+  registered: z.int(),
+  onRecord: z.int(),
+  /** Guardians who were recorded with them, and were not on record. */
+  guardians: z.int(),
+});
+export type ImportCommit = z.infer<typeof ImportCommit>;
 
 export const ImportBatch = z.object({
   id: z.uuid(),
@@ -158,13 +190,26 @@ export const ImportBatch = z.object({
   uploadedAt: z.iso.datetime(),
   /** The username. */
   uploadedBy: z.string(),
-  counts: z.object({ rows: z.int(), error: z.int(), duplicate: z.int(), ready: z.int() }),
+  counts: z.object({
+    rows: z.int(),
+    error: z.int(),
+    duplicate: z.int(),
+    ready: z.int(),
+    leftOut: z.int(),
+    committed: z.int(),
+  }),
+  /** The latest first. */
+  commits: z.array(ImportCommit),
   /** Rows with the example of the template, which were left out. */
   exampleRows: z.array(z.int()),
   /** Columns that are not in the file, and so count as empty. */
   absentColumns: z.array(ImportColumn),
 });
 export type ImportBatch = z.infer<typeof ImportBatch>;
+
+/** One file, with the numbers of the rows that can be committed now. */
+export const OpenedImportBatch = ImportBatch.extend({ readyRows: z.array(z.int()) });
+export type OpenedImportBatch = z.infer<typeof OpenedImportBatch>;
 
 /** The latest first. */
 export const ImportBatches = z.object({ items: z.array(ImportBatch) });
@@ -183,6 +228,69 @@ export const ImportRows = z.object({
   pageSize: z.int(),
 });
 export type ImportRows = z.infer<typeof ImportRows>;
+
+/** What an officer decides about a row, all of it at once. It can change until the row is committed. */
+export const ImportRowDecision = z.object({
+  /** The row does not enter the register, now or later. */
+  leaveOut: z.boolean(),
+  /** About those whom the row resembles, by the id of the question. The others stay undecided. */
+  answers: z.array(z.object({ id: z.uuid(), answer: SameOrOther })).max(100),
+});
+export type ImportRowDecision = z.infer<typeof ImportRowDecision>;
+
+/** The numbers of the rows that shall enter the register, all of them together or none. */
+export const ImportCommitRequest = z.object({
+  rows: z.array(z.int().positive()).min(1).max(MAX_IMPORT_ROWS),
+});
+export type ImportCommitRequest = z.infer<typeof ImportCommitRequest>;
+
+export const ImportCommitted = z.object({
+  /** Null if none of the rows entered the register. */
+  commit: ImportCommit.nullable(),
+  /** How many of the rows were committed before, such as by the same request. */
+  before: z.int(),
+  /**
+   * Rows that did not enter the register, by their number, with their state now. A row that is still
+   * `ready` is the same person as another row, which has to be committed first or together with it.
+   */
+  waiting: z.array(z.object({ number: z.int(), state: ImportRowState })),
+});
+export type ImportCommitted = z.infer<typeof ImportCommitted>;
+
+/** Someone in a row or in the register, to be compared with another. */
+const Compared = Names.extend({
+  gender: Gender.nullable(),
+  birthDate: RecordedDate.nullable(),
+  phones: z.array(z.string()),
+  sectionId: z.uuid().nullable(),
+  ...Standing.shape,
+});
+export type Compared = z.infer<typeof Compared>;
+
+/** A row beside everyone in the register or in the file whom it resembles. */
+export const ImportComparison = z.object({
+  person: Compared,
+  guardian: Compared.nullable(),
+  /** By the ids of the questions. */
+  others: z.array(Compared.extend({ id: z.uuid() })),
+});
+export type ImportComparison = z.infer<typeof ImportComparison>;
+
+/** The rows of files in which a person came into the register, or as whose guardian. */
+export const ImportOrigins = z.object({
+  items: z.array(
+    z.object({
+      batchId: z.uuid(),
+      fileName: z.string(),
+      row: z.int(),
+      as: About,
+      outcome: ImportOutcome,
+      committedAt: z.iso.datetime(),
+      committedBy: z.string(),
+    }),
+  ),
+});
+export type ImportOrigins = z.infer<typeof ImportOrigins>;
 
 /** What is wrong with a heading. In a refusal, `path` is the letter of the column or its id. */
 export const HeadingProblem = z.enum(['unknown', 'twice', 'missing']);

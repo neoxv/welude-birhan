@@ -7,6 +7,7 @@ import { DecisionsController } from './decisions.controller.ts';
 import { Decisions } from './decisions.ts';
 import { MemberNumbers } from './member-numbers.ts';
 import { MembershipController } from './membership.controller.ts';
+import { MembersOnPaper } from './members-on-paper.ts';
 import { Memberships } from './memberships.ts';
 import { Periods } from './periods.ts';
 import { Plans } from './plans.ts';
@@ -16,7 +17,7 @@ import { Timelines } from './timelines.ts';
 @Module({
   imports: [CardsModule, IdentityModule, PeopleModule, SettingsModule],
   controllers: [MembershipController, DecisionsController, TimelineController],
-  providers: [Memberships, MemberNumbers, Periods, Plans, Decisions, Timelines],
-  exports: [Memberships],
+  providers: [Memberships, MembersOnPaper, MemberNumbers, Periods, Plans, Decisions, Timelines],
+  exports: [Memberships, MembersOnPaper],
 })
 export class MembershipModule {}

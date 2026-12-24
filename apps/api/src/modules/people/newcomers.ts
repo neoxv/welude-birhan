@@ -1,7 +1,11 @@
 import { Injectable } from '@nestjs/common';
 
-/** What has to be done for someone who has just been registered. */
-type Work = (personId: string) => Promise<void>;
+/** What has to be done for people who have just been registered. */
+type Work = (personIds: readonly string[], options: Options) => Promise<void>;
+interface Options {
+  /** False if the caller says in the entry of each person that this was done for them too. */
+  isLogged: boolean;
+}
 
 /**
  * Lets other modules take part in the registration of a person. Those that depend on this one, such
@@ -16,8 +20,8 @@ export class Newcomers {
     this.#work.push(work);
   }
 
-  /** Call it at the end of any transaction that makes someone a Learner. */
-  async registered(personId: string): Promise<void> {
-    for (const work of this.#work) await work(personId);
+  /** Call it at the end of any transaction that makes people Learners. */
+  async registered(personIds: readonly string[], options = { isLogged: true }): Promise<void> {
+    for (const work of this.#work) await work(personIds, options);
   }
 }

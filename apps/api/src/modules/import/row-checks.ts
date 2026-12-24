@@ -23,14 +23,14 @@ export type CheckedRow = Omit<typeof rowTable.$inferInsert, 'batchId'>;
 export type FoundDuplicate = typeof possibleDuplicate.$inferInsert;
 
 /** Where a problem that the register found is in the file. The register names what a request has. */
-const columnOf: Record<string, ImportColumn> = {
+export const columnOf: Record<string, ImportColumn> = {
   'personal.birthDate': 'birthDate',
   'contact.phones.0': 'phone',
   'family.guardian': 'guardianGivenName',
   'family.consent.givenOn': 'consentDate',
   sectionId: 'section',
 };
-const columnOfMember: Partial<Record<keyof ExistingMember, ImportColumn>> = {
+export const columnOfMember: Partial<Record<keyof ExistingMember, ImportColumn>> = {
   joinedOn: 'yearJoined',
 };
 
@@ -41,7 +41,7 @@ const MILLISECONDS_AT_ONCE = 15;
  * How many people a row lists as possibly the same. A row that was copied down a whole column
  * resembles thousands, which nobody could read and no memory could hold.
  */
-const MOST_ALIKE = 20;
+export const MOST_ALIKE = 20;
 
 /** Checks each row by the rules of the register, and compares it with everyone there and in the file. */
 @Injectable()
@@ -147,13 +147,13 @@ const isUnverified = ({ category, completionVerified, formerSchool }: ExistingMe
     : category === 'regular' || category === 'special_regular');
 
 /** By the columns of the template, from left to right. */
-const inOrder = (problems: readonly ImportProblem[]): ImportProblem[] =>
+export const inOrder = (problems: readonly ImportProblem[]): ImportProblem[] =>
   problems.toSorted((a, b) => place(a) - place(b));
 const place = ({ column }: ImportProblem) =>
   column === null ? -1 : ImportColumn.options.indexOf(column);
 
 /** Lets other work go on whenever some time has passed since it last could. */
-function pauses(): () => Promise<void> {
+export function pauses(): () => Promise<void> {
   let last = performance.now();
   return async () => {
     if (performance.now() - last < MILLISECONDS_AT_ONCE) return;

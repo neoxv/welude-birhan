@@ -94,7 +94,14 @@ test(
 
     console.info(`${ROWS} rows with the same person took ${Math.round(took)} ms`);
     expect(took).toBeLessThan(WITHIN_SECONDS * 1_000);
-    expect(batch.counts).toEqual({ rows: ROWS, error: 0, duplicate: ROWS - 1, ready: 1 });
+    expect(batch.counts).toEqual({
+      rows: ROWS,
+      error: 0,
+      duplicate: ROWS - 1,
+      ready: 1,
+      leftOut: 0,
+      committed: 0,
+    });
     const { body } = await officer.get(`/api/import/batches/${batch.id}/rows?state=duplicate`);
     const [second] = body.items;
     expect(second).toMatchObject({ number: 3, notices: [] });

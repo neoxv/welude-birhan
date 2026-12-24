@@ -29,6 +29,8 @@ test('someone typed twice is marked in the later row', async ({ system }) => {
       id: expect.any(String),
       about: 'person',
       isSame: false,
+      answer: null,
+      canBeSame: true,
       reasons: ['same_names', 'birth_date', 'phone'],
       person: null,
       row: { number: 2, as: 'person', name: 'Yonas Tesfaye Bekele' },
