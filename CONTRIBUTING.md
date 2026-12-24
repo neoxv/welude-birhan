@@ -57,6 +57,7 @@ Copy `identity/session.controller.ts`. In short:
 - Take input with `@Body({ schema })`, `@Query({ schema })` or `@Param({ schema })`. Describe the answer with `@Returns(schema)` or `@ReturnsNothing()`, and refusals with `@Refuses(...)`. This validates, publishes the OpenAPI description, and removes every field that the schema does not have. Answer with an object such as `{ items: [...] }`, not a bare array.
 - For text that a request brings, use `TypedText` or `EnglishText` from `@wbssms/shared/text`, not `z.string()`. They refuse invisible characters, some of which the database cannot take. `IsoDate` refuses years that nobody can mean.
 - Browsers keep no answer: every one says `Cache-Control: no-store`.
+- A route whose answer takes long injects `CurrentRequest` from `platform/current-request.ts`: `left` is aborted once the user has gone, and `admitAgain()` tells what the user may do by now, or refuses. No import into your Nest module is needed.
 - Refuse with `new ApiError(status, 'area.reason', 'for developers')`. The user reads the text at `area:errors.reason`; a missing one fails `test:web`.
 - Inject with an explicit token: `@Inject(Accounts) private readonly accounts: Accounts`. Without it Nest cannot tell what to inject, because no type metadata is emitted.
 
@@ -349,7 +350,11 @@ await this.memberships.file(personId, form, access, { joinedOn }); // for an imp
 - `MemberNumbers.issue` locks the count of a letter and year until the transaction ends, so registrations with the same letter wait for each other. Call it late and do nothing slow after it. Whoever issues many in one transaction locks the people first and goes by letter and year, or two such transactions can block each other.
 - When a count is used up, `issue` refuses with `membership.numbers_used_up` until more digits are allowed.
 
-**Turning 18.** `ComingOfAge` makes a Child a Candidate as a daily job, from the 18th Ethiopian birthday on, and leaves the Status alone. It leaves out whoever is Terminated; someone readmitted later is a Candidate from the day of coming back. It never changes someone whose birth date is approximate. The source of the new Category is `'age'`: no Form and no decision, which is how the timeline knows. What is planned for later stays planned. Whoever corrects a birth date or imports a Child has nothing to call: the next run finds them. It never makes a Candidate a Child again; if the birth date turns out to be later, they are on the list of ages.
+**Turning 18.** `ComingOfAge` makes a Child a Candidate as a daily job, from the 18th Ethiopian birthday on, and leaves the Status alone. It leaves out whoever is Terminated; someone readmitted later is a Candidate from the day of coming back. A termination or a return that is still to come changes nothing: until then the person is here. It never changes someone whose birth date is approximate. The source of the new Category is `'age'`: no Form and no decision, which is how the timeline knows. What is planned for later stays planned. Whoever corrects a birth date or imports a Child has nothing to call: the next run finds them. It never makes a Candidate a Child again; if the birth date turns out to be later, they are on the list of ages.
+
+No paper says that someone turned 18, so the change does not stop a Termination from before it, which may reach the school later. Such a Termination takes the place of the change (`undoComingOfAge`), and HR Officers and HR Heads still see the change on the timeline. If the person is readmitted, they become a Candidate again by the same rules.
+
+The Category on the day of a readmission decides what follows a Probation with a last day. Someone who had left as a Child is still one on that day, even if they are 18 by now. So they become Active after the last day by themselves, although the job makes them a Candidate meanwhile, while someone who had left as a Candidate stays on Probation until the Permanent Form. Both are on the list "Turned 18" until then.
 
 **The follow-up lists** in `follow-up.ts` are worked out for today whenever they are asked for. Each has a permission of its own, `follow_up.…`, for the roles that act on it. To show one to another role, add the permission to that role in `access.ts`; the menu, the page and the home page follow.
 
@@ -375,7 +380,7 @@ An HR Head records what was decided on paper with `POST /api/people/:id/decision
 - Not before a change of the same kind that has begun, because that one was decided on what was so then. The day of that change itself is possible: the change then covers no day, but stays on record.
 - A change that is still to come gives way for good to one for an earlier day. The page says so first.
 - What follows by itself, such as Active after a leave, is part of the same change. So an early return, or a suspension during a leave, replaces both. After the suspension the leave does not go on; it can be recorded again.
-- Status and Category do not wait for each other, because paper arrives late: a leave can be recorded from before a later Form. But a Termination cannot be from before the last change of Category, and no Form makes anyone Regular on a day on which they are Terminated.
+- Status and Category do not wait for each other, because paper arrives late: a leave can be recorded from before a later Form. But a Termination cannot be from before the last change of Category that a Form or a decision led to, and no Form makes anyone Regular on a day on which they are Terminated.
 - Attendance has no say. Someone who is Terminated from last month may have been recorded as Present since. No decision alters what is recorded about a Session.
 - A Form filed for an existing Member, also by an import, follows the same rule. It is a change of the day on which it is filed, even if Active follows only when a fixed Probation is over. It leaves what is planned for later as it is.
 
@@ -433,7 +438,11 @@ return this.reportFiles.make(
 ```
 
 - **Tables**: a `PeopleTable` takes the person as on the day of the report, and writes the name and Member Number itself. `ReportFiles` requires `reports.view` in the Section of that day for each person, and `personal_details.view` in the Section of today for each row with `isDetailed`. A `CountTable` is not checked, so **never name a person in it**, nor in `about`. Someone with `reports.view_totals` alone gets only files that name nobody.
-- **Read inside the function**, not before: at most two files are made at once, and the others wait without holding thousands of people in memory.
+- **Read inside the function**, not before: only a few files are made at once, and the others wait without holding thousands of people in memory. That is one file on a computer with fewer than four processors, and otherwise two (`turns.ts`). The next turn goes to the user who had none for the longest time.
+- **The file is made in a worker thread** (`make-file.ts`), so that drawing thousands of rows holds up nobody else. What the function gives must therefore be plain data, without functions or classes. It is stopped if it takes a minute or too much memory.
+- **While a file is on its way**, things may change, so `ReportFiles` looks again when its turn comes and just before it is given out. Someone who is not signed in any more, or lost anything that they could do when they asked, gets no file: a file that is being made at that moment is thrown away. Once it is being sent, it is given out. So `make` needs a request behind it, and the function may go by the `access` with which the request began.
+- **One user** has one file made at a time and at most three more waiting; the next is refused with `reports.too_many_files`. A test that asks for more at once needs several users.
+- **Whoever leaves** before the file is given out, such as by closing the page, leaves the line at once, and a file that is being made is stopped. The log then has `reports.export_stopped` with the report, format, day and filters, and neither an export nor views. A file whose sending has begun stays logged as exported, because nobody can tell how much of it arrived.
 - **The log** has `reports.exported` with the report, its format, day, rows and filters. A typed text is logged only as `searchedText`, because it may be a name or a phone, and a Category or Status as `SENSITIVE`: the entry tells that the filter was used, and its value is stored nowhere. Personal details are logged as a view of each child too. A new report needs a text at `reports:names.<report>`, and a new filter one at `reports:fields`.
 - **Text that a spreadsheet would run as a formula** gets a `'` in front in CSV. In Excel each cell is written as text or as a number, so nothing is needed. Write phones with `shownPhone`.
 
@@ -444,7 +453,34 @@ return this.reportFiles.make(
 - **After a move**, the head of the Section before still finds the person on the days before it, without personal details. Their gender is counted as "In another Section now".
 - **An Auditor** gets the totals of the whole school (`/api/reports/school/totals`) with no filter except the day. With filters, a total of one or none would answer a question about a person, such as whether the holder of a Member Number is suspended. Keep it so in other reports for Auditors.
 
-`npm run test:api -- large-report` measures files with 5,000 people, also several at once, and the memory that they hold.
+`npm run test:api -- large-report` measures files with 5,000 people, how long others wait meanwhile, and the memory that many reports hold.
+
+### Attendance reports
+
+`AttendanceFigures` in the attendance module counts, and is the only place that does. The person's history, the reports and the files all ask it, and a report that counts attendance must do so too. `attendance-agrees.test.ts` compares every one of them, and the pages of the Sessions, with a plain count of random data. `npm run test:api -- large-attendance` measures them with 5,000 people and three years of Sundays while cards are scanned.
+
+**The rate** is `attendanceRate`: Present and Late, divided by Present, Late and Absent, in whole percent. Nothing else may work it out.
+
+| Case                                               | What counts                                                                                                                                                  |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Late                                               | Came                                                                                                                                                         |
+| Excused                                            | In neither half, so it changes no rate. It is shown as a number of its own                                                                                   |
+| Nothing but Excused, or nothing at all             | No rate (`null`, shown as No data), which is not 0%                                                                                                          |
+| Not expected, such as at an open Program           | `visits` if they came, and no part in the rate                                                                                                               |
+| Session scheduled, never opened or still open      | Not counted                                                                                                                                                  |
+| Closed or locked Session                           | On the day in Addis Ababa on which it begins, also if it goes on after midnight                                                                              |
+| Corrected record                                   | As it is now                                                                                                                                                 |
+| Record without a status                            | Not counted: the person was not expected and did not come, or the record belonged to someone who was merged into another                                     |
+| Joined, left, moved or went On Leave in the period | Each record keeps whether the person was expected, and in what Section, from the closing or the last correction. A decision recorded later changes no report |
+
+**Absent in a row** (`missedInARow`) is how often someone was Absent since they last came _as expected_, by the end of the period and over all Programs in the report. Excused neither counts nor ends it, and a visit does not end it. Whoever was expected fewer times than the filter asks for is not found. The spec does not define this; it is a choice made here.
+
+**Who sees what:**
+
+- With `reports.view` in some Sections only, a record counts if it is of one of those Sections and the person belonged to one of them on that day, by the decisions on record now. That is what the page of the Session shows them, so no difference tells of a move that was recorded later.
+- **Auditors get months, not Sessions.** Who was On Leave or Absent must not follow from a number, and the log tells them whose record was corrected. So `ofSchool` takes an Ethiopian year and nothing else, counts only Locked Sessions of months that are over, and gives one number for all who did not come. It gives no rate, because Absent could be worked out from it. If fewer than 10 people were expected in a month, that number is left out, also from the total. Add no filter to it. The days of Pagume belong to Nehase.
+- Operators and System Administrators get nothing.
+- `missedInARow` in a filter is logged as `SENSITIVE`.
 
 ## Attendance
 

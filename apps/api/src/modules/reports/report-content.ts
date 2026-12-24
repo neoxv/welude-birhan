@@ -1,5 +1,6 @@
 import type { IsoDate, ReadText, RecordedDate } from '@wbssms/shared/calendar';
 import { fullName } from '@wbssms/shared/people';
+import type { Language } from '@wbssms/shared/preferences';
 import type { PersonOnDay } from '../people/index.ts';
 
 /** Text stays text in every kind of file, and a number stays a number. Null leaves a cell empty. */
@@ -39,6 +40,8 @@ export interface ReportContent {
   /** What the report is about, such as its day and its filters, as names with their values. */
   about: [name: string, value: Cell][];
   tables: (CountTable | PeopleTable)[];
+  /** What stands in an empty table that is not about people. */
+  empty?: string;
 }
 
 /** Writes in the language and the calendar of the user. */
@@ -47,7 +50,7 @@ export interface Writer {
   showDate: (value: IsoDate | RecordedDate) => string;
 }
 
-/** A report as each kind of file has it: the people are rows like any others. */
+/** A report as each kind of file has it: the people are rows like any others. A worker gets it. */
 export interface Sheet {
   title: string;
   about: [name: string, value: Cell][];
@@ -55,13 +58,16 @@ export interface Sheet {
   /** What stands in an empty table. */
   nobody: string;
   madeAt: Date;
-  t: ReadText;
+  /** As the user reads it. */
+  madeAtText: string;
+  /** For what is in every file, such as the numbers of the pages. */
+  language: Language;
 }
 
 export const sheetOf = (
-  { title, about, tables }: ReportContent,
+  { title, about, tables, empty }: ReportContent,
   t: ReadText,
-  madeAt: Date,
+  made: Pick<Sheet, 'madeAt' | 'madeAtText' | 'language'>,
 ): Sheet => ({
   title,
   about,
@@ -81,9 +87,8 @@ export const sheetOf = (
         }
       : table,
   ),
-  nobody: t('reports:list.nobody', {}),
-  madeAt,
-  t,
+  nobody: empty ?? t('reports:list.nobody', {}),
+  ...made,
 });
 
 /** `+251 91 123 4567`: a space keeps a spreadsheet from taking a phone for a number. */

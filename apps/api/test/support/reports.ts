@@ -54,7 +54,14 @@ export const sumsOf = ({ byCategory, byStatus, bySection, byGender }: MemberSumm
     ),
   );
 
-export type ReportPath = 'members/list' | 'members/summary' | 'school/totals';
+export type ReportPath =
+  | 'members/list'
+  | 'members/summary'
+  | 'school/totals'
+  | 'attendance/summary'
+  | 'attendance/sessions'
+  | 'attendance/people'
+  | 'school/attendance';
 
 export const save = (browser: TestClient, report: ReportPath, asked: object) =>
   browser.post(`/api/reports/${report}/file`, asked);

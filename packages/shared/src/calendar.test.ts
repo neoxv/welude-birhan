@@ -15,6 +15,7 @@ import {
   mayBe18BornBy,
   momentAt,
   monthsAfter,
+  periodOf,
   problemWith,
   recordBirth,
   recordDate,
@@ -506,5 +507,19 @@ describe('showing a date', () => {
     expect(shown).toContain(amharic.ethiopian.months[2]);
     expect(shown).toMatch(/17.*2019/);
     expect(shown).not.toMatch(/\p{Script=Latin}/u);
+  });
+});
+
+describe('the days of a month or a year', () => {
+  const [ethiopian, gregorian] = ['ethiopian', 'gregorian'] as const;
+  test.each([
+    ['Tikimt 2019', ethiopian, 2019, 2, '2026-10-11', '2026-11-09'],
+    ['Pagume of a leap year, with six days', ethiopian, 2015, 13, '2023-09-06', '2023-09-11'],
+    ['Pagume of another year, with five', ethiopian, 2018, 13, '2026-09-06', '2026-09-10'],
+    ['2018 with its Pagume', ethiopian, 2018, undefined, '2025-09-11', '2026-09-10'],
+    ['February of a leap year', gregorian, 2028, 2, '2028-02-01', '2028-02-29'],
+    ['a Gregorian year', gregorian, 2026, undefined, '2026-01-01', '2026-12-31'],
+  ])('%s', (_, calendar, year, month, first, last) => {
+    expect(periodOf(calendar, year, month)).toEqual({ first, last });
   });
 });

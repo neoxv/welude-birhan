@@ -1,6 +1,7 @@
 import type { Type } from '@nestjs/common';
 import { createApp } from '../../src/create-app.ts';
 import { AccountProtection, Accounts } from '../../src/modules/identity/index.ts';
+import { FileTurns } from '../../src/modules/reports/index.ts';
 import { DailyJobs } from '../../src/platform/daily-jobs.ts';
 import { missingAuditTexts } from './audit.ts';
 import { TestClient } from './client.ts';
@@ -45,6 +46,8 @@ export interface TestSystem {
   signInAsAdministrator: () => Promise<TestClient>;
   /** Turns on the rules that `RELAXED` leaves out, as they always are in the real system. */
   protectAccounts: (fully?: boolean) => void;
+  /** How many report files are made at once. Otherwise it depends on the computer. */
+  makeFilesAtOnce: (count: number) => void;
   /** Does what the real system does once a day by itself. Fails if a job fails. */
   runDailyJobs: () => Promise<void>;
   /** Lets the daily jobs run by themselves, as in the real system. */
@@ -97,6 +100,7 @@ export async function startTestSystem({
     signIn,
     signInAsAdministrator: () => signIn(ADMINISTRATOR),
     protectAccounts,
+    makeFilesAtOnce: (count) => (app.get(FileTurns, { strict: false }).atOnce = count),
     runDailyJobs: () => app.get(DailyJobs).run(),
     startDailyJobs: (checkEvery) => app.get(DailyJobs).start(checkEvery),
     startCopy: async () => {

@@ -38,13 +38,15 @@ test('an Auditor finds a change, opens it and sees what changed in their calenda
   const username = await signInAsAuditor(page);
   await (await openMenu(page)).getByRole('link', { name: 'Audit log' }).click();
   await expect(page.getByRole('heading', { name: 'Audit log' })).toBeVisible();
-  // Not simply the newest row: other tests of this worker may have been at a later time.
+  const filters = page.getByRole('form', { name: 'Filters' });
+  // Not simply in the newest rows: other tests of this worker may have been at a later time.
+  await filters.getByLabel('User').selectOption(username);
+  await filters.getByRole('button', { name: 'Search' }).click();
   await expect(
     page.getByRole('row', { name: new RegExp(username) }).filter({ hasText: 'Signed in' }),
   ).toBeVisible();
   await expectAccessible(page);
 
-  const filters = page.getByRole('form', { name: 'Filters' });
   await filters.getByLabel('User').selectOption('almaz');
   await filters.getByLabel('Action').selectOption('Role granted');
   const from = filters.getByRole('group', { name: 'From' });

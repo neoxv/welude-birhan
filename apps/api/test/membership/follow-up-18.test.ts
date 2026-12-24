@@ -198,6 +198,25 @@ test('an officer makes a Child a Candidate once they are certainly 18', async ()
   ]);
 });
 
+test('an old page does not change the birthday that has been found out meanwhile', async () => {
+  const [adult, minor] = [await member(YEAR_ONLY, CHILD_FORM), await member(YEAR_ONLY, CHILD_FORM)];
+  goTo('2027-09-20');
+  expect((await listed(officer, 'birth-dates')).sort()).toEqual([adult, minor].sort());
+  // Both pages still offer to make them a Candidate. 18 on 10 February 2027 and 1 January 2028.
+  await correctBirth(officer, adult, '2009-02-10');
+  await correctBirth(officer, minor, '2010-01-01');
+
+  expect((await confirm18(officer, adult)).status).toBe(204);
+  const refused = await confirm18(officer, minor);
+
+  expect([refused.status, refused.body.code]).toEqual([409, 'membership.perhaps_not_18']);
+  expect((await membershipOf(officer, adult)).membership).toMatchObject({
+    ...{ category: 'candidate', categorySince: '2027-02-10' },
+  });
+  await system.runDailyJobs();
+  expect(await auditEntries(system, 'membership.category_changed')).toHaveLength(1);
+});
+
 test('it is refused for whoever is no Child', async () => {
   const learner = await register(officer, YONAS);
   const candidate = await member(YONAS, FIRST_SEMESTER);

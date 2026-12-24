@@ -1,11 +1,13 @@
 import writeExcelFile, { type CellObject, type Row } from 'write-excel-file/node';
+import { textsIn } from '../../platform/texts.ts';
 import type { Cell, Sheet } from './report-content.ts';
 
 const HEADING = { fontWeight: 'bold', backgroundColor: '#E7EFE9' } as const;
 const MM_PER_CHARACTER = 1.9;
 
 /** An Excel file: the tables on the first sheet, and what they are about on the second. */
-export function makeWorkbook({ title, about, tables, t }: Sheet): Promise<Buffer> {
+export function makeWorkbook({ title, about, tables, language }: Sheet): Promise<Buffer> {
+  const t = textsIn(language);
   const data = tables.flatMap(({ title: heading, columns, rows, total }, index): Row[] => [
     ...(index > 0 ? [[]] : []),
     // The heading of a table that counts is the name of its first column too.
