@@ -5,14 +5,20 @@ import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { request } from '../../api.ts';
 import { useDates } from '../../dates.ts';
-import { Button } from '../../ui/button.tsx';
+import { Button, ButtonLink } from '../../ui/button.tsx';
 import { Facts } from '../../ui/facts.tsx';
 import { Failure } from '../../ui/failure.tsx';
 import { Page } from '../../ui/page.tsx';
 import { Table } from '../../ui/table.tsx';
 import { useAccess } from '../identity/session.ts';
 import { useSectionNames } from '../people/people.ts';
-import { sessionPeopleQuery, sessionQuery, sessionsKey, useAudience } from './attendance.ts';
+import {
+  sessionPeopleQuery,
+  sessionQuery,
+  sessionsKey,
+  takesAttendance,
+  useAudience,
+} from './attendance.ts';
 import styles from './attendance.module.css';
 import { CheckInByName } from './check-in-by-name.tsx';
 
@@ -33,10 +39,6 @@ export function SessionPage() {
     </Page>
   );
 }
-
-/** Whether people can be checked in now. */
-const takesAttendance = ({ state, attendance }: SessionDetails) =>
-  state === 'open' && attendance.timing === 'during';
 
 function Session({ session }: { session: SessionDetails }) {
   const { t } = useTranslation();
@@ -104,6 +106,13 @@ function Session({ session }: { session: SessionDetails }) {
             ),
         )}
       </dl>
+      {takesAttendance(session) && (
+        <div>
+          <ButtonLink look="main" to="scan">
+            {t('attendance:scanner.open')}
+          </ButtonLink>
+        </div>
+      )}
       {takesAttendance(session) && (
         <CheckInByName sessionId={session.id} people={people.data?.items ?? []} />
       )}
@@ -173,11 +182,12 @@ function PeopleAt({ session, people }: { session: SessionDetails; people: Sessio
               {
                 label: t('attendance:fields.method'),
                 cell: ({ record }) =>
-                  record!.reason &&
-                  t('attendance:session.byName', {
-                    reason: t(`attendance:reasons.${record!.reason}`),
-                    username: record!.recordedBy,
-                  }),
+                  record!.reason
+                    ? t('attendance:session.byName', {
+                        reason: t(`attendance:reasons.${record!.reason}`),
+                        username: record!.recordedBy,
+                      })
+                    : t('attendance:session.byCard', { username: record!.recordedBy }),
               },
             ]}
           />
