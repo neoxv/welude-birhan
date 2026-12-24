@@ -24,8 +24,11 @@ async function send(page: Page, path: string, data: object = {}) {
 }
 
 /**
- * Three Sundays of a Program for Youth, in Tahsas and Tir 2019. Hana comes to all of them, late to
- * the last. Yonas comes to the first alone. Signs in as an HR Officer.
+ * Three Sundays of a Program for Youth, in Tahsas and Tir 2019. Aaliyah comes to all of them, late
+ * to the last. Aaron comes to the first alone. Signs in as an HR Officer.
+ *
+ * Whoever other tests of this worker have registered in Youth is expected too, and so is Absent.
+ * These two have names that come first in the list.
  */
 async function threeSundays(page: Page, system: System) {
   await system.setClock('2027-01-03T05:50:00Z');
@@ -39,8 +42,8 @@ async function threeSundays(page: Page, system: System) {
     });
     return { id, name: `${givenName} ${names.fatherName} Bekele` };
   };
-  const hana = await register('Hana');
-  const yonas = await register('Yonas');
+  const aaliyah = await register('Aaliyah');
+  const aaron = await register('Aaron');
   const { items } = await (await page.request.get('/api/sections')).json();
   const youth = items.find(({ name }: { name: string }) => name === 'Youth').id;
   const program = uniqueName('Bible study');
@@ -48,9 +51,9 @@ async function threeSundays(page: Page, system: System) {
     ...{ name: program, sectionIds: [youth] },
   });
   for (const [date, came] of [
-    ['2027-01-03', [hana, yonas]],
-    ['2027-01-10', [hana]],
-    ['2027-01-17', [hana]],
+    ['2027-01-03', [aaliyah, aaron]],
+    ['2027-01-10', [aaliyah]],
+    ['2027-01-17', [aaliyah]],
   ] as const) {
     await system.setClock(`${date}T05:50:00Z`);
     const { items: created } = await send(page, '/attendance/sessions', {
@@ -65,7 +68,7 @@ async function threeSundays(page: Page, system: System) {
     await system.setClock(`${date}T08:00:00Z`);
     await send(page, `${session}/close`);
   }
-  return { hana, yonas, program };
+  return { aaliyah, aaron, program };
 }
 
 async function save(page: Page, button: string) {
@@ -84,7 +87,7 @@ test('an officer sees who stays away, by month, year or days, and saves it', asy
   page,
   system,
 }) => {
-  const { hana, yonas, program } = await threeSundays(page, system);
+  const { aaliyah, aaron, program } = await threeSundays(page, system);
   await page.goto('/reports');
   await page.getByRole('link', { name: 'Attendance', exact: true }).click();
 
@@ -93,17 +96,17 @@ test('an officer sees who stays away, by month, year or days, and saves it', asy
   await expect(page.getByLabel('Year', { exact: true })).toHaveValue('2019');
   await page.getByLabel('Program', { exact: true }).selectOption(program);
   await expect(page.getByText('2 closed Sessions')).toBeVisible();
-  await expect(cellsOf(page, PEOPLE, yonas.name)).toHaveText([
+  await expect(cellsOf(page, PEOPLE, aaron.name)).toHaveText([
     ...['Youth', '', '0', '0', '0', '2', '0%', '0', '2', 'Not in this period'],
   ]);
 
   await page.getByLabel('Month', { exact: true }).selectOption('The whole year');
   await page.getByRole('button', { name: 'Show this period' }).click();
   await expect(page.getByText('3 closed Sessions')).toBeVisible();
-  await expect(cellsOf(page, PEOPLE, hana.name)).toHaveText([
+  await expect(cellsOf(page, PEOPLE, aaliyah.name)).toHaveText([
     ...['Youth', '', '2', '1', '0', '0', '100%', '0', '0', '9 Tir 2019 E.C.'],
   ]);
-  await expect(cellsOf(page, PEOPLE, yonas.name)).toHaveText([
+  await expect(cellsOf(page, PEOPLE, aaron.name)).toHaveText([
     ...['Youth', '', '1', '0', '0', '2', '33%', '0', '2', '25 Tahsas 2019 E.C.'],
   ]);
   await expect(page.getByRole('heading', { name: /How the attendance rate/ })).toBeVisible();
@@ -111,18 +114,15 @@ test('an officer sees who stays away, by month, year or days, and saves it', asy
   await expectAccessible(page);
 
   await page.getByLabel('Absent in a row').selectOption('At least 2 times');
-  await expect(page.getByRole('table', { name: PEOPLE }).getByRole('rowheader')).toHaveText([
-    yonas.name,
-  ]);
+  await expect(cellsOf(page, PEOPLE, aaliyah.name)).toHaveCount(0);
+  await expect(cellsOf(page, PEOPLE, aaron.name).first()).toBeVisible();
   await page.reload();
   await expect(page.getByLabel('Absent in a row')).toHaveValue('2');
   const csv = await save(page, 'The people as CSV');
   expect(csv.name).toBe('attendance-people-2027-01-17.csv');
-  expect(
-    readCsv(csv.file)
-      .slice(1)
-      .map(([name]) => name),
-  ).toEqual([yonas.name]);
+  const saved = readCsv(csv.file).map(([name]) => name);
+  expect(saved).toContain(aaron.name);
+  expect(saved).not.toContain(aaliyah.name);
   const pdf = await save(page, 'The summary as PDF');
   expect((await readPages(pdf.file))[0]).toContain(program);
 
@@ -154,16 +154,16 @@ test('a profile has the history and the rate, and a Section Head sees the own Se
   page,
   system,
 }) => {
-  const { yonas, program } = await threeSundays(page, system);
+  const { aaron, program } = await threeSundays(page, system);
   await page.request.delete('/api/session');
   await signInAs(page, 'section_head', 'Youth');
   await page.goto('/reports/attendance');
   await expect(page.getByText(/about the people of Youth/)).toBeVisible();
   await expect(page.getByLabel('Section', { exact: true })).toHaveCount(0);
   await page.getByLabel('Program', { exact: true }).selectOption(program);
-  await page.getByRole('link', { name: yonas.name }).click();
+  await page.getByRole('link', { name: aaron.name }).click();
   // The report has the same fields and fact, so wait until it has gone.
-  await expect(page.getByRole('heading', { name: yonas.name, level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: aaron.name, level: 1 })).toBeVisible();
 
   // The report was about this month, and so is the history.
   const fact = (name: string) =>
@@ -181,7 +181,7 @@ test('a profile has the history and the rate, and a Section Head sees the own Se
 });
 
 test('an Auditor sees months without names', async ({ page, system }) => {
-  const { hana } = await threeSundays(page, system);
+  const { aaliyah } = await threeSundays(page, system);
   await page.request.delete('/api/session');
   await system.setClock('2027-02-10T09:00:00Z');
   await signInAs(page, 'auditor');
@@ -197,11 +197,11 @@ test('an Auditor sees months without names', async ({ page, system }) => {
   await expect(table.getByRole('rowheader').nth(3)).toHaveText(
     '1 Tahsas 2019 E.C. to 30 Tahsas 2019 E.C.',
   );
-  await expect(page.getByText(hana.name)).toHaveCount(0);
+  await expect(page.getByText(aaliyah.name)).toHaveCount(0);
   await expectAccessible(page);
   const { name, file } = await save(page, 'The summary as Excel');
   expect(name).toBe('school-attendance-2027-02-10.xlsx');
-  expect(JSON.stringify(await readWorkbook(file))).not.toContain(hana.name);
+  expect(JSON.stringify(await readWorkbook(file))).not.toContain(aaliyah.name);
 
   await page.getByLabel('Year').fill('2020');
   await page.getByRole('button', { name: 'Show this year' }).click();
@@ -211,14 +211,14 @@ test('an Auditor sees months without names', async ({ page, system }) => {
 });
 
 test('the report is in Amharic too', async ({ page, system }) => {
-  const { yonas, program } = await threeSundays(page, system);
+  const { aaron, program } = await threeSundays(page, system);
   await page.goto('/reports/attendance');
   await openMenu(page);
   await page.getByRole('radio', { name: amharicPreferences.languageName }).click();
   await expect(page.getByRole('heading', { name: amharic.title, level: 1 })).toBeVisible();
   await page.getByLabel(amharicAttendance.fields.programId, { exact: true }).selectOption(program);
   const people = page.getByRole('table', { name: amharicReports.names.attendance_people });
-  await expect(people.getByRole('row').filter({ hasText: yonas.name })).toContainText(
+  await expect(people.getByRole('row').filter({ hasText: aaron.name })).toContainText(
     amharic.history.never,
   );
   await expect(page.getByText(amharic.rate.explanation)).toBeVisible();
@@ -231,5 +231,5 @@ test('the report is in Amharic too', async ({ page, system }) => {
   );
   const [text] = await readPages(file);
   expect(text).toContain(amharicCalendar.ethiopian.months['5']);
-  expect(text).toContain(yonas.name);
+  expect(text).toContain(aaron.name);
 });
