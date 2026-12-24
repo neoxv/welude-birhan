@@ -14,12 +14,23 @@ export function ReportsPage() {
       title: t('reports:members.title'),
       about: t('reports:members.about'),
     },
+    access.mayAnywhere('reports.view') && {
+      to: '/reports/attendance',
+      title: t('attendanceReports:title'),
+      about: t('attendanceReports:about'),
+    },
     // Whoever may see everyone finds the same totals in the summary of the first report.
     access.may('reports.view_totals') &&
       !access.may('reports.view') && {
         to: '/reports/school',
         title: t('reports:school.title'),
         about: t('reports:school.about'),
+      },
+    access.may('reports.view_totals') &&
+      !access.may('reports.view') && {
+        to: '/reports/school-attendance',
+        title: t('attendanceReports:school.title'),
+        about: t('attendanceReports:school.about'),
       },
   ].filter((report) => !!report);
 

@@ -39,6 +39,8 @@ export interface ReportContent {
   /** What the report is about, such as its day and its filters, as names with their values. */
   about: [name: string, value: Cell][];
   tables: (CountTable | PeopleTable)[];
+  /** What stands in an empty table that is not about people. */
+  empty?: string;
 }
 
 /** Writes in the language and the calendar of the user. */
@@ -59,7 +61,7 @@ export interface Sheet {
 }
 
 export const sheetOf = (
-  { title, about, tables }: ReportContent,
+  { title, about, tables, empty }: ReportContent,
   t: ReadText,
   madeAt: Date,
 ): Sheet => ({
@@ -81,7 +83,7 @@ export const sheetOf = (
         }
       : table,
   ),
-  nobody: t('reports:list.nobody', {}),
+  nobody: empty ?? t('reports:list.nobody', {}),
   madeAt,
   t,
 });

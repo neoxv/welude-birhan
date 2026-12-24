@@ -60,7 +60,11 @@
   "names": {
     "member_list": "List of Members and Learners",
     "member_summary": "Summary of Members and Learners",
-    "school_totals": "Totals of the school"
+    "school_totals": "Totals of the school",
+    "attendance_summary": "Summary of attendance",
+    "attendance_sessions": "Attendance by Session",
+    "attendance_people": "Attendance by person",
+    "school_attendance": "Attendance of the school"
   },
   "formats": {
     "xlsx": "Excel",
@@ -94,7 +98,11 @@
     "educationLevelId": "Education level",
     "occupationId": "Occupation",
     "employmentId": "Employment",
-    "profile": "Profile"
+    "profile": "Profile",
+    "from": "First day of the period",
+    "programId": "Program",
+    "missedInARow": "Absent in a row, at least",
+    "year": "Year"
   },
   "values": {
     "report": "$t(reports:names.{{value}})",
