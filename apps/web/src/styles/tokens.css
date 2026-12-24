@@ -1,7 +1,7 @@
 /*
  * The colours come from the ring of the school's logo: a wide green band, a thin gold one, and red.
  * Green carries the interface. Gold marks the edge of a green area and nothing else. Red means an
- * error and nothing else.
+ * error and nothing else. Amber says that something is not as usual, although it is no error.
  */
 :root {
   --green-900: #1a4212;
@@ -12,6 +12,8 @@
   --gold: #e8c20c;
   --red-700: #a92a14;
   --red-50: #fdf1ee;
+  --amber-700: #875a00;
+  --amber-100: #ffe39a;
 
   --ink: #1c251a;
   --ink-soft: #536050;

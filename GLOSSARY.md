@@ -70,6 +70,14 @@ _Avoid_: Activity, event
 One dated occurrence of a Program at which attendance is taken.
 _Avoid_: Event, meeting
 
+**Closed Session**:
+A Session whose attendance is complete: whoever was on its Roster and did not come is Absent, or Excused if they were On Leave that day. It can be corrected for some days and is then **Locked**, which means that nothing about it changes any more.
+_Avoid_: Finished, archived
+
+**Correction**:
+A change to what is recorded about one person at a Closed Session, with its reason. The old value stays on record.
+_Avoid_: Edit, override
+
 **Roster**:
 The people expected at a Session. An open Program has none, so nobody can be absent from it.
 _Avoid_: List, class list

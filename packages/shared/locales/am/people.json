@@ -111,17 +111,13 @@
     "fieldOfStudy": "የትምህርት መስክ",
     "occupationId": "ሙያ",
     "employmentId": "የሥራ ሁኔታ",
-    "skillIds": "ክህሎቶች",
-    "startsOn": "የመጀመሪያ ቀን",
-    "reason": "ምክንያት",
-    "decisionReference": "የውሳኔ ቁጥር"
+    "skillIds": "ክህሎቶች"
   },
   "audit": {
     "details_changed": "መረጃ ተቀይሯል",
     "learner_registered": "ተማሪ ተመዝግቧል",
     "child_details_viewed": "የልጅ የግል መረጃ ታይቷል",
-    "section_given": "የዕድሜ ክፍል ተሰጥቷል",
-    "section_moved": "ወደ ሌላ የዕድሜ ክፍል ተዛውሯል"
+    "section_given": "የዕድሜ ክፍል ተሰጥቷል"
   },
   "records": {
     "person": "ሰው"

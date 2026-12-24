@@ -1,18 +1,24 @@
-import { type IsoDate, monthsAfter } from '@wbssms/shared/calendar';
+import { daysAfter, type IsoDate, monthsAfter } from '@wbssms/shared/calendar';
 import { MONTHS_AHEAD } from '@wbssms/shared/decisions';
-import { gte, isNull, or, sql } from 'drizzle-orm';
-import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 
 /**
  * Dated periods that follow each other, such as the Statuses of a Member. `endsOn` is the last day,
  * or null while no end is known. A period that was replaced before it began ends on the day before
  * it: it covers no day.
+ *
+ * All rules here are calculations on the periods of one kind of one person, the ones on record and
+ * those that a change adds. `stepsBetween` tells what then has to be stored.
  */
 export interface Period {
+  id: string;
   startsOn: IsoDate;
   endsOn: IsoDate | null;
   /** What led to it, such as a decision. One change may lead to several periods in a row. */
   changeId: string;
+  /** The day of that change. A Form can lead to a period that starts later than the Form. */
+  changedOn: IsoDate;
+  /** The change that took its place before it began. If that one is called off, it is back. */
+  replacedBy: string | null;
 }
 
 export interface Place<T> {
@@ -22,6 +28,8 @@ export interface Place<T> {
   earliest: IsoDate | undefined;
   /** The first day of a change that is still to come, which one on this day would replace. */
   replaces: IsoDate | undefined;
+  /** The last change that is still to come: its first period. Only this one can be called off. */
+  plan: T | undefined;
   /** Why nothing can change on this day. */
   problem: 'before_beginning' | 'later_change' | 'too_far_ahead' | undefined;
 }
@@ -38,21 +46,18 @@ export function placeFor<T extends Period>(
   day: IsoDate,
   today: IsoDate,
 ): Place<T> {
-  const covering = periods.filter((period) => !isReplaced(period));
-  const changes = new Map<string, IsoDate>();
-  for (const { changeId, startsOn } of covering) {
-    const known = changes.get(changeId);
-    if (!known || startsOn < known) changes.set(changeId, startsOn);
-  }
-  const firstDays = [...changes.values()].sort();
-  const beginning = firstDays[0];
-  const earliest = firstDays.findLast((first) => first <= today) ?? beginning;
+  const covering = inForce(periods);
+  const days = covering.map(({ changedOn }) => changedOn).sort();
+  const beginning = days[0];
+  const earliest = days.findLast((first) => first <= today) ?? beginning;
+  const planId = lastPlan(periods, today);
   return {
     present: covering.find(
       ({ startsOn, endsOn }) => startsOn <= day && (endsOn === null || day <= endsOn),
     ),
     earliest,
-    replaces: firstDays.find((first) => first > day),
+    replaces: days.find((first) => first > day),
+    plan: covering.find(({ changeId }) => changeId === planId),
     problem:
       beginning !== undefined && day < beginning
         ? 'before_beginning'
@@ -72,10 +77,133 @@ export const isReplaced = ({ startsOn, endsOn }: Pick<Period, 'startsOn' | 'ends
   endsOn !== null && endsOn < startsOn;
 
 /**
- * For an update that makes room for a change on this day: periods end on the day before. Those that
- * would begin later stay on record, but cover no day.
+ * The periods after a change, given as those that it leads to. It takes the place of everything from
+ * its first day on. A change for a later day gives way for good; what else is replaced is back if
+ * this one is called off.
  */
-export const endedBefore = (period: Record<'startsOn' | 'endsOn', AnyPgColumn>, day: IsoDate) => ({
-  change: { endsOn: sql`greatest(${day}::date, ${period.startsOn}) - 1` },
-  affected: or(isNull(period.endsOn), gte(period.endsOn, day)),
+export function withChange<T extends Period>(
+  periods: readonly T[],
+  change: readonly [T, ...T[]],
+  today: IsoDate,
+): T[] {
+  const [{ changeId, startsOn: from }] = change;
+  let before = [...periods];
+  for (let plan = lastPlan(before, today); plan; plan = lastPlan(before, today)) {
+    if (before.some((period) => period.changeId === plan && period.changedOn <= from)) break;
+    before = withoutChange(before, plan);
+  }
+  return inRow([
+    ...before.map((period) =>
+      isReplaced(period) || period.startsOn < from
+        ? period
+        : { ...replaced(period), replacedBy: changeId },
+    ),
+    ...change,
+  ]);
+}
+
+/**
+ * The same for a change that has begun, such as a Form filed today, and that takes nothing back that
+ * is still to come. `revise` may add to the periods of such a plan what follows from the change.
+ */
+export function withChangeBeforePlans<T extends Period>(
+  periods: readonly T[],
+  change: readonly [T, ...T[]],
+  today: IsoDate,
+  revise: (plan: [T, ...T[]]) => [T, ...T[]] = (plan) => plan,
+): T[] {
+  const plans: [T, ...T[]][] = [];
+  let now = [...periods];
+  for (let plan = lastPlan(now, today); plan; plan = lastPlan(now, today)) {
+    const isOfPlan = ({ changeId }: T) => changeId === plan;
+    // As they were decided, before anything replaced a part of them.
+    plans.unshift(now.filter(isOfPlan).map(comesBack).sort(byFirstDay) as [T, ...T[]]);
+    now = withoutChange(now, plan).filter((period) => !isOfPlan(period));
+  }
+  now = withChange(now, change, today);
+  for (const plan of plans) now = withChange(now, revise(plan), today);
+  return now;
+}
+
+/** The periods as if this change had never been recorded. Its own cover no day. */
+export const withoutChange = <T extends Period>(periods: readonly T[], changeId: string): T[] =>
+  inRow(
+    periods.map((period) => {
+      if (period.changeId === changeId) return { ...replaced(period), replacedBy: null };
+      return period.replacedBy === changeId ? comesBack(period) : period;
+    }),
+  );
+
+/** The periods as if nothing were planned. What has begun is there with the end that it has. */
+export function withoutPlans<T extends Period>(periods: readonly T[], today: IsoDate): T[] {
+  let now = [...periods];
+  for (let plan = lastPlan(now, today); plan; plan = lastPlan(now, today)) {
+    now = withoutChange(now, plan);
+  }
+  return now;
+}
+
+/** Whether a change can be called off: only while it is to come, and the last one before others. */
+export function planState(
+  periods: readonly Period[],
+  changeId: string,
+  today: IsoDate,
+): 'last' | 'followed' | 'none' {
+  if (lastPlan(periods, today) === changeId) return 'last';
+  const isPlanned = inForce(periods).some(
+    (period) => period.changeId === changeId && period.changedOn > today,
+  );
+  return isPlanned ? 'followed' : 'none';
+}
+
+/** The id of the last change that is still to come. */
+function lastPlan(periods: readonly Period[], today: IsoDate): string | undefined {
+  const last = inForce(periods).at(-1);
+  return last && last.changedOn > today ? last.changeId : undefined;
+}
+
+/**
+ * What has to be stored to get from one state to the other. Update in this order, and add last: the
+ * database allows no overlap, so what makes room comes first.
+ */
+export function stepsBetween<T extends Period>(before: readonly T[], after: readonly T[]) {
+  const known = new Map(before.map((period) => [period.id, period]));
+  const makesRoom = ({ id, endsOn }: T) => {
+    const old = known.get(id)!.endsOn;
+    return endsOn !== null && (old === null || endsOn < old);
+  };
+  const updates = after.filter(({ id, endsOn, replacedBy }) => {
+    const old = known.get(id);
+    return old && (old.endsOn !== endsOn || old.replacedBy !== replacedBy);
+  });
+  return {
+    updates: [...updates.filter(makesRoom), ...updates.filter((period) => !makesRoom(period))],
+    added: after.filter(({ id }) => !known.has(id)),
+  };
+}
+
+const byFirstDay = (one: Period, other: Period) => one.startsOn.localeCompare(other.startsOn);
+const inForce = <T extends Period>(periods: readonly T[]): T[] =>
+  periods.filter((period) => !isReplaced(period)).sort(byFirstDay);
+const replaced = <T extends Period>(period: T): T => ({
+  ...period,
+  endsOn: daysAfter(period.startsOn, -1),
 });
+const comesBack = <T extends Period>(period: T): T => ({
+  ...period,
+  ...{ endsOn: null, replacedBy: null },
+});
+
+/** Lets each period end on the day before the next one, and the last one without an end. */
+function inRow<T extends Period>(periods: readonly T[]): T[] {
+  const covering = inForce(periods);
+  const endOf = new Map(
+    covering.map(({ id }, index) => {
+      const next = covering[index + 1];
+      return [id, next ? daysAfter(next.startsOn, -1) : null];
+    }),
+  );
+  return periods.map((period) =>
+    endOf.has(period.id) ? { ...period, endsOn: endOf.get(period.id)! } : period,
+  );
+}

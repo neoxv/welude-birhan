@@ -21,6 +21,9 @@ export const queryClient: QueryClient = new QueryClient({
       retry: (attempts, error) =>
         attempts < 2 && error instanceof ApiFailure && error.code === 'app.unreachable',
     },
+    // Without a connection a change fails at once. Otherwise it would wait, look as if it were under
+    // way, and be made whenever the connection is back.
+    mutations: { networkMode: 'always' },
   },
 });
 

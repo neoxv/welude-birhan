@@ -1,22 +1,35 @@
 import { randomUUID } from 'node:crypto';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import type { Access } from '@wbssms/shared/access';
+import type { Access, Permission } from '@wbssms/shared/access';
 import type { NewSessions, Session, SessionsQuery } from '@wbssms/shared/attendance';
-import { daysAfter, type IsoDate, momentAt, startOfDay } from '@wbssms/shared/calendar';
-import { and, asc, count, eq, gte, inArray, isNull, lt, type SQL } from 'drizzle-orm';
+import {
+  dateInAddisAbaba,
+  daysAfter,
+  type IsoDate,
+  momentAt,
+  startOfDay,
+} from '@wbssms/shared/calendar';
+import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, type SQL } from 'drizzle-orm';
 import { ApiError } from '../../platform/api-error.ts';
 import { Clock } from '../../platform/clock.ts';
 import { Database } from '../../platform/database/database.ts';
 import { violates } from '../../platform/database/violation.ts';
 import { AuditTrail, changesBetween } from '../audit/index.ts';
-import { requireWindow } from './attendance-window.ts';
+import { Thresholds } from '../settings/index.ts';
+import { overIfBegunBefore, requireWindow, windowOf } from './attendance-window.ts';
+import { lastDayToCorrect } from './locking.ts';
 import { Programs, requireProgram } from './programs.ts';
 import { program, record, session } from './tables.ts';
 
 /** Enough for a year of Sundays. */
 const LONGEST_SERIES = 53;
 
-/** The Sessions of the Programs: setting them up, finding and opening them. */
+/** A Session with what follows from its closing, which is null until then. */
+export interface FoundSession extends Session {
+  closing: { closedAt: string; lastDayToCorrect: IsoDate } | null;
+}
+
+/** The Sessions of the Programs: setting them up, finding, opening and closing them. */
 @Injectable()
 export class Sessions {
   constructor(
@@ -24,27 +37,43 @@ export class Sessions {
     @Inject(Clock) private readonly clock: Clock,
     @Inject(AuditTrail) private readonly audit: AuditTrail,
     @Inject(Programs) private readonly programs: Programs,
+    @Inject(Thresholds) private readonly thresholds: Thresholds,
   ) {}
 
   /** The Sessions on these days that the user may run, in the order in which they begin. */
   async list({ from, to }: SessionsQuery, access: Access): Promise<Session[]> {
-    const programs = await this.programs.list(access, 'sessions.run');
     return this.#select(
       and(
         gte(session.startsAt, startOfDay(from)),
         lt(session.startsAt, startOfDay(daysAfter(to, 1))),
-        inArray(
-          session.programId,
-          programs.map(({ id }) => id),
-        ),
+        await this.#runBy(access),
+      ),
+    );
+  }
+
+  /**
+   * The Sessions that someone opened and nobody closed, though attendance can no longer be taken:
+   * those of any day that the user may run, the oldest first.
+   */
+  async leftOpen(access: Access): Promise<Session[]> {
+    return this.#select(
+      and(
+        isNotNull(session.openedAt),
+        isNull(session.closedAt),
+        lt(session.startsAt, overIfBegunBefore(this.clock.now())),
+        await this.#runBy(access),
       ),
     );
   }
 
   /** The Session with this id. Refuses the request if there is none, or the user may not run it. */
-  async require(id: string, access: Access): Promise<Session> {
+  async require(
+    id: string,
+    access: Access,
+    permission: Permission = 'sessions.run',
+  ): Promise<FoundSession> {
     const [found] = await this.#select(eq(session.id, id));
-    requireProgram(access, 'sessions.run', found?.program);
+    requireProgram(access, permission, found?.program);
     if (!found) throw sessionNotFound();
     return found;
   }
@@ -70,6 +99,40 @@ export class Sessions {
         );
       }
       requireWindow(found, this.clock.now());
+      return work(found);
+    });
+  }
+
+  /**
+   * Does something that is allowed only between the closing of a Session and its locking, for whoever
+   * may correct it. Such work is done one after another, and judged when its turn comes.
+   */
+  async whileCorrectable<T>(
+    id: string,
+    access: Access,
+    work: (closed: FoundSession) => Promise<T>,
+  ): Promise<T> {
+    return this.database.transaction(async () => {
+      await this.database.connection
+        .select({ id: session.id })
+        .from(session)
+        .where(eq(session.id, id))
+        .for('no key update');
+      const found = await this.require(id, access, 'attendance.correct');
+      if (!found.closing) {
+        throw new ApiError(
+          HttpStatus.CONFLICT,
+          'attendance.session_not_closed',
+          'The Session has not been closed',
+        );
+      }
+      if (found.state === 'locked') {
+        throw new ApiError(
+          HttpStatus.CONFLICT,
+          'attendance.session_locked',
+          `The Session could be corrected until ${found.closing.lastDayToCorrect}`,
+        );
+      }
       return work(found);
     });
   }
@@ -117,7 +180,7 @@ export class Sessions {
   }
 
   /** Lets check-in begin, if attendance can be taken by now. */
-  async open(id: string, access: Access): Promise<Session> {
+  async open(id: string, access: Access): Promise<FoundSession> {
     requireWindow(await this.require(id, access), this.clock.now());
     return this.database.transaction(async () => {
       const opened = await this.database.connection
@@ -141,6 +204,44 @@ export class Sessions {
     });
   }
 
+  /**
+   * Ends check-in, whether or not attendance could still be taken. Waits for the check-ins that have
+   * begun, and holds up whatever comes later until the transaction around it ends.
+   */
+  async close(id: string, access: Access): Promise<FoundSession> {
+    const { startsAt } = await this.require(id, access);
+    // Everyone still on the way would be Absent.
+    if (this.clock.now() < new Date(startsAt)) {
+      throw new ApiError(
+        HttpStatus.CONFLICT,
+        'attendance.not_begun',
+        'A Session cannot be closed before it begins',
+      );
+    }
+    const closed = await this.database.connection
+      .update(session)
+      .set({ closedAt: this.clock.now() })
+      .where(and(eq(session.id, id), isNotNull(session.openedAt), isNull(session.closedAt)))
+      .returning({ id: session.id });
+    if (closed.length === 0) {
+      throw new ApiError(
+        HttpStatus.CONFLICT,
+        'attendance.cannot_close',
+        'The Session was not opened, or has already been closed',
+      );
+    }
+    return this.require(id, access);
+  }
+
+  /** That the user may run the Session. */
+  async #runBy(access: Access): Promise<SQL> {
+    const programs = await this.programs.list(access, 'sessions.run');
+    return inArray(
+      session.programId,
+      programs.map(({ id }) => id),
+    );
+  }
+
   async #insert(created: (typeof session.$inferInsert)[]): Promise<void> {
     try {
       await this.database.connection.insert(session).values(created);
@@ -154,7 +255,7 @@ export class Sessions {
     }
   }
 
-  async #select(where: SQL | undefined): Promise<Session[]> {
+  async #select(where: SQL | undefined): Promise<FoundSession[]> {
     const rows = await this.database.connection
       .select({
         ...{ id: session.id, startsAt: session.startsAt, location: session.location },
@@ -166,13 +267,31 @@ export class Sessions {
       .where(where)
       .orderBy(asc(session.startsAt), asc(program.name));
     const countOf = await this.#counts(rows.map(({ id }) => id));
-    return rows.map(({ openedAt, closedAt, startsAt, ...rest }) => ({
-      ...rest,
-      startsAt: startsAt.toISOString(),
-      state: closedAt ? 'closed' : openedAt ? 'open' : 'scheduled',
-      present: countOf(rest.id, 'present'),
-      late: countOf(rest.id, 'late'),
-    }));
+    const { lockingDays } = await this.thresholds.current();
+    const now = this.clock.now();
+    const today = dateInAddisAbaba(now);
+    return rows.map(({ openedAt, closedAt, startsAt, ...rest }) => {
+      const closing = closedAt && {
+        closedAt: closedAt.toISOString(),
+        lastDayToCorrect: lastDayToCorrect(closedAt, lockingDays),
+      };
+      const start = { startsAt: startsAt.toISOString() };
+      return {
+        ...rest,
+        ...start,
+        state: closing
+          ? today > closing.lastDayToCorrect
+            ? 'locked'
+            : 'closed'
+          : openedAt
+            ? 'open'
+            : 'scheduled',
+        attendance: windowOf(start, now),
+        present: countOf(rest.id, 'present'),
+        late: countOf(rest.id, 'late'),
+        closing,
+      };
+    });
   }
 
   async #counts(sessionIds: string[]) {

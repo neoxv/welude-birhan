@@ -13,9 +13,15 @@ export const navigationGroups = [
   'administration',
 ] as const;
 
+export interface PageHandle {
+  /** Leaves out the bar and the menu. The page itself must then lead back to another one. */
+  isFullScreen?: boolean;
+}
+
 /** A page inside the shell. */
 export type PageRoute = RouteObject & {
   path: string;
+  handle?: PageHandle;
   /**
    * Opens the page to users with one of these permissions for the whole school, for API routes with
    * `@Allow`. Others get the no-access page and no menu item. Leave out both this and

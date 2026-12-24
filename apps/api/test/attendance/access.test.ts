@@ -6,10 +6,12 @@ import {
   closeSession,
   createProgram,
   createSession,
+  findByName,
   openSession,
   THIS_MORNING,
 } from '../support/attendance.ts';
 import { auditEntries } from '../support/audit.ts';
+import { codesOf } from '../support/cards.ts';
 import type { TestClient } from '../support/client.ts';
 import { HANA, moveToSection, register, YONAS } from '../support/people.ts';
 import { JUNIORS } from '../support/settings.ts';
@@ -30,6 +32,7 @@ const answer = ({ status, body }: { status: number; body: { code?: string } }) =
 let system: TestSystem;
 let hana: string;
 let yonas: string;
+let yonasCard: string;
 /** An open Session of each: an open Program, one for Youth, one for Children and one for both. */
 let open: Record<'liturgy' | 'youth' | 'children' | 'both', string>;
 let programs: Record<keyof typeof open, string>;
@@ -38,6 +41,7 @@ beforeAll(async () => {
   const officer = await signInWith(system, { role: 'hr_officer' });
   hana = await register(officer, HANA);
   yonas = await register(officer, YONAS);
+  [yonasCard = ''] = await codesOf(officer, yonas);
   programs = {
     liturgy: await createProgram(system, 'Sunday liturgy'),
     youth: await createProgram(system, 'Bible study', [YOUTH]),
@@ -61,9 +65,10 @@ let created = 0;
 const running = (browser: TestClient, sessionId: string, programId: string, personId: string) => ({
   shows: () => browser.get(`${SESSIONS}/${sessionId}`),
   people: () => browser.get(`${SESSIONS}/${sessionId}/people`),
-  search: () => browser.get(`${SESSIONS}/${sessionId}/name-search?name=yo`),
+  search: () => browser.post(`${SESSIONS}/${sessionId}/name-search`, { name: 'yo' }),
   checksIn: () =>
     browser.post(`${SESSIONS}/${sessionId}/check-ins`, { personId, reason: 'forgotten' }),
+  scans: () => browser.post(`${SESSIONS}/${sessionId}/scans`, { text: yonasCard }),
   opens: () => browser.post(`${SESSIONS}/${sessionId}/open`),
   creates: () =>
     browser.post(SESSIONS, {
@@ -94,7 +99,7 @@ test.each([
 
   for (const [name, sessionId] of Object.entries(open)) {
     const actions = running(browser, sessionId, programs[name as keyof typeof programs], yonas);
-    for (const action of ['shows', 'people', 'search', 'checksIn'] as const) {
+    for (const action of ['shows', 'people', 'search', 'checksIn', 'scans'] as const) {
       expect([name, action, (await actions[action]()).status]).toEqual([name, action, 200]);
     }
     expect((await actions.opens()).status).toBe(409);
@@ -139,7 +144,7 @@ describe('a Section Head', () => {
     const head = await signInAs('section_head', YOUTH);
     const actions = running(head, open.youth, programs.youth, yonas);
 
-    for (const action of ['shows', 'people', 'search', 'checksIn'] as const) {
+    for (const action of ['shows', 'people', 'search', 'checksIn', 'scans'] as const) {
       expect([action, (await actions[action]()).status]).toEqual([action, 200]);
     }
     expect(await programNames(head)).toEqual(['Bible study']);
@@ -207,7 +212,7 @@ describe('a Section Head', () => {
     expect(await peopleAt(head, id)).toEqual({ names: ['Yonas'], withheld: 1 });
     // The count is the same for everyone.
     expect((await head.get(`${SESSIONS}/${id}`)).body).toMatchObject({ present: 1, missing: 1 });
-    expect((await head.get(`${SESSIONS}/${id}/name-search?name=hana`)).body.items).toEqual([]);
+    expect((await findByName(head, id, 'hana')).body.items).toEqual([]);
     const attempt = await head.post(`${SESSIONS}/${id}/check-ins`, {
       personId: hana,
       reason: 'lost',
@@ -220,16 +225,16 @@ describe('a Section Head', () => {
 test('an Attendance Operator sees names only while the Session is open', async () => {
   const operator = await signInAs('attendance_operator');
   const officer = await signInAs('hr_officer');
-  const id = await createSession(operator, programs.youth, { time: '13:00' });
+  const id = await createSession(operator, programs.youth, { time: '11:30' });
 
   expect(await peopleAt(operator, id)).toEqual({ names: [], withheld: 1 });
   expect((await operator.get(`${SESSIONS}/${id}`)).body.missing).toBe(1);
   await operator.post(`${SESSIONS}/${id}/open`);
   expect(await peopleAt(operator, id)).toEqual({ names: ['Yonas'], withheld: 0 });
   await checkIn(operator, id, yonas);
-  await closeSession(system, id);
+  await closeSession(operator, id);
   expect(await peopleAt(operator, id)).toEqual({ names: [], withheld: 1 });
-  expect((await operator.get(`${SESSIONS}/${id}`)).body).toMatchObject({ present: 1, missing: 0 });
+  expect((await operator.get(`${SESSIONS}/${id}`)).body).toMatchObject({ late: 1, missing: 0 });
 
   // Someone who may see basic details anyway still does.
   expect(await peopleAt(officer, id)).toEqual({ names: ['Yonas'], withheld: 0 });
@@ -250,7 +255,7 @@ testAlone(
     const head = await signInWith(system, { role: 'section_head', sectionId: CHILDREN });
 
     expect(await peopleAt(head, id)).toEqual({ names: ['Hana'], withheld: 0 });
-    const { items } = (await head.get(`${SESSIONS}/${id}/name-search?name=hana`)).body;
+    const { items } = (await findByName(head, id, 'hana')).body;
     expect(items).toMatchObject([{ id: child, sectionId: CHILDREN }]);
     expect((await checkIn(head, id, child)).record.status).toBe('late');
   },
