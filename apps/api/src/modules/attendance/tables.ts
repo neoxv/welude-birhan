@@ -27,6 +27,8 @@ export const session = attendance.table('session', {
   location: text('location').notNull(),
   openedAt: timestamp('opened_at', { withTimezone: true }),
   closedAt: timestamp('closed_at', { withTimezone: true }),
+  /** Fixed at the closing. Null until then, and for a Session closed before this was stored. */
+  lastDayToCorrect: date('last_day_to_correct'),
   /** Since when, by whom and why the attendance is entered from a paper list. Null if it is not. */
   enteredLaterAt: timestamp('entered_later_at', { withTimezone: true }),
   enteredLaterBy: uuid('entered_later_by'),

@@ -51,8 +51,10 @@ beforeAll(async () => {
      INSERT INTO cards.code (id, person_id, token_hash, encrypted_token, issued_at)
      SELECT gen_random_uuid(), id, sha256(('CARD' || right(id::text, 12)::int)::bytea), 'not printed here', now()
      FROM people.person;
-     INSERT INTO attendance.session (id, program_id, starts_at, location, opened_at, closed_at)
-     SELECT gen_random_uuid(), id, start, 'Main hall', start, start + interval '3 hours'
+     INSERT INTO attendance.session
+       (id, program_id, starts_at, location, opened_at, closed_at, last_day_to_correct)
+     SELECT gen_random_uuid(), id, start, 'Main hall', start, start + interval '3 hours',
+       (start AT TIME ZONE 'Africa/Addis_Ababa')::date + 7
      FROM attendance.program, LATERAL (
        SELECT timestamptz '2026-12-20 05:00Z' - week * interval '7 days' AS start
        FROM generate_series(1, ${WEEKS}) week

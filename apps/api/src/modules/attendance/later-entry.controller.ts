@@ -30,7 +30,7 @@ export class LaterEntryController {
     @Inject(LaterEntry) private readonly laterEntry: LaterEntry,
   ) {}
 
-  /** Begins to enter the attendance of a past Session, until the day on which it would have locked. */
+  /** Begins to enter the attendance of a past Session, until the day on which it would lock. */
   @Post()
   @Returns(SessionDetails)
   @Refuses(HttpStatus.NOT_FOUND, 'There is no such Session')

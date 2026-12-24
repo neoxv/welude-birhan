@@ -469,30 +469,89 @@ describe('locking', () => {
     expect((await itemOf(officer, id, yonas))!.corrections!.made).toHaveLength(1);
   });
 
-  test('counts from the day of closing, not that of the Session', async ({ system }) => {
+  test('counts from the day of the Session, not from that of its closing', async ({ system }) => {
     const officer = await signInWith(system, { role: 'hr_officer' });
     const yonas = await register(officer, YONAS);
     const id = await openSession(officer, await createProgram(system, 'Bible study', [YOUTH]));
-    // Already the 11th at the school.
-    system.clock.set('2027-01-10T21:30:00Z');
-    await closeSession(await signInWith(system, { role: 'hr_officer' }), id);
+    // The next day at the school.
+    system.clock.set('2026-12-21T09:00:00Z');
+    const closed = await closeSession(await signInWith(system, { role: 'hr_officer' }), id);
+    expect(closed).toMatchObject({ state: 'closed', closing: { lastDayToCorrect: '2026-12-27' } });
 
-    expect((await at(system, '2027-01-18T20:59:59Z', id, yonas)).answer).toEqual(done);
-    expect((await at(system, '2027-01-18T21:00:00Z', id, yonas)).answer).toEqual(locked);
+    expect((await at(system, '2026-12-27T20:59:59Z', id, yonas)).answer).toEqual(done);
+    expect((await at(system, '2026-12-27T21:00:00Z', id, yonas)).answer).toEqual(locked);
   });
 
-  test('follows the setting at once, in both directions', async ({ system }) => {
-    const { id, yonas } = await lesson(system);
-    const set = async (lockingDays: number) => {
+  test('is there at once for a Session that is closed after its last day to correct', async ({
+    system,
+  }) => {
+    const officer = await signInWith(system, { role: 'hr_officer' });
+    const yonas = await register(officer, YONAS);
+    const programId = await createProgram(system, 'Bible study', [YOUTH]);
+    const inTime = await openSession(officer, programId);
+    const tooLate = await openSession(officer, programId, { time: '10:00' });
+
+    // The last moment of the seventh day after it, and the first of the eighth.
+    system.clock.set('2026-12-27T20:59:59Z');
+    const closer = await signInWith(system, { role: 'hr_officer' });
+    expect(await closeSession(closer, inTime)).toMatchObject({ state: 'closed' });
+    system.clock.set('2026-12-27T21:00:00Z');
+    expect(await closeSession(closer, tooLate)).toMatchObject({
+      state: 'locked',
+      closing: { closedAt: '2026-12-27T21:00:00.000Z', lastDayToCorrect: '2026-12-27' },
+    });
+
+    // Closing still judged everyone, and nobody can put it right.
+    expect(await attendanceAt(closer, tooLate)).toEqual({ Yonas: 'absent' });
+    expect(refusal(await correct(closer, tooLate, yonas, 'present'))).toEqual(locked);
+    const search = await closer.post(`${SESSIONS}/${tooLate}/corrections/name-search`, {
+      name: 'yonas',
+    });
+    expect(refusal(search)).toEqual(locked);
+  });
+
+  describe('when the setting changes', () => {
+    const set = async (system: TestSystem, lockingDays: number) => {
       const administrator = await system.signInAsAdministrator();
       const { status } = await administrator.patch('/api/settings/thresholds', { lockingDays });
       expect(status).toBe(200);
     };
-    const now = '2026-12-22T09:00:00Z';
-    await set(1);
-    expect((await at(system, now, id, yonas)).answer).toEqual(locked);
-    await set(2);
-    expect((await at(system, now, id, yonas)).answer).toEqual(done);
+
+    test('a higher number unlocks nothing', async ({ system }) => {
+      const { id, yonas } = await lesson(system);
+      expect((await at(system, '2026-12-28T09:00:00Z', id, yonas)).answer).toEqual(locked);
+
+      await set(system, 90);
+
+      const { answer, body } = await at(system, '2026-12-28T09:00:00Z', id, yonas);
+      expect(answer).toEqual(locked);
+      expect(body).toMatchObject({ state: 'locked', closing: { lastDayToCorrect: '2026-12-27' } });
+    });
+
+    test('a lower number locks nothing earlier', async ({ system }) => {
+      const { id, yonas } = await lesson(system);
+
+      await set(system, 1);
+
+      const { answer, body } = await at(system, '2026-12-27T20:59:59Z', id, yonas);
+      expect(answer).toEqual(done);
+      expect(body).toMatchObject({ state: 'closed', closing: { lastDayToCorrect: '2026-12-27' } });
+      expect((await at(system, '2026-12-27T21:00:00Z', id, yonas)).answer).toEqual(locked);
+    });
+
+    test('the new number holds for the Sessions that are closed from then on', async ({
+      system,
+    }) => {
+      const { operator, programId, yonas } = await lesson(system);
+      const later = await openSession(operator, programId, { time: '10:00' });
+      await set(system, 2);
+
+      expect(await closeSession(operator, later)).toMatchObject({
+        closing: { lastDayToCorrect: '2026-12-22' },
+      });
+      expect((await at(system, '2026-12-22T20:59:59Z', later, yonas)).answer).toEqual(done);
+      expect((await at(system, '2026-12-22T21:00:00Z', later, yonas)).answer).toEqual(locked);
+    });
   });
 
   test('refuses a correction that was waiting when midnight came', async ({ system }) => {

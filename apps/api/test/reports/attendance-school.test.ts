@@ -2,17 +2,20 @@ import type { SchoolAttendance } from '@wbssms/shared/attendance-reports';
 import { setTimeout } from 'node:timers/promises';
 import pg from 'pg';
 import { describe, expect } from 'vitest';
+import type { SessionDetails } from '@wbssms/shared/attendance';
 import {
   checkIn,
   closeSession,
   correct,
   createProgram,
   createSession,
+  enterLater,
+  enterPerson,
   openSession,
 } from '../support/attendance.ts';
-import { hold, numbers, sessionsOf } from '../support/attendance-reports.ts';
+import { hold, numbers, sessionsOf, summaryOf } from '../support/attendance-reports.ts';
 import { untilWaiting } from '../support/audit.ts';
-import type { TestClient } from '../support/client.ts';
+import type { TestClient, TestResponse } from '../support/client.ts';
 import { leave, record, signInAsHrHead } from '../support/decisions.ts';
 import { HONORARY_FORM, PERMANENT_FORM, registerMember } from '../support/membership.ts';
 import { join } from '../support/merging.ts';
@@ -35,6 +38,17 @@ const month = ({ months }: SchoolAttendance, from: string) => {
 };
 const TAHSAS = '2026-12-10';
 const TIR = '2027-01-09';
+const refusal = ({ status, body }: TestResponse) => [status, body?.code];
+const setLockingDays = async (system: TestSystem, lockingDays: number) => {
+  const administrator = await system.signInAsAdministrator();
+  expect((await administrator.patch('/api/settings/thresholds', { lockingDays })).status).toBe(200);
+};
+/** Tahsas as the report of an officer adds it up, who is told names: the same four numbers. */
+async function reported(system: TestSystem) {
+  const officer = await signInWith(system, { role: 'hr_officer' });
+  const { sessions, total } = await summaryOf(officer, { from: TAHSAS, to: '2027-01-08' });
+  return [sessions, total.present + total.late, total.excused + total.absent, total.visits];
+}
 
 /** Tahsas as an Auditor finds it at this moment, after the jobs of the night, and what is not ready. */
 async function afterNight(system: TestSystem, now: string) {
@@ -123,6 +137,77 @@ test('a month is shown as a whole, once it is over and all its closed Sessions a
   });
 });
 
+describe('a month goes by the days until which its Sessions could be corrected when they closed', () => {
+  /** Two Sessions in Tahsas, closed on their own days: 20 December, and 4 January with one missing. */
+  async function twoSundays(system: TestSystem) {
+    const all = await school(system);
+    await hold(system, all.officer, all.lesson, '2026-12-20', { present: all.youth });
+    const last = await hold(system, all.officer, all.lesson, '2027-01-04', {
+      present: all.youth.slice(1),
+    });
+    return { ...all, last };
+  }
+  const waiting = { shown: undefined, waits: [TAHSAS] };
+
+  test('a higher setting does not hold the month up', async ({ system }) => {
+    await twoSundays(system);
+    await setLockingDays(system, 90);
+
+    // The second was closed with seven days, so its last day is 11 January.
+    expect(await afterNight(system, '2027-01-11T20:59:00Z')).toEqual(waiting);
+    const stored = [2, 17, 3, 0];
+    expect(await afterNight(system, '2027-01-11T21:00:00Z')).toEqual({ shown: stored, waits: [] });
+    expect(await reported(system)).toEqual(stored);
+  });
+
+  test('a lower setting does not store it before the last correction', async ({ system }) => {
+    const { youth, last } = await twoSundays(system);
+    await setLockingDays(system, 1);
+
+    expect(await afterNight(system, '2027-01-11T20:00:00Z')).toEqual(waiting);
+    const officer = await signInWith(system, { role: 'hr_officer' });
+    expect((await correct(officer, last, youth[0]!, 'late')).status).toBe(204);
+    const stored = [2, 18, 2, 0];
+    expect(await afterNight(system, '2027-01-11T21:00:00Z')).toEqual({ shown: stored, waits: [] });
+    expect(await reported(system)).toEqual(stored);
+  });
+
+  test('a Session that is closed after its last day is counted at once', async ({ system }) => {
+    const { officer, youth, lesson } = await twoSundays(system);
+    // Left open on 6 January, and closed on the 20th, when the other two are locked.
+    system.clock.set('2027-01-06T05:30:00Z');
+    const open = await openSession(officer, lesson, { date: '2027-01-06' });
+    await checkIn(officer, open, youth[0]!);
+    expect(await afterNight(system, '2027-01-20T09:00:00Z')).toEqual(waiting);
+
+    await closeSession(await signInWith(system, { role: 'hr_officer' }), open);
+
+    const stored = [3, 18, 12, 0];
+    expect(await afterNight(system, '2027-01-20T09:05:00Z')).toEqual({ shown: stored, waits: [] });
+    expect(await reported(system)).toEqual(stored);
+  });
+
+  test('a Session that was closed before its day was stored gets it from the setting of that night', async ({
+    system,
+  }) => {
+    const { youth, last } = await twoSundays(system);
+    await queryAsOwner(system.database, 'UPDATE attendance.session SET last_day_to_correct = NULL');
+    await setLockingDays(system, 10);
+    // The night gives it 14 January. A higher setting no longer moves that.
+    expect(await afterNight(system, '2027-01-09T09:00:00Z')).toEqual(waiting);
+    await setLockingDays(system, 90);
+
+    const officer = await signInWith(system, { role: 'hr_officer' });
+    const shown = (await officer.get(`/api/attendance/sessions/${last}`)).body as SessionDetails;
+    expect(shown).toMatchObject({ state: 'closed', closing: { lastDayToCorrect: '2027-01-14' } });
+    expect(await afterNight(system, '2027-01-14T20:59:00Z')).toEqual(waiting);
+    expect((await correct(officer, last, youth[0]!, 'present')).status).toBe(204);
+    const stored = [2, 18, 2, 0];
+    expect(await afterNight(system, '2027-01-14T21:00:00Z')).toEqual({ shown: stored, waits: [] });
+    expect(await reported(system)).toEqual(stored);
+  });
+});
+
 describe('what an Auditor has seen of a month never changes', () => {
   const before = { shown: [2, 17, 3, 0], waits: [] };
   /** One of the Learners did not come to the first Session, and whoever is On Leave to neither. */
@@ -145,14 +230,61 @@ describe('what an Auditor has seen of a month never changes', () => {
     expect(numbers(items.find(({ id }) => id === first)!)).toEqual([8, 0, 1, 0, 0]);
   });
 
-  test('by a correction, once a new setting allows it again', async ({ system }) => {
+  test('by a correction, which a higher setting does not allow again', async ({ system }) => {
     const { youth, first } = await shown(system);
-    const administrator = await system.signInAsAdministrator();
-    await administrator.patch('/api/settings/thresholds', { lockingDays: 90 });
+    await setLockingDays(system, 90);
     expect(await afterNight(system, '2027-02-21T09:00:00Z')).toEqual(before);
     const officer = await signInWith(system, { role: 'hr_officer' });
-    expect((await correct(officer, first, youth[0]!, 'present')).status).toBe(204);
+    expect(refusal(await correct(officer, first, youth[0]!, 'present'))).toEqual([
+      ...[409, 'attendance.session_locked'],
+    ]);
     expect(await afterNight(system, '2027-02-22T09:00:00Z')).toEqual(before);
+    expect(await reported(system)).toEqual(before.shown);
+  });
+
+  test('by a Session that is entered or closed only afterwards, whatever the setting says then', async ({
+    system,
+  }) => {
+    const { officer, youth, lesson } = await school(system);
+    await hold(system, officer, lesson, '2026-12-20', { present: youth.slice(1) });
+    // Nobody opened the second. The third was begun from a paper list and never closed.
+    const neverOpened = await createSession(officer, lesson, { date: '2026-12-27' });
+    const begun = await createSession(officer, lesson, { date: '2027-01-03' });
+    system.clock.set('2027-01-05T09:00:00Z');
+    const entering = await signInWith(system, { role: 'hr_officer' });
+    await enterLater(entering, begun);
+    expect((await enterPerson(entering, begun, youth[0]!)).status).toBe(200);
+    const alone = { shown: [1, 8, 2, 0], waits: [] };
+    expect(await afterNight(system, '2027-02-07T21:00:00Z')).toEqual(alone);
+
+    // By their days and this setting, both could be entered until the end of March.
+    await setLockingDays(system, 90);
+    const later = await signInWith(system, { role: 'hr_officer' });
+    const sessions = '/api/attendance/sessions';
+    const shownAs = async (id: string) => (await later.get(`${sessions}/${id}`)).body;
+    const stored = [409, 'attendance.month_stored'];
+    expect(await shownAs(neverOpened)).toMatchObject({ state: 'scheduled', canEnterUntil: null });
+    expect(refusal(await enterLater(later, neverOpened))).toEqual(stored);
+    expect(await shownAs(begun)).toMatchObject({ state: 'open', canEnterUntil: null });
+    expect(refusal(await enterPerson(later, begun, youth[1]!))).toEqual(stored);
+    const search = { name: 'yonas' };
+    expect(
+      refusal(await later.post(`${sessions}/${begun}/later-entry/name-search`, search)),
+    ).toEqual(stored);
+    expect(await reported(system)).toEqual(alone.shown);
+
+    // It can still be closed, which says who was missing. Nobody puts that right any more.
+    expect(await closeSession(later, begun)).toMatchObject({
+      state: 'locked',
+      closing: { lastDayToCorrect: '2027-04-03' },
+    });
+    expect(refusal(await correct(later, begun, youth[1]!, 'present'))).toEqual(stored);
+    expect(
+      refusal(await later.post(`${sessions}/${begun}/corrections/name-search`, search)),
+    ).toEqual(stored);
+    expect(await afterNight(system, '2027-02-09T09:00:00Z')).toEqual(alone);
+    // Only the late closing itself is in the reports of the officers, like a merge.
+    expect(await reported(system)).toEqual([2, 9, 11, 0]);
   });
 
   test('by the database user of the application', async ({ system }) => {
@@ -187,16 +319,18 @@ describe('a Session left open', () => {
     expect(await afterNight(system, '2027-03-20T09:00:00Z')).toEqual(alone);
   });
 
-  test('counts if it was closed in time, even if it locks later', async ({ system }) => {
+  test('counts if it was closed in time, and is locked at once so long after its day', async ({
+    system,
+  }) => {
     const { open } = await forgotten(system);
-    system.clock.set('2027-02-07T09:00:00Z');
-    await closeSession(await signInWith(system, { role: 'hr_officer' }), open);
-    expect(await afterNight(system, '2027-02-14T20:59:00Z')).toEqual({
+    expect(await afterNight(system, '2027-02-07T09:00:00Z')).toEqual({
       ...{ shown: undefined, waits: [TAHSAS] },
     });
-    expect(await afterNight(system, '2027-02-14T21:00:00Z')).toEqual({
-      ...{ shown: [2, 9, 11, 0], waits: [] },
-    });
+    const closed = await closeSession(await signInWith(system, { role: 'hr_officer' }), open);
+    expect(closed).toMatchObject({ state: 'locked', closing: { lastDayToCorrect: '2027-01-10' } });
+    const both = [2, 9, 11, 0];
+    expect(await afterNight(system, '2027-02-07T09:05:00Z')).toEqual({ shown: both, waits: [] });
+    expect(await reported(system)).toEqual(both);
   });
 });
 
@@ -215,8 +349,9 @@ test('a vigil in the last night of a month is waited for, and one that nobody op
   expect((await operator.post(`/api/attendance/sessions/${opened}/open`)).status).toBe(200);
   for (const person of youth) await checkIn(operator, opened, person);
   await closeSession(operator, opened);
-  expect(await afterNight(system, '2027-01-16T20:59:00Z')).toEqual(waiting);
-  expect(await afterNight(system, '2027-01-16T21:00:00Z')).toEqual({
+  // It was closed after midnight, and its day is still the 8th: seven days more are the 15th.
+  expect(await afterNight(system, '2027-01-15T20:59:00Z')).toEqual(waiting);
+  expect(await afterNight(system, '2027-01-15T21:00:00Z')).toEqual({
     ...{ shown: [2, 18, 2, 0], waits: [] },
   });
 });

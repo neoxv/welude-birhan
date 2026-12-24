@@ -2,7 +2,7 @@ import { keepPreviousData, queryOptions } from '@tanstack/react-query';
 import { People } from '@wbssms/shared/people';
 import { PeopleFilters, PeopleSearch, type PeopleSearchPage } from '@wbssms/shared/people-search';
 import { type To, useLocation } from 'react-router';
-import { request } from '../../../api.ts';
+import { onlyWhenAsked, request } from '../../../api.ts';
 import { peopleKey } from '../people.ts';
 
 export const searchQuery = (search: PeopleSearchPage) =>
@@ -10,9 +10,7 @@ export const searchQuery = (search: PeopleSearchPage) =>
     queryKey: [...peopleKey, 'search', search],
     queryFn: () => request(People, 'POST', '/people/search', search),
     placeholderData: keepPreviousData,
-    // A search counts as something that the user does, and these two happen by themselves.
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
+    ...onlyWhenAsked,
   });
 
 /**

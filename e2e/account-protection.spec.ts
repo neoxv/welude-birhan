@@ -275,6 +275,35 @@ test('when someone else signs in from another tab, this one forgets the user bef
   await expect(phone).toBeVisible();
 });
 
+test('a search is sent when the user asks, and never again by itself', async ({ page }) => {
+  const officer = await newUser(page, 'officer', { role: 'records_officer' });
+  await signIn(page, officer);
+  await page.goto('/members/duplicates');
+  await page.getByText('Compare two other people').click();
+  const part = page.getByRole('group', { name: 'First person' });
+  const changing: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() !== 'GET') changing.push(new URL(request.url()).pathname);
+  });
+  await part.getByLabel('Find by name').fill('Nobody at all');
+  await part.getByRole('button', { name: 'Search' }).click();
+  await expect(part.getByText('Nobody with this name is on record.')).toBeVisible();
+  expect(changing).toEqual(['/api/relatives/search']);
+
+  // What a browser tells a page when its window is looked at again, and when the connection is
+  // back. The list on the same page is read again each time, and the search is not: its request
+  // would count as something that the user does, and keep an unattended page signed in.
+  for (const events of [['visibilitychange'], ['offline', 'online']]) {
+    const readAgain = page.waitForResponse('**/api/duplicate-pairs');
+    await page.evaluate((names) => {
+      for (const name of names) window.dispatchEvent(new Event(name));
+    }, events);
+    await readAgain;
+  }
+  await page.waitForLoadState('networkidle');
+  expect(changing).toEqual(['/api/relatives/search']);
+});
+
 test('a page that cannot reach the server hides itself all the same', async ({ page, system }) => {
   const eden = await newUser(page, 'eden');
   await system.protectAccounts(true);

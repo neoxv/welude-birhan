@@ -259,7 +259,7 @@ The interface is in English by default, with Amharic as an option, and dates use
 
 **Attendance entered later.** If a Session was not opened within 12 hours after it began, or was left open, an HR Officer can enter who came from a paper list, with a reason.
 
-- This is possible until the day on which the Session would lock if it had been closed on its own day, so seven days later by default. A closed or Locked Session is never opened again. A month is stored for Auditors only after that day.
+- This is possible until the last day on which the Session could be corrected, which counts from its own day: seven days later by default. A closed or Locked Session is never opened again. A month is stored for Auditors only after that day, and once it is stored, nothing in it is entered or corrected any more, whatever the setting says by then.
 - The officer says who came, in time or late. Then the Session is closed as usual, and everyone is judged by its own day.
 - The page of the Session shows since when and by whom it was entered later. HR Officers also see the reason. The audit log names it.
 - Nobody enters their own attendance.
@@ -313,7 +313,7 @@ Permissions combine role, scope, action and field group. The API enforces them a
 
 - A card's code is a random token with no personal data. It is stored hashed for lookup and encrypted for reprinting.
 - A Program is either open or for chosen Sections. Only Section Programs have a Roster, made of Learners and Members in those Sections on the Session date, excluding Terminated, Special Regular and Honorary Members. Special Regular and Honorary Members are never marked Absent, and can still be checked in if they come.
-- A Session moves from Scheduled to Open to Closed to Locked. Locking happens after a configurable number of days, seven by default.
+- A Session moves from Scheduled to Open to Closed to Locked. Locking happens a configurable number of days after the day of the Session, seven by default, however late it was closed: one that is closed later than that is Locked at once. The number is fixed when the Session closes, so a change of the setting applies only to Sessions that are closed after it.
 - Attendance is Present, Late, Excused or Absent. Late applies after a configurable grace period, 15 minutes by default.
 - On closing, people on the Roster with no record become Excused if they are On Leave that day, and otherwise Absent.
 - The database allows one attendance record per Person per Session. Repeat scans return the original time.

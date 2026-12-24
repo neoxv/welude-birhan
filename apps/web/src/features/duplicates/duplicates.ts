@@ -1,7 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
 import { DuplicateSearch, type NewAs, PossibleDuplicates } from '@wbssms/shared/duplicates';
 import type { Gender, Names, NewPerson, PersonSummary, Relative } from '@wbssms/shared/people';
-import { ApiFailure, command, request } from '../../api.ts';
+import { ApiFailure, command, onlyWhenAsked, request } from '../../api.ts';
 
 type NewRelative = Extract<Relative, { kind: 'new' }>;
 
@@ -56,8 +56,8 @@ export const duplicatesQuery = (search: DuplicateSearch, asked: number) =>
   queryOptions({
     queryKey: ['duplicates', search, asked],
     queryFn: () => request(PossibleDuplicates, 'POST', '/duplicates/search', search),
+    ...onlyWhenAsked,
     // Each search may be logged as a view of a child, and an old answer must not be decided about.
-    refetchOnWindowFocus: false,
     gcTime: 0,
   });
 

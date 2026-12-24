@@ -8,14 +8,11 @@ import {
   MemberSummary,
 } from '@wbssms/shared/reports';
 import { useSearchParams } from 'react-router';
-import { request, saveFile } from '../../api.ts';
+import { onlyWhenAsked, request, saveFile } from '../../api.ts';
 import { useDates } from '../../dates.ts';
 import { addressOf } from '../people/search/people-search.ts';
 
 const reportsKey = ['reports'];
-
-// A request with a search counts as something that the user does, and these two happen by themselves.
-const onlyWhenAsked = { refetchOnWindowFocus: false, refetchOnReconnect: false } as const;
 
 export const listQuery = (asked: MemberListQuery) =>
   queryOptions({

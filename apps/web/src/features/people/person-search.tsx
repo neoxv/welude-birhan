@@ -3,7 +3,7 @@ import { fullName, type Names } from '@wbssms/shared/people';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ZodType } from 'zod';
-import { request } from '../../api.ts';
+import { onlyWhenAsked, request } from '../../api.ts';
 import { Button } from '../../ui/button.tsx';
 import { Failure } from '../../ui/failure.tsx';
 import { TextField } from '../../ui/text-field.tsx';
@@ -36,6 +36,7 @@ export function PersonSearch({ name, path, answer, isWrong }: Props) {
     queryKey: [...peopleKey, 'search', path, searched],
     queryFn: () => request(answer, 'POST', path, { name: searched }),
     enabled: searched !== '',
+    ...onlyWhenAsked,
   });
 
   const search = () => {

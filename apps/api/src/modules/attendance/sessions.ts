@@ -31,9 +31,9 @@ import { AuditTrail, changesBetween } from '../audit/index.ts';
 import { People } from '../people/index.ts';
 import { Thresholds } from '../settings/index.ts';
 import { overIfBegunBefore, requireWindow, windowOf } from './attendance-window.ts';
-import { lastDayToCorrect } from './locking.ts';
+import { lastDayToChange, monthOf } from './locking.ts';
 import { Programs, requireProgram } from './programs.ts';
-import { program, record, session } from './tables.ts';
+import { program, record, schoolMonth, session } from './tables.ts';
 
 /** Enough for a year of Sundays. */
 const LONGEST_SERIES = 53;
@@ -44,6 +44,11 @@ export interface FoundSession extends Session {
   /** As in `SessionDetails`, but with the reason, which is not for everyone. */
   canEnterUntil: IsoDate | null;
   enteredLater: { at: string; by: string; reason: string } | null;
+  /**
+   * That its day would still allow a correction or a later entry, and only the month does not, which
+   * is stored for Auditors.
+   */
+  isKeptByMonth: boolean;
 }
 
 /** The Sessions of the Programs: setting them up, finding, opening and closing them. */
@@ -136,9 +141,9 @@ export class Sessions {
           'The Session has not been closed',
         );
       }
+      if (found.isKeptByMonth) throw monthStored();
       if (found.state === 'locked') {
-        throw new ApiError(
-          HttpStatus.CONFLICT,
+        throw refuse(
           'attendance.session_locked',
           `The Session could be corrected until ${found.closing.lastDayToCorrect}`,
         );
@@ -149,8 +154,9 @@ export class Sessions {
 
   /**
    * Lets an officer enter the attendance of a past Session from a paper list, whether or not somebody
-   * had opened it. That is possible until the day on which it would lock if it had been closed on its
-   * own day. So what is Locked stays as it is, and so does a month that is stored for Auditors.
+   * had opened it. That is possible until the day on which it would lock if it were closed now, and
+   * never once its month is stored for Auditors. So what is Locked stays as it is, and so does such a
+   * month.
    */
   async beginLaterEntry(
     id: string,
@@ -168,7 +174,7 @@ export class Sessions {
       if (found.enteredLater) {
         throw refuse('attendance.entry_begun', 'Somebody has already begun to enter it');
       }
-      if (!found.canEnterUntil) throw entryTooLate();
+      if (!found.canEnterUntil) throw found.isKeptByMonth ? monthStored() : entryTooLate();
       const now = this.clock.now();
       await this.database.connection
         .update(session)
@@ -203,7 +209,7 @@ export class Sessions {
       if (!found.enteredLater) {
         throw refuse('attendance.entry_not_begun', 'Nobody has said yet why it is entered later');
       }
-      if (!found.canEnterUntil) throw entryTooLate();
+      if (!found.canEnterUntil) throw found.isKeptByMonth ? monthStored() : entryTooLate();
       return work(found);
     });
   }
@@ -305,9 +311,14 @@ export class Sessions {
         'A Session cannot be closed before it begins',
       );
     }
+    // From here on the setting has no say about this Session.
+    const { lockingDays } = await this.thresholds.current();
     const closed = await this.database.connection
       .update(session)
-      .set({ closedAt: this.clock.now() })
+      .set({
+        closedAt: this.clock.now(),
+        lastDayToCorrect: lastDayToChange(new Date(startsAt), lockingDays),
+      })
       .where(and(eq(session.id, id), isNotNull(session.openedAt), isNull(session.closedAt)))
       .returning({ id: session.id });
     if (closed.length === 0) {
@@ -347,6 +358,7 @@ export class Sessions {
       .select({
         ...{ id: session.id, startsAt: session.startsAt, location: session.location },
         ...{ openedAt: session.openedAt, closedAt: session.closedAt },
+        lastDayToCorrect: session.lastDayToCorrect,
         enteredLater: {
           at: session.enteredLaterAt,
           by: session.enteredLaterByUsername,
@@ -362,38 +374,48 @@ export class Sessions {
     const { lockingDays } = await this.thresholds.current();
     const now = this.clock.now();
     const today = dateInAddisAbaba(now);
-    return rows.map(
-      ({ openedAt, closedAt, startsAt, enteredLater: { at, by, reason }, ...rest }) => {
-        const closing = closedAt && {
-          closedAt: closedAt.toISOString(),
-          lastDayToCorrect: lastDayToCorrect(closedAt, lockingDays),
-        };
-        const start = { startsAt: startsAt.toISOString() };
-        const attendance = windowOf(start, now);
-        // As if it had been closed on its own day.
-        const lastDayToEnter = lastDayToCorrect(startsAt, lockingDays);
+    const found = rows.map(({ lastDayToCorrect, ...row }) => {
+      const attendance = windowOf({ startsAt: row.startsAt.toISOString() }, now);
+      // Stored at the closing. Until then, and for a Session closed before it was stored, the
+      // setting of today counts.
+      const lastDay = lastDayToCorrect ?? lastDayToChange(row.startsAt, lockingDays);
+      const isOver = row.closedAt !== null || attendance.timing === 'after';
+      const month = monthOf(dateInAddisAbaba(row.startsAt));
+      return { ...row, attendance, lastDay, month, isInTime: isOver && today <= lastDay };
+    });
+    // The Sessions at the door have nothing to do with it, so scans do not ask.
+    const stored = await this.#storedMonths(
+      found.filter(({ isInTime }) => isInTime).map(({ month }) => month),
+    );
+    return found.map(
+      ({ openedAt, closedAt, startsAt, enteredLater, lastDay, month, isInTime, ...rest }) => {
+        const { at, by, reason } = enteredLater;
+        const isKeptByMonth = isInTime && stored.has(month);
+        const canChange = isInTime && !isKeptByMonth;
+        const closing = closedAt && { closedAt: closedAt.toISOString(), lastDayToCorrect: lastDay };
         return {
           ...rest,
-          ...start,
-          state: closing
-            ? today > closing.lastDayToCorrect
-              ? 'locked'
-              : 'closed'
-            : openedAt
-              ? 'open'
-              : 'scheduled',
-          attendance,
+          startsAt: startsAt.toISOString(),
+          state: closing ? (canChange ? 'closed' : 'locked') : openedAt ? 'open' : 'scheduled',
           present: countOf(rest.id, 'present'),
           late: countOf(rest.id, 'late'),
           closing,
-          canEnterUntil:
-            !closing && attendance.timing === 'after' && today <= lastDayToEnter
-              ? lastDayToEnter
-              : null,
+          canEnterUntil: !closing && canChange ? lastDay : null,
           enteredLater: at && { at: at.toISOString(), by: by!, reason: reason! },
+          isKeptByMonth,
         };
       },
     );
+  }
+
+  /** Which of these months, named by their first days, are stored for Auditors and so never change. */
+  async #storedMonths(months: IsoDate[]): Promise<Set<IsoDate>> {
+    if (months.length === 0) return new Set();
+    const rows = await this.database.connection
+      .select({ firstDay: schoolMonth.firstDay })
+      .from(schoolMonth)
+      .where(inArray(schoolMonth.firstDay, [...new Set(months)]));
+    return new Set(rows.map(({ firstDay }) => firstDay));
   }
 
   async #counts(sessionIds: string[]) {
@@ -434,6 +456,12 @@ const refuse = (code: `attendance.${string}`, message: string) =>
 
 const entryTooLate = () =>
   refuse('attendance.entry_too_late', 'It would be locked by now, so nothing can be entered');
+
+const monthStored = () =>
+  refuse(
+    'attendance.month_stored',
+    'The month of the Session is stored for Auditors, so its attendance does not change any more',
+  );
 
 const sessionNotFound = () =>
   new ApiError(HttpStatus.NOT_FOUND, 'attendance.session_not_found', 'There is no such Session');

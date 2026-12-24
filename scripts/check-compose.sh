@@ -23,6 +23,35 @@ expect 'the web application answers' 200 "$(status "$site/login")"
 page() { curl --silent --cacert "$work/root.crt" "$@"; }
 expect 'the proxy leaves the camera to the scanner' 'camera=(self), microphone=(), geolocation=()' \
   "$(page --output /dev/null --write-out '%header{permissions-policy}' "$site/login")"
+header() { page --output /dev/null --write-out "%header{$1}" "$site$2"; } # name, path
+ours="object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+expect 'a page loads only what is ours, and runs no script written into it' \
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; $ours" "$(header content-security-policy /login)"
+expect 'so does an answer of the API' \
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; $ours" "$(header content-security-policy /api/health)"
+expect 'the description of the API may have styles and pictures in its page, but no scripts' \
+  "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; $ours" \
+  "$(header content-security-policy /api/docs)"
+expect 'the description of the API is served' '200 text/html; charset=utf-8' \
+  "$(page --output /dev/null --write-out '%{http_code} %{content_type}' "$site/api/docs")"
+https_only_for() { # site address: what a proxy for it says about using HTTPS only
+  # A second proxy beside the real one, with a certificate of its own making, so that Let's Encrypt
+  # is not asked for one. It asks itself, as nothing else knows the address.
+  docker compose run --rm --no-deps --no-TTY --env SITE_ADDRESS="$1" --env HTTP_PORT=80 --env HTTPS_PORT=443 \
+    --env XDG_DATA_HOME=/tmp --entrypoint sh proxy -c '
+      echo "127.0.0.1 $SITE_ADDRESS" >> /etc/hosts
+      awk "{ print } /^\{\$/ && !done { print \"local_certs\"; done = 1 }" /etc/caddy/Caddyfile > /tmp/Caddyfile
+      caddy start --config /tmp/Caddyfile --adapter caddyfile > /dev/null 2>&1
+      wget --server-response --output-document /dev/null "https://$SITE_ADDRESS/login" 2>&1 | tr -d "\r" |
+        awk "tolower(\$1) == \"strict-transport-security:\" { print \$2; found = 1 } END { if (!found) print \"nothing\" }"
+    ' 2>/dev/null
+}
+expect 'localhost is not held to HTTPS, which would hold everything else on this computer to it' \
+  '' "$(header strict-transport-security /login)"
+expect 'nor is an IP address' nothing "$(https_only_for 127.0.0.1)"
+expect 'nor is a name of a local network' nothing "$(https_only_for members.school.internal)"
+expect 'a name on the internet is held to HTTPS for a year, and nothing under it' \
+  'max-age=31536000' "$(https_only_for members.example.org)"
 found() { # what, name: fails with a message if a search below has found nothing
   if [ -n "$2" ]; then echo "ok: $1 is $2"; else echo "FAILED: $1 was not found"; exit 1; fi
 }
