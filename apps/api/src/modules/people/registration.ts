@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { Access } from '@wbssms/shared/access';
 import { ageOn, type IsoDate, recordBirth, type RecordedDate } from '@wbssms/shared/calendar';
-import type { Names, NewPerson } from '@wbssms/shared/people';
+import { MAX_PHONES, type Names, type NewPerson } from '@wbssms/shared/people';
 import { sectionForAge } from '@wbssms/shared/settings';
 import { eq } from 'drizzle-orm';
 import { requireAccess } from '../../platform/access.ts';
@@ -69,6 +69,19 @@ export class Registration {
         ? await this.#onRecord(newcomer.onRecordAs, access)
         : undefined;
       const details = onRecord ? completed(onRecord, typed) : typed;
+      if (details.phones.length > MAX_PHONES) {
+        throw new ApiError(
+          HttpStatus.BAD_REQUEST,
+          'people.too_many_phones',
+          'With those on record there would be more than five phones',
+          [
+            {
+              path: 'contact.phones',
+              message: `must be at most ${MAX_PHONES} with those on record`,
+            },
+          ],
+        );
+      }
       const birthDate = birthDateOf(details)!;
       const sectionId = await this.#sectionFor(newcomer.sectionId, ageOn(birthDate.date, today));
       requireAccess(access, 'people.register', { sectionId });

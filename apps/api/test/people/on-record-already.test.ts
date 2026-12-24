@@ -82,6 +82,24 @@ test('what is on record stays, and only what is missing is added', async ({ syst
   });
 });
 
+test('the phones on record and the new ones are at most five', async ({ system }) => {
+  const officer = await signInWith(system, { role: 'records_officer' });
+  const { guardian } = await registerWithGuardian(officer, HANA);
+  const phones = [1, 2, 3, 4, 5].map((digit) => `091100000${digit}`);
+  const withPhones = (count: number) => ({
+    ...REST,
+    contact: { phones: phones.slice(0, count) },
+    onRecordAs: guardian,
+  });
+
+  const { status, body } = await officer.post('/api/people', withPhones(5));
+  expect([status, body.code, body.fields?.[0].path]).toEqual([
+    ...[400, 'people.too_many_phones', 'contact.phones'],
+  ]);
+  expect(await attempt(officer, withPhones(4))).toEqual([201, 'registered']);
+  expect((await officer.get(`/api/people/${guardian}`)).body.contact.phones).toHaveLength(5);
+});
+
 test('only someone who was not registered yet', async ({ system }) => {
   const officer = await signInWith(system, { role: 'records_officer' });
   const yonas = await register(officer, YONAS);

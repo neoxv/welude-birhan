@@ -70,9 +70,11 @@ export const Address = z.object({
 });
 export type Address = z.infer<typeof Address>;
 
+export const MAX_PHONES = 5;
+
 export const ContactDetails = z.object({
   /** The first is the one to call. */
-  phones: z.array(PhoneNumber).max(5),
+  phones: z.array(PhoneNumber).max(MAX_PHONES),
   address: Address.prefault({}),
   /** Whom to call if something happens. */
   emergencyContact: optional(z.object({ name: PersonName, phone: PhoneNumber })),

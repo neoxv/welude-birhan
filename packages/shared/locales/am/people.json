@@ -125,6 +125,7 @@
     "person_not_found": "ይህ ሰው በመዝገቡ ውስጥ የለም።",
     "birth_date_in_future": "የትውልድ ቀኑ ገና ያልደረሰ ነው። ያረጋግጡት።",
     "too_young_for_section": "ይህ ሰው ለዕድሜ ክፍል ገና ነው። ያለ ክፍል ይመዝግቡት።",
-    "already_registered": "ይህ ሰው አስቀድሞ ተመዝግቧል።"
+    "already_registered": "ይህ ሰው አስቀድሞ ተመዝግቧል።",
+    "too_many_phones": "በመዝገብ ላይ ካሉት ጋር ስልኮቹ ከአምስት ይበልጣሉ። የተወሰኑትን ይተዉ።"
   }
 }
