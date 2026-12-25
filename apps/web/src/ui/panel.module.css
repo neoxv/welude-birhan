@@ -1,0 +1,15 @@
+/* The frame of what belongs together, such as a form. Take it over with `composes`. */
+.panel {
+  min-width: 0;
+  padding: var(--space-6);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-large);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+@media (max-width: 48rem) {
+  .panel {
+    padding: var(--space-4);
+  }
+}

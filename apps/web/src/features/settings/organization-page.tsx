@@ -42,7 +42,7 @@ export function OrganizationPage() {
       {!data && !error && <p>{t('app:loading')}</p>}
       {data && (
         <div className={styles.beside}>
-          <nav aria-label={t('settings:organization.tree')}>
+          <nav className={styles.tree} aria-label={t('settings:organization.tree')}>
             <Branch
               units={units}
               parentId={null}

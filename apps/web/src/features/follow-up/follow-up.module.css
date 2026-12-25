@@ -15,9 +15,3 @@
   align-items: start;
   gap: var(--space-8) var(--space-6);
 }
-
-.all {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--touch);
-}

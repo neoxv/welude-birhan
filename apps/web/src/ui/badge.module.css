@@ -1,0 +1,27 @@
+.badge {
+  display: inline-block;
+  padding: 0 var(--space-3);
+  border: 1px solid;
+  border-radius: 1rem;
+  font-size: var(--text-small);
+  font-weight: 600;
+  line-height: 1.75;
+}
+
+.good {
+  border-color: var(--green-600);
+  background: var(--green-50);
+  color: var(--green-900);
+}
+
+.plain {
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--ink-soft);
+}
+
+.notable {
+  border-color: var(--amber-700);
+  background: var(--amber-100);
+  color: var(--ink);
+}

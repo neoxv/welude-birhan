@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, matchPath, NavLink, Outlet, useLocation, useMatches } from 'react-router';
 import { Button } from '../ui/button.tsx';
+import { Icon } from '../ui/icon.tsx';
 import { Logo } from '../ui/logo.tsx';
 import { Account } from './account.tsx';
 import { useAccess } from '../features/identity/session.ts';
@@ -71,22 +72,29 @@ export function Shell() {
         aria-label={t('app:menu')}
         className={isMenuOpen ? styles.menuOpen : styles.menu}
       >
-        {navigation.map(({ group, items }) => (
-          <section key={group}>
-            {group !== 'home' && <h2 className={styles.group}>{t(`app:navigation.${group}`)}</h2>}
-            <ul className={styles.items}>
-              {items.map(({ to, label }) => (
-                <li key={to}>
-                  <NavLink to={to} end={to === '/' || isWithinAnother(to)} className={styles.item}>
-                    {t(label)}
-                  </NavLink>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
-        <div className={styles.accountInMenu}>
-          <Account look="plain" />
+        <div className={styles.menuContent}>
+          {navigation.map(({ group, items }) => (
+            <section key={group}>
+              {group !== 'home' && <h2 className={styles.group}>{t(`app:navigation.${group}`)}</h2>}
+              <ul className={styles.items}>
+                {items.map(({ to, label, icon }) => (
+                  <li key={to}>
+                    <NavLink
+                      to={to}
+                      end={to === '/' || isWithinAnother(to)}
+                      className={styles.item}
+                    >
+                      <Icon name={icon} />
+                      {t(label)}
+                    </NavLink>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+          <div className={styles.accountInMenu}>
+            <Account look="plain" />
+          </div>
         </div>
       </nav>
       <main id="main" className={styles.main} tabIndex={-1}>

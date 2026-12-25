@@ -1,8 +1,10 @@
 .form {
+  composes: panel from '../../../ui/panel.module.css';
+  margin-top: var(--space-6);
   display: grid;
   justify-items: start;
   gap: var(--space-6);
-  max-width: 44rem;
+  max-width: 48rem;
 }
 
 .part {

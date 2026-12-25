@@ -3,8 +3,9 @@
   gap: var(--space-3);
   padding: var(--space-4);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-large);
   background: var(--surface);
+  box-shadow: var(--shadow);
 }
 
 /* The button stands beside the input, not beside the hint under it. */

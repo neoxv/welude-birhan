@@ -23,7 +23,9 @@ export default {
       needs: ['reports.view_totals'],
     },
   ],
-  navigation: [{ group: 'reports', order: 10, to: '/reports', label: 'reports:title' }],
+  navigation: [
+    { group: 'reports', order: 10, to: '/reports', label: 'reports:title', icon: 'chart' },
+  ],
   profileTabs: [
     {
       order: 55,
@@ -31,6 +33,15 @@ export default {
       label: 'attendanceReports:history.title',
       needs: 'reports.view',
       content: AttendanceTab,
+    },
+  ],
+  shortcuts: [
+    {
+      order: 50,
+      to: '/reports',
+      title: 'home:shortcuts.reports.title',
+      about: 'home:shortcuts.reports.about',
+      icon: 'chart',
     },
   ],
 } satisfies Feature;

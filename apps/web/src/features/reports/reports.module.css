@@ -1,22 +1,3 @@
-.reports {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  gap: var(--space-6);
-  list-style: none;
-}
-
-.reports h2,
-.reports p {
-  margin: 0;
-}
-
-.reports h2 a {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--touch);
-}
-
 .day {
   display: grid;
   gap: var(--space-3);
@@ -66,6 +47,15 @@
 .summary tbody tr:last-child > *,
 .summary td:last-child {
   font-weight: 600;
+}
+
+/* Then a phone shows the last column too, without scrolling. */
+@media (max-width: 48rem) {
+  .summary th,
+  .summary td {
+    padding-inline: var(--space-1);
+    font-size: var(--text-small);
+  }
 }
 
 .fields {

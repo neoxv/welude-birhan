@@ -4,13 +4,16 @@ import { type KeyboardEvent, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { listsQuery, sectionsQuery } from '../../school.ts';
+import { ButtonLink } from '../../ui/button.tsx';
 import { Failure } from '../../ui/failure.tsx';
+import { Icon } from '../../ui/icon.tsx';
 import { Page } from '../../ui/page.tsx';
 import { Pages } from '../../ui/pages.tsx';
 import { Table } from '../../ui/table.tsx';
 import { IncompleteMark } from '../family/missing.tsx';
 import { useAccess } from '../identity/session.ts';
 import { useSectionNames } from './people.ts';
+import { StatusBadge } from './status-badge.tsx';
 import styles from './people.module.css';
 import { addressOf, searchQuery, useSearchAddress } from './search/people-search.ts';
 import { OnlySections } from './only-sections.tsx';
@@ -59,7 +62,10 @@ export function PeoplePage() {
       title={t('people:list.title')}
       actions={
         access.mayAnywhere('people.register') && (
-          <Link to="/members/new">{t('people:register.title')}</Link>
+          <ButtonLink look="main" to="/members/new">
+            <Icon name="add" />
+            {t('people:register.title')}
+          </ButtonLink>
         )
       }
     >
@@ -118,7 +124,7 @@ export function PeoplePage() {
                 },
                 {
                   label: t('membership:fields.status'),
-                  cell: ({ status }) => status && t(`membership:statuses.${status}`),
+                  cell: ({ status }) => status && <StatusBadge status={status} />,
                 },
                 ...(access.mayAnywhere('personal_details.view')
                   ? [

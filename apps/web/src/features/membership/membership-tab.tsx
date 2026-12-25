@@ -44,15 +44,20 @@ export function MembershipTab({ person }: { person: PersonProfile }) {
       <Notice>{done}</Notice>
       {membership ? <Standing membership={membership} /> : <p>{t('membership:notYet')}</p>}
       {access.may('decisions.record', person) && (
-        <DecisionForm key={person.id} personId={person.id} onDone={setDone} />
+        <DecisionForm key={`decide ${person.id}`} personId={person.id} onDone={setDone} />
       )}
       {membership && access.may('memberships.correct', person) && (
-        <CorrectionForm key={person.id} personId={person.id} {...{ membership }} onDone={setDone} />
+        <CorrectionForm
+          key={`correct ${person.id}`}
+          personId={person.id}
+          {...{ membership }}
+          onDone={setDone}
+        />
       )}
       {!isOwn &&
         (person.isLearner || person.isFormerLearner) &&
         access.may('departures.record', person) && (
-          <DepartureForm key={person.id} person={person} onDone={setDone} />
+          <DepartureForm key={`depart ${person.id}`} person={person} onDone={setDone} />
         )}
       {canFile.length > 0 ? (
         // Once a Form is filed, what was typed or refused before is no longer about this person.
@@ -84,6 +89,7 @@ function Standing({ membership }: { membership: Membership }) {
 
   return (
     <Facts
+      framed
       facts={[
         [t('membership:fields.memberNumber'), membership.memberNumber],
         [t('membership:fields.joinedOn'), showDate(membership.joinedOn)],
@@ -192,6 +198,7 @@ function Filed({ forms }: { forms: FiledForm[] }) {
       <h2>{t('membership:filed')}</h2>
       <Table
         name={t('membership:filed')}
+        stacked
         rows={forms}
         rowKey={({ id }) => id}
         columns={[

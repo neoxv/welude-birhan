@@ -2,9 +2,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SessionDetails, type SessionPeople } from '@wbssms/shared/attendance';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { request } from '../../api.ts';
 import { useDates } from '../../dates.ts';
+import { BackLink } from '../../ui/back-link.tsx';
 import { Button, ButtonLink } from '../../ui/button.tsx';
 import { Facts } from '../../ui/facts.tsx';
 import { Failure } from '../../ui/failure.tsx';
@@ -17,12 +18,12 @@ import {
   sessionsKey,
   takesAttendance,
   useAudience,
-  useStateNames,
 } from './attendance.ts';
 import styles from './attendance.module.css';
 import { CheckInByName } from './check-in-by-name.tsx';
 import { CloseSession } from './close-session.tsx';
 import { ClosedOn, PeopleOfClosed } from './closed-session.tsx';
+import { AttendanceMark, SessionState } from './marks.tsx';
 import { type PersonAt, usePersonColumns } from './columns.tsx';
 import { EnteredLater, LaterEntry } from './later-entry.tsx';
 
@@ -35,7 +36,7 @@ export function SessionPage() {
   return (
     <Page
       title={session?.program.name ?? t('attendance:session.title')}
-      actions={<Link to="/attendance/sessions">{t('attendance:sessions.all')}</Link>}
+      actions={<BackLink to="/attendance/sessions">{t('attendance:sessions.all')}</BackLink>}
     >
       {error && <Failure error={error} onRetry={() => void refetch()} />}
       {!session && !error && <p>{t('app:loading')}</p>}
@@ -48,7 +49,6 @@ function Session({ session }: { session: SessionDetails }) {
   const { t } = useTranslation();
   const { showMoment } = useDates();
   const audienceOf = useAudience();
-  const stateName = useStateNames();
   const queryClient = useQueryClient();
   const { from, until, timing } = session.attendance;
   const times = { from: showMoment(from), until: showMoment(until) };
@@ -71,20 +71,15 @@ function Session({ session }: { session: SessionDetails }) {
 
   return (
     <>
-      <div className={styles.facts}>
-        <Facts
-          facts={[
-            [t('attendance:fields.startsAt'), showMoment(session.startsAt)],
-            [t('attendance:fields.location'), session.location],
-          ]}
-        />
-        <Facts
-          facts={[
-            [t('attendance:programs.audience'), audienceOf(session.program)],
-            [t('attendance:fields.state'), stateName(session)],
-          ]}
-        />
-      </div>
+      <Facts
+        framed
+        facts={[
+          [t('attendance:fields.startsAt'), showMoment(session.startsAt)],
+          [t('attendance:fields.location'), session.location],
+          [t('attendance:programs.audience'), audienceOf(session.program)],
+          [t('attendance:fields.state'), <SessionState session={session} />],
+        ]}
+      />
       {session.state === 'scheduled' && timing !== 'during' && (
         <p>
           {timing === 'before'
@@ -184,17 +179,21 @@ function PeopleAt({ session, people }: { session: SessionDetails; people: Sessio
           ) : (
             <Table
               name={t('attendance:session.here')}
+              stacked
               rows={here}
               rowKey={({ person }) => person.id}
               columns={[
                 name,
                 {
                   label: t('attendance:fields.status'),
-                  cell: ({ record }) =>
-                    t('attendance:session.statusAt', {
-                      status: t(`attendance:statuses.${record!.status}`),
-                      time: showMoment(record!.recordedAt),
-                    }),
+                  cell: ({ record }) => (
+                    <AttendanceMark status={record!.status}>
+                      {t('attendance:session.statusAt', {
+                        status: t(`attendance:statuses.${record!.status}`),
+                        time: showMoment(record!.recordedAt),
+                      })}
+                    </AttendanceMark>
+                  ),
                 },
                 number,
                 section,
@@ -209,6 +208,7 @@ function PeopleAt({ session, people }: { session: SessionDetails; people: Sessio
           <h2>{t('attendance:session.missing')}</h2>
           <Table
             name={t('attendance:session.missing')}
+            stacked
             rows={missing}
             rowKey={({ person }) => person.id}
             columns={[name, number, section]}

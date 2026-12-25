@@ -6,6 +6,7 @@ import { type Fact, Facts } from '../../ui/facts.tsx';
 import { Failure } from '../../ui/failure.tsx';
 import { Pages } from '../../ui/pages.tsx';
 import { Table } from '../../ui/table.tsx';
+import { AttendanceMark } from '../attendance/marks.tsx';
 import { useAccess } from '../identity/session.ts';
 import { historyQuery, useAttendanceAddress } from './attendance.ts';
 import { RateExplained, useNumberColumns, useShownRate } from './attendance-numbers.tsx';
@@ -46,6 +47,7 @@ export function AttendanceTab({ person }: { person: PersonProfile }) {
             })}
           </h2>
           <Facts
+            framed
             facts={[
               [rateLabel, shownRate(shown)],
               ...counts.map(({ label, cell }): Fact => [label, cell(shown)]),
@@ -63,6 +65,7 @@ export function AttendanceTab({ person }: { person: PersonProfile }) {
           ) : (
             <Table
               name={t('attendanceReports:sessions.title')}
+              stacked
               rows={shown.items}
               rowKey={({ sessionId }) => sessionId}
               columns={[
@@ -73,12 +76,15 @@ export function AttendanceTab({ person }: { person: PersonProfile }) {
                 { label: t('attendance:fields.programId'), cell: ({ program }) => program.name },
                 {
                   label: t('attendanceReports:history.title'),
-                  cell: ({ status, isExpected }) =>
-                    isExpected
-                      ? t(`attendance:statuses.${status}`)
-                      : t('attendanceReports:history.asGuest', {
-                          status: t(`attendance:statuses.${status}`),
-                        }),
+                  cell: ({ status, isExpected }) => (
+                    <AttendanceMark status={status}>
+                      {isExpected
+                        ? t(`attendance:statuses.${status}`)
+                        : t('attendanceReports:history.asGuest', {
+                            status: t(`attendance:statuses.${status}`),
+                          })}
+                    </AttendanceMark>
+                  ),
                 },
               ]}
             />

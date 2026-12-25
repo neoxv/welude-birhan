@@ -1,0 +1,18 @@
+.today {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-4) var(--space-6);
+  border: 1px solid var(--green-100);
+  border-radius: var(--radius-large);
+  background: var(--green-50);
+  color: var(--green-900);
+}
+
+.today p:first-child {
+  font-weight: 600;
+}
+
+.shortcuts {
+  display: grid;
+  gap: var(--space-4);
+}

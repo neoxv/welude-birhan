@@ -25,7 +25,7 @@ export function AccountPage() {
   return (
     <Page title={t('identity:account.title')}>
       <ChangePassword />
-      <section className={styles.part}>
+      <section className={styles.panel}>
         <h2>{t('identity:twoStep.title')}</h2>
         {error && <Failure error={error} onRetry={() => void refetch()} />}
         {!twoStep && !error && <p>{t('app:loading')}</p>}
@@ -58,7 +58,7 @@ function ChangePassword() {
   };
 
   return (
-    <section className={styles.part}>
+    <section className={styles.panel}>
       <h2>{t('identity:passwordChange.title')}</h2>
       <Notice>{change.isSuccess ? t('identity:passwordChange.done') : undefined}</Notice>
       <form ref={form} className={styles.part} noValidate onSubmit={submit}>

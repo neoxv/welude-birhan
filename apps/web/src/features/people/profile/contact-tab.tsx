@@ -17,6 +17,7 @@ export function ContactTab({ person }: { person: PersonProfile }) {
       <section className={styles.part}>
         <h2>{t('people:profile.reach')}</h2>
         <Facts
+          framed
           facts={[
             [
               t('people:fields.phones'),
@@ -35,6 +36,7 @@ export function ContactTab({ person }: { person: PersonProfile }) {
       <section className={styles.part}>
         <h2>{t('people:profile.emergency')}</h2>
         <Facts
+          framed
           facts={[
             [t('people:fields.emergencyName'), <Recorded>{emergencyContact?.name}</Recorded>],
             [

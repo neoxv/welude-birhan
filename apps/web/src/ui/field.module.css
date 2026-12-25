@@ -18,6 +18,10 @@
   font: inherit;
 }
 
+.input:hover {
+  border-color: var(--green-700);
+}
+
 .input[aria-invalid] {
   border-color: var(--red-700);
 }

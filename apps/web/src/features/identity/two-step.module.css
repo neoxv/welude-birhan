@@ -47,3 +47,9 @@
   flex-wrap: wrap;
   gap: var(--space-3);
 }
+
+.panel {
+  composes: part;
+  composes: panel from '../../ui/panel.module.css';
+  max-width: 32rem;
+}

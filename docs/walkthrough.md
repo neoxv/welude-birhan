@@ -126,7 +126,7 @@ npm run dev
 
 ## 3. Who can do what
 
-A user sees only the menu items that their roles open. One user can have several roles.
+A user sees only the menu items that their roles open. The home page offers the most common ones once more, as cards that say what can be done there. One user can have several roles.
 
 | Role                 | Does                                                                                              | Main menu items                                                                              |
 | -------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |

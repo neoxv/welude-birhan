@@ -161,6 +161,7 @@ function Summary({ summary }: { summary: AttendanceSummary }) {
     <section className={styles.part}>
       <h2>{t('attendanceReports:summary.title')}</h2>
       <Facts
+        framed
         facts={[
           [t('attendanceReports:summary.rate'), shownRate(total)],
           [t('attendanceReports:sessions.title'), summary.sessions],

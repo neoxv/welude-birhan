@@ -25,6 +25,7 @@ export function WorkTab({ person }: { person: PersonProfile }) {
   return (
     <PersonPart person={person} part="work">
       <Facts
+        framed
         facts={[
           [
             t('people:fields.educationLevelId'),

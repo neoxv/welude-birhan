@@ -36,12 +36,23 @@ export default {
       order: 10,
       to: '/attendance/sessions',
       label: 'attendance:sessions.title',
+      icon: 'calendar',
     },
     {
       group: 'attendance',
       order: 20,
       to: '/attendance/programs',
       label: 'attendance:programs.title',
+      icon: 'program',
+    },
+  ],
+  shortcuts: [
+    {
+      order: 30,
+      to: '/attendance/sessions',
+      title: 'home:shortcuts.attendance.title',
+      about: 'home:shortcuts.attendance.about',
+      icon: 'calendar',
     },
   ],
 } satisfies Feature;

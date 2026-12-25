@@ -10,6 +10,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { request } from '../../api.ts';
 import { listsQuery, useSettingNames } from '../../school.ts';
+import { Badge } from '../../ui/badge.tsx';
 import { Button } from '../../ui/button.tsx';
 import { Failure } from '../../ui/failure.tsx';
 import { Notice } from '../../ui/notice.tsx';
@@ -31,7 +32,10 @@ export function ListsPage() {
       {!data && !error && <p>{t('app:loading')}</p>}
       {data && (
         <div className={styles.beside}>
-          <ul className={styles.choices} aria-label={t('settings:listsPage.title')}>
+          <ul
+            className={`${styles.choices} ${styles.tree}`}
+            aria-label={t('settings:listsPage.title')}
+          >
             {ListName.options.map((name) => (
               <li key={name}>
                 <button
@@ -80,6 +84,7 @@ function Items({ list, items }: { list: ListName; items: Lists['lists'][ListName
       {retire.error && <Failure error={retire.error} />}
       <Table
         name={t(`settings:lists.${list}`)}
+        stacked
         rows={items}
         rowKey={({ id }) => id}
         columns={[
@@ -87,7 +92,11 @@ function Items({ list, items }: { list: ListName; items: Lists['lists'][ListName
           {
             label: t('settings:listsPage.state'),
             cell: ({ retired }) =>
-              t(retired ? 'settings:listsPage.retired' : 'settings:listsPage.offered'),
+              retired ? (
+                <Badge>{t('settings:listsPage.retired')}</Badge>
+              ) : (
+                <Badge tone="good">{t('settings:listsPage.offered')}</Badge>
+              ),
           },
           {
             label: t('settings:listsPage.change'),

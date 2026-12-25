@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import { Link, type To } from 'react-router';
+import type { To } from 'react-router';
+import { ButtonLink } from './button.tsx';
 import styles from './pages.module.css';
 
 interface Props {
@@ -16,9 +17,9 @@ export function Pages({ page, pages, addressOf }: Props) {
   if (pages <= 1 && page <= 1) return null;
   return (
     <nav aria-label={t('people:list.pages')} className={styles.pages}>
-      {page > 1 && <Link to={addressOf(page - 1)}>{t('people:list.previous')}</Link>}
+      {page > 1 && <ButtonLink to={addressOf(page - 1)}>{t('people:list.previous')}</ButtonLink>}
       <span>{t('people:list.page', { page, pages })}</span>
-      {page < pages && <Link to={addressOf(page + 1)}>{t('people:list.next')}</Link>}
+      {page < pages && <ButtonLink to={addressOf(page + 1)}>{t('people:list.next')}</ButtonLink>}
     </nav>
   );
 }

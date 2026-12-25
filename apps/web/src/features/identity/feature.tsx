@@ -14,6 +14,21 @@ export default {
     { path: '/admin/users/:id', element: <UserPage />, needs: ['users.manage'] },
   ],
   navigation: [
-    { group: 'administration', order: 10, to: '/admin/users', label: 'identity:users.title' },
+    {
+      group: 'administration',
+      order: 10,
+      to: '/admin/users',
+      label: 'identity:users.title',
+      icon: 'user',
+    },
+  ],
+  shortcuts: [
+    {
+      order: 70,
+      to: '/admin/users',
+      title: 'home:shortcuts.accounts.title',
+      about: 'home:shortcuts.accounts.about',
+      icon: 'user',
+    },
   ],
 } satisfies Feature;

@@ -4,7 +4,8 @@ import { Table } from '../../ui/table.tsx';
 import { useSectionNames } from '../people/people.ts';
 import styles from './reports.module.css';
 
-type Row = Counts & { label: string };
+/** The name of a Section comes later than the numbers, so a row is known by its id. */
+type Row = Counts & { id: string; label: string };
 const sum = ({ members, terminated, learners }: Counts) => members + terminated + learners;
 
 /** The same people counted in four ways. */
@@ -19,6 +20,7 @@ export function SummaryTables({ summary }: { summary: MemberSummary }) {
       t('membership:fields.category'),
       byCategory.map(({ category, ...counts }) => ({
         ...counts,
+        id: category ?? 'none',
         label: category ? t(`membership:categories.${category}`) : learner,
       })),
     ],
@@ -26,6 +28,7 @@ export function SummaryTables({ summary }: { summary: MemberSummary }) {
       t('membership:fields.status'),
       byStatus.map(({ status, ...counts }) => ({
         ...counts,
+        id: status ?? 'none',
         label: status ? t(`membership:statuses.${status}`) : learner,
       })),
     ],
@@ -33,6 +36,7 @@ export function SummaryTables({ summary }: { summary: MemberSummary }) {
       t('people:fields.sectionId'),
       bySection.map(({ sectionId, ...counts }) => ({
         ...counts,
+        id: sectionId ?? 'none',
         label: sectionId ? sectionName(sectionId) : t('reports:summary.noSection'),
       })),
     ],
@@ -40,6 +44,7 @@ export function SummaryTables({ summary }: { summary: MemberSummary }) {
       t('people:fields.gender'),
       byGender.map(({ gender, ...counts }) => ({
         ...counts,
+        id: gender ?? 'none',
         label: gender ? t(`people:genders.${gender}`) : t('reports:summary.genderHidden'),
       })),
     ],
@@ -52,8 +57,8 @@ export function SummaryTables({ summary }: { summary: MemberSummary }) {
           <Table
             key={name}
             name={t('reports:summary.by', { name })}
-            rows={[...rows, { ...total, label: t('reports:summary.total') }]}
-            rowKey={({ label }) => label}
+            rows={[...rows, { ...total, id: 'total', label: t('reports:summary.total') }]}
+            rowKey={({ id }) => id}
             columns={[
               { label: name, cell: ({ label }) => label },
               { label: t('reports:summary.members'), cell: ({ members }) => members },

@@ -32,6 +32,7 @@ export function ProgramsPage() {
       {data && data.items.length > 0 && (
         <Table
           name={t('attendance:programs.title')}
+          stacked
           rows={data.items}
           rowKey={({ id }) => id}
           columns={[

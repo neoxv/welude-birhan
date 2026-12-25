@@ -5,12 +5,14 @@
   border-radius: var(--radius);
   font: 600 var(--text-body) / 1.4 var(--font-text);
   cursor: pointer;
+  transition: background-color 0.15s;
 }
 
 .link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: var(--space-2);
   text-decoration: none;
 }
 

@@ -13,6 +13,7 @@ import { saveFile } from '../../api.ts';
 import { useDates } from '../../dates.ts';
 import { Button } from '../../ui/button.tsx';
 import { Facts } from '../../ui/facts.tsx';
+import { BackLink } from '../../ui/back-link.tsx';
 import { Failure } from '../../ui/failure.tsx';
 import { Page } from '../../ui/page.tsx';
 import { Pages } from '../../ui/pages.tsx';
@@ -47,7 +48,7 @@ export function BatchPage() {
       }
     >
       <p>
-        <Link to="/members/import">{t('import:batch.back')}</Link>
+        <BackLink to="/members/import">{t('import:batch.back')}</BackLink>
       </p>
       {error && <Failure error={error} onRetry={() => void refetch()} />}
       {download.error && <Failure error={download.error} />}
@@ -72,6 +73,7 @@ function Summary({ batch }: { batch: OpenedImportBatch }) {
   return (
     <div className={styles.summary}>
       <Facts
+        framed
         facts={[
           [t('import:batches.uploaded'), showMoment(uploadedAt)],
           [t('import:batches.uploadedBy'), uploadedBy],

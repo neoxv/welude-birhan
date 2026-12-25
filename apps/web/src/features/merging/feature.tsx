@@ -10,5 +10,13 @@ export default {
       needsInSection: ['duplicates.resolve', 'decisions.record'],
     },
   ],
-  navigation: [{ group: 'members', order: 20, to: '/members/duplicates', label: 'merging:title' }],
+  navigation: [
+    {
+      group: 'members',
+      order: 20,
+      to: '/members/duplicates',
+      label: 'merging:title',
+      icon: 'pair',
+    },
+  ],
 } satisfies Feature;

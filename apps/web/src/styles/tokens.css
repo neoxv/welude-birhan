@@ -38,7 +38,12 @@
   --space-8: 2rem;
   --space-12: 3rem;
 
-  --radius: 6px;
+  --radius: 8px;
+  /* For what holds other things, such as a panel. */
+  --radius-large: 14px;
+  /* Lifts a panel off the ground. What can be pressed as a whole rises further under the pointer. */
+  --shadow: 0 1px 2px rgb(28 37 26 / 6%), 0 4px 14px rgb(28 37 26 / 5%);
+  --shadow-raised: 0 2px 4px rgb(28 37 26 / 8%), 0 10px 24px rgb(28 37 26 / 11%);
   /* The smallest height that a thumb hits reliably. */
   --touch: 2.75rem;
 }

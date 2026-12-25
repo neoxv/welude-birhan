@@ -11,6 +11,7 @@ import { Failure } from '../../ui/failure.tsx';
 import { Table } from '../../ui/table.tsx';
 import { useAccess } from '../identity/session.ts';
 import { peopleKey, useSectionNames } from '../people/people.ts';
+import { StatusBadge } from '../people/status-badge.tsx';
 import type { ListPath, ListRow } from './follow-up.ts';
 
 interface CellProps<P extends ListPath> {
@@ -177,8 +178,7 @@ function SectionName({ id }: { id: string | null }) {
 }
 
 function StatusName({ status }: { status: PersonSummary['status'] }) {
-  const { t } = useTranslation();
-  return status && t(`membership:statuses.${status}`);
+  return status && <StatusBadge status={status} />;
 }
 
 function CategoryName({ row: { category } }: { row: ListRow<'ages'> }) {

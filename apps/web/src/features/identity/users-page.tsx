@@ -1,7 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { Badge } from '../../ui/badge.tsx';
+import { ButtonLink } from '../../ui/button.tsx';
 import { Failure } from '../../ui/failure.tsx';
+import { Icon } from '../../ui/icon.tsx';
 import { Page } from '../../ui/page.tsx';
 import { Table } from '../../ui/table.tsx';
 import { useGrantTexts, usersQuery } from './users.ts';
@@ -15,13 +18,19 @@ export function UsersPage() {
   return (
     <Page
       title={t('identity:users.title')}
-      actions={<Link to="/admin/users/new">{t('identity:users.add')}</Link>}
+      actions={
+        <ButtonLink look="main" to="/admin/users/new">
+          <Icon name="add" />
+          {t('identity:users.add')}
+        </ButtonLink>
+      }
     >
       {error && <Failure error={error} onRetry={() => void refetch()} />}
       {!data && !error && <p>{t('app:loading')}</p>}
       {data && (
         <Table
           name={t('identity:users.title')}
+          stacked
           rows={data.items}
           rowKey={({ id }) => id}
           columns={[
@@ -39,8 +48,9 @@ export function UsersPage() {
             {
               label: t('identity:users.status'),
               cell: ({ active, locked }) => {
-                if (!active) return t('identity:users.inactive');
-                return t(locked ? 'identity:users.locked' : 'identity:users.active');
+                if (!active) return <Badge>{t('identity:users.inactive')}</Badge>;
+                if (locked) return <Badge tone="notable">{t('identity:users.locked')}</Badge>;
+                return <Badge tone="good">{t('identity:users.active')}</Badge>;
               },
             },
           ]}

@@ -1,4 +1,5 @@
 .form {
+  composes: panel from '../../ui/panel.module.css';
   display: grid;
   justify-items: start;
   gap: var(--space-4);
@@ -32,6 +33,11 @@
   grid-template-columns: minmax(14rem, 2fr) minmax(0, 3fr);
   align-items: start;
   gap: var(--space-8);
+}
+
+.tree {
+  composes: panel from '../../ui/panel.module.css';
+  padding: var(--space-3);
 }
 
 .choices,
