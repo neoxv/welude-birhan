@@ -2,9 +2,10 @@ import { useQuery } from '@tanstack/react-query';
 import { UserAccount } from '@wbssms/shared/identity';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { command, request } from '../../api.ts';
 import { Button } from '../../ui/button.tsx';
+import { BackLink } from '../../ui/back-link.tsx';
 import { Failure } from '../../ui/failure.tsx';
 import { Notice } from '../../ui/notice.tsx';
 import { Page } from '../../ui/page.tsx';
@@ -24,7 +25,7 @@ export function UserPage() {
   return (
     <Page
       title={user?.username ?? t('identity:users.user')}
-      actions={<Link to="/admin/users">{t('identity:users.all')}</Link>}
+      actions={<BackLink to="/admin/users">{t('identity:users.all')}</BackLink>}
     >
       {error && <Failure error={error} onRetry={() => void refetch()} />}
       {!user && !error && <p>{t('app:loading')}</p>}
@@ -107,6 +108,7 @@ function User({ user }: { user: UserAccount }) {
         ) : (
           <Table
             name={t('identity:grants.title')}
+            stacked
             rows={user.grants}
             rowKey={(grant) => grant.id}
             columns={[

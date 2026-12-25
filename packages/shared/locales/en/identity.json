@@ -5,6 +5,7 @@
     "password": "Password",
     "usernameMissing": "Enter your username",
     "passwordMissing": "Enter your password",
+    "show": "Show what I type",
     "submit": "Sign in",
     "help": "If you cannot sign in, ask a System Administrator for help.",
     "idle": "You were signed out because you had not used the system for a while. Sign in to go on."

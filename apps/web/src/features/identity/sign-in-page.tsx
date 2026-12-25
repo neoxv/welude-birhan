@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { type Location, Navigate, useLocation } from 'react-router';
 import { ApiFailure, request } from '../../api.ts';
 import { Button } from '../../ui/button.tsx';
+import { CheckField } from '../../ui/check-field.tsx';
 import { Failure } from '../../ui/failure.tsx';
 import { Notice } from '../../ui/notice.tsx';
 import { TextField } from '../../ui/text-field.tsx';
@@ -99,6 +100,7 @@ function PasswordForm({
   const username = useRef<HTMLInputElement>(null);
   const password = useRetypedField(error);
   const [missing, setMissing] = useState({ username: false, password: false });
+  const [isShown, setIsShown] = useState(false);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -131,9 +133,16 @@ function PasswordForm({
         ref={password}
         label={t('identity:signIn.password')}
         name="password"
-        type="password"
+        type={isShown ? 'text' : 'password'}
+        autoCapitalize="none"
+        spellCheck={false}
         autoComplete="current-password"
         error={missing.password ? t('identity:signIn.passwordMissing') : undefined}
+      />
+      <CheckField
+        label={t('identity:signIn.show')}
+        checked={isShown}
+        onChange={(event) => setIsShown(event.target.checked)}
       />
       <Button type="submit" look="main" busy={busy}>
         {t('identity:signIn.submit')}

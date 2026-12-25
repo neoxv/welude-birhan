@@ -1,17 +1,20 @@
 import { useQuery } from '@tanstack/react-query';
-import { SessionState } from '@wbssms/shared/attendance';
+import { SessionState as State } from '@wbssms/shared/attendance';
 import { daysAfter, IsoDate, startOfWeek } from '@wbssms/shared/calendar';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { useDates } from '../../dates.ts';
+import { ButtonLink } from '../../ui/button.tsx';
 import { Failure } from '../../ui/failure.tsx';
+import { Icon } from '../../ui/icon.tsx';
 import { Notice } from '../../ui/notice.tsx';
 import { Page } from '../../ui/page.tsx';
 import { SelectField } from '../../ui/select-field.tsx';
 import { Table } from '../../ui/table.tsx';
-import { leftOpenQuery, programsQuery, useStateNames, weekQuery } from './attendance.ts';
+import { leftOpenQuery, programsQuery, weekQuery } from './attendance.ts';
 import styles from './attendance.module.css';
 import { LeftOpen } from './left-open.tsx';
+import { SessionState } from './marks.tsx';
 
 /** Goes with the address of a week to say how many Sessions have just been set up. */
 export interface JustCreated {
@@ -26,7 +29,12 @@ export function SessionsPage() {
   return (
     <Page
       title={t('attendance:sessions.title')}
-      actions={<Link to="/attendance/sessions/new">{t('attendance:sessions.add')}</Link>}
+      actions={
+        <ButtonLink look="main" to="/attendance/sessions/new">
+          <Icon name="add" />
+          {t('attendance:sessions.add')}
+        </ButtonLink>
+      }
     >
       <Notice>
         {state ? t('attendance:sessions.created', { count: state.created }) : undefined}
@@ -47,7 +55,6 @@ function Week() {
   const monday = startOfWeek(asked ?? today);
   const { data, error, refetch } = useQuery(weekQuery(monday));
   const programs = useQuery(programsQuery);
-  const stateName = useStateNames();
 
   const filter = { program: parameters.get('program'), state: parameters.get('state') };
   const shown = data?.items.filter(
@@ -66,9 +73,15 @@ function Week() {
   return (
     <>
       <nav aria-label={t('attendance:sessions.weeks')} className={styles.links}>
-        <Link to={toWeek(daysAfter(monday, -7))}>{t('attendance:sessions.previous')}</Link>
-        <Link to={toWeek(startOfWeek(today))}>{t('attendance:sessions.thisWeek')}</Link>
-        <Link to={toWeek(daysAfter(monday, 7))}>{t('attendance:sessions.next')}</Link>
+        <ButtonLink to={toWeek(daysAfter(monday, -7))}>
+          <Icon name="back" />
+          {t('attendance:sessions.previous')}
+        </ButtonLink>
+        <ButtonLink to={toWeek(startOfWeek(today))}>{t('attendance:sessions.thisWeek')}</ButtonLink>
+        <ButtonLink to={toWeek(daysAfter(monday, 7))}>
+          {t('attendance:sessions.next')}
+          <Icon name="forward" />
+        </ButtonLink>
       </nav>
       <h2>
         {t('attendance:sessions.week', {
@@ -90,7 +103,7 @@ function Week() {
           name="state"
           value={filter.state ?? ''}
           emptyOption={t('attendance:sessions.allStates')}
-          options={SessionState.options.map((value) => ({
+          options={State.options.map((value) => ({
             value,
             label: t(`attendance:states.${value}`),
           }))}
@@ -108,6 +121,7 @@ function Week() {
       {shown && shown.length > 0 && (
         <Table
           name={t('attendance:sessions.title')}
+          stacked
           rows={shown}
           rowKey={({ id }) => id}
           columns={[
@@ -123,7 +137,7 @@ function Week() {
             { label: t('attendance:fields.location'), cell: ({ location }) => location },
             {
               label: t('attendance:fields.state'),
-              cell: stateName,
+              cell: (session) => <SessionState session={session} />,
             },
             {
               label: t('attendance:sessions.came'),

@@ -62,6 +62,7 @@ function Entries() {
       {data && count > 0 && (
         <Table
           name={t('audit:title')}
+          stacked
           rows={data.items}
           rowKey={({ id }) => id}
           columns={[

@@ -15,6 +15,7 @@ import { ApiFailure, request } from '../../../api.ts';
 import { useDates } from '../../../dates.ts';
 import { useWrongFields } from '../../../form.ts';
 import { Button } from '../../../ui/button.tsx';
+import { BackLink } from '../../../ui/back-link.tsx';
 import { Failure } from '../../../ui/failure.tsx';
 import { Page } from '../../../ui/page.tsx';
 import { DuplicateQuestion, OnlyOwnSections } from '../../duplicates/duplicate-question.tsx';
@@ -116,7 +117,7 @@ function Register({ onRecord }: { onRecord?: PersonProfile }) {
   return (
     <Page
       title={t('people:register.title')}
-      actions={<Link to="/members">{t('people:list.all')}</Link>}
+      actions={<BackLink to="/members">{t('people:list.all')}</BackLink>}
     >
       {undecided && (
         <Question

@@ -67,6 +67,7 @@ export function HistoryTable({ entries }: { entries: Entry[] }) {
   return (
     <Table
       name={t('editing:history.title')}
+      stacked
       rows={rows}
       rowKey={({ id, change }) => `${id} ${change.field}`}
       columns={[

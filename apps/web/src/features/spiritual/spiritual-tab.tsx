@@ -60,6 +60,7 @@ export function SpiritualTab({ person }: { person: PersonProfile }) {
         mayEdit={access.may('spiritual_details.edit', person)}
       >
         <Facts
+          framed
           facts={(['confessorFather', 'repentanceStatusId'] as const).map((field) => [
             label(field),
             <Recorded>{show(field, data.details[field])}</Recorded>,

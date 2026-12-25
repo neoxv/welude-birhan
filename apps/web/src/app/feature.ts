@@ -2,6 +2,7 @@ import type { Permission } from '@wbssms/shared/access';
 import type { PersonProfile } from '@wbssms/shared/people';
 import type { ComponentType } from 'react';
 import type { RouteObject } from 'react-router';
+import type { IconName } from '../ui/icon.tsx';
 
 /** The groups of the main menu, in order. Their names are at `app:navigation.<group>`. */
 export const navigationGroups = [
@@ -40,6 +41,19 @@ export interface NavigationItem {
   to: string;
   /** A translation key such as `home:title`. */
   label: string;
+  icon: IconName;
+}
+
+/** Something that the home page offers, for whoever may open the page behind it. */
+export interface Shortcut {
+  /** Position among the shortcuts. Leave gaps of ten so that others can go in between. */
+  order: number;
+  /** The path of one of the feature's routes. */
+  to: string;
+  /** Translation keys: what to do, and a sentence about it. */
+  title: string;
+  about: string;
+  icon: IconName;
 }
 
 /** A part of a person's profile, at `/members/<id>/<path>`. */
@@ -65,5 +79,6 @@ export interface Feature {
   /** Shown on their own page, without signing in. */
   publicRoutes?: RouteObject[];
   navigation?: NavigationItem[];
+  shortcuts?: Shortcut[];
   profileTabs?: ProfileTab[];
 }

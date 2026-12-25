@@ -9,6 +9,7 @@ import { Table } from '../../ui/table.tsx';
 import { useAccess } from '../identity/session.ts';
 import styles from './attendance.module.css';
 import { type PersonAt, usePersonColumns } from './columns.tsx';
+import { AttendanceMark } from './marks.tsx';
 import { AddSomeone, CorrectSomeone } from './correction-form.tsx';
 
 interface Props {
@@ -38,7 +39,12 @@ export function PeopleOfClosed({ session, people: { items, withheld } }: Props) 
   };
   const status = {
     label: t('attendance:fields.status'),
-    cell: (item: PersonAt) => <StatusOf item={item} />,
+    cell: (item: PersonAt) =>
+      item.record && (
+        <AttendanceMark status={item.record.status}>
+          <StatusOf item={item} />
+        </AttendanceMark>
+      ),
   };
   const forCorrecting = [
     ...(items.some(({ corrections }) => corrections)
@@ -118,6 +124,7 @@ export function PeopleOfClosed({ session, people: { items, withheld } }: Props) 
               <h2>{title}</h2>
               <Table
                 name={title}
+                stacked
                 rows={rows}
                 rowKey={(item) => item.person.id}
                 columns={[name, ...columns]}

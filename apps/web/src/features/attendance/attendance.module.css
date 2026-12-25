@@ -5,6 +5,7 @@
 }
 
 .form {
+  composes: panel from '../../ui/panel.module.css';
   display: grid;
   justify-items: start;
   gap: var(--space-4);
@@ -28,13 +29,7 @@
 .links {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 var(--space-6);
-}
-
-.links a {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--touch);
+  gap: var(--space-3);
 }
 
 .filters {
@@ -47,12 +42,6 @@
 .when {
   display: inline-block;
   min-width: 9rem;
-}
-
-.facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-  gap: var(--space-2) var(--space-6);
 }
 
 /* Large, so that the numbers can be read from an arm's length while people come in. */
@@ -70,8 +59,9 @@
   max-width: 14rem;
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-large);
   background: var(--surface);
+  box-shadow: var(--shadow);
 }
 
 .counts dt {
@@ -90,8 +80,9 @@
   padding: var(--space-4);
   border: 1px solid var(--line);
   border-top: 4px solid var(--green-700);
-  border-radius: var(--radius);
+  border-radius: var(--radius-large);
   background: var(--surface);
+  box-shadow: var(--shadow);
 }
 
 .search {

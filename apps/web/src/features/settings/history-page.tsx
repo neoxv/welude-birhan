@@ -55,6 +55,7 @@ export function HistoryPage() {
       {items.length > 0 && (
         <Table
           name={t('settings:history.title')}
+          stacked
           rows={items}
           rowKey={({ id }) => id}
           columns={[

@@ -17,7 +17,7 @@ export function Page({ title, actions, children }: Props) {
       <title>{t('app:pageTitle', { page: title })}</title>
       <div className={styles.heading}>
         <h1>{title}</h1>
-        {actions}
+        {actions && <div className={styles.actions}>{actions}</div>}
       </div>
       {children}
     </div>

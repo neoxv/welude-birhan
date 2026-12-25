@@ -2,11 +2,5 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-6);
-}
-
-.pages a {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--touch);
+  gap: var(--space-4);
 }

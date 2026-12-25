@@ -1,9 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { fullName, type PersonProfile } from '@wbssms/shared/people';
 import { useTranslation } from 'react-i18next';
-import { Link, Navigate, useLocation, useParams } from 'react-router';
+import { Navigate, useLocation, useParams } from 'react-router';
 import { profileTabs } from '../../../app/features.ts';
 import { NotFoundPage } from '../../../app/not-found-page.tsx';
+import { Badge } from '../../../ui/badge.tsx';
+import { BackLink } from '../../../ui/back-link.tsx';
+import { ButtonLink } from '../../../ui/button.tsx';
 import { Failure } from '../../../ui/failure.tsx';
 import { Notice } from '../../../ui/notice.tsx';
 import { Page } from '../../../ui/page.tsx';
@@ -11,6 +14,7 @@ import { Tabs } from '../../../ui/tabs.tsx';
 import { isOnlyRelative } from '../../duplicates/duplicates.ts';
 import { Missing } from '../../family/missing.tsx';
 import { useAccess } from '../../identity/session.ts';
+import { StatusBadge } from '../status-badge.tsx';
 import { personQuery, useSectionNames } from '../people.ts';
 import styles from '../people.module.css';
 
@@ -34,7 +38,7 @@ export function ProfilePage() {
   return (
     <Page title={t('people:profile.title')}>
       {error ? <Failure error={error} onRetry={() => void refetch()} /> : <p>{t('app:loading')}</p>}
-      <Link to="/members">{t('people:list.all')}</Link>
+      <BackLink to="/members">{t('people:list.all')}</BackLink>
     </Page>
   );
 }
@@ -58,9 +62,11 @@ function Profile({ person }: { person: PersonProfile }) {
       actions={
         <>
           {isOnlyRelative(person) && access.may('people.register', person) && (
-            <Link to={`/members/new?as=${person.id}`}>{t('people:register.thisPerson')}</Link>
+            <ButtonLink look="main" to={`/members/new?as=${person.id}`}>
+              {t('people:register.thisPerson')}
+            </ButtonLink>
           )}
-          <Link to="/members">{t('people:list.all')}</Link>
+          <BackLink to="/members">{t('people:list.all')}</BackLink>
         </>
       }
     >
@@ -98,9 +104,9 @@ function Standing({ person }: { person: PersonProfile }) {
         </>
       )}
       {memberNumber && <strong className={styles.badge}>{memberNumber}</strong>}
-      {category && <span>{t(`membership:categories.${category}`)}</span>}
-      {status && <span>{t(`membership:statuses.${status}`)}</span>}
-      <span>{sectionId ? sectionName(sectionId) : noSection}</span>
+      {category && <Badge>{t(`membership:categories.${category}`)}</Badge>}
+      {status && <StatusBadge status={status} />}
+      <Badge>{sectionId ? sectionName(sectionId) : noSection}</Badge>
     </div>
   );
 }

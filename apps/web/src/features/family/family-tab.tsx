@@ -99,6 +99,7 @@ function Relatives({ person, relatives, mayEdit, onDone }: RelativesProps) {
       ) : (
         <Table
           name={t('family:relatives')}
+          stacked
           rows={relatives}
           rowKey={({ id }) => id}
           columns={[
@@ -161,6 +162,7 @@ function Dependants({ dependants }: { dependants: Tie[] }) {
       <p>{t('family:dependantsHint')}</p>
       <Table
         name={t('family:dependants')}
+        stacked
         rows={dependants}
         rowKey={({ id }) => id}
         columns={[
@@ -272,6 +274,7 @@ function Consents({ person, family, mayEdit, onDone }: ConsentsProps) {
       ) : (
         <Table
           name={t('family:consent.title')}
+          stacked
           rows={family.consents}
           rowKey={({ id }) => id}
           columns={[

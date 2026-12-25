@@ -9,6 +9,7 @@ import { useDates } from '../../dates.ts';
 import { Button } from '../../ui/button.tsx';
 import { Choice } from '../../ui/choice.tsx';
 import { DateField, type DateFieldHandle, type DateFieldValue } from '../../ui/date-field.tsx';
+import { BackLink } from '../../ui/back-link.tsx';
 import { Failure } from '../../ui/failure.tsx';
 import { Page } from '../../ui/page.tsx';
 import { SelectField } from '../../ui/select-field.tsx';
@@ -72,7 +73,7 @@ export function NewSessionsPage() {
   return (
     <Page
       title={t('attendance:sessions.add')}
-      actions={<Link to="/attendance/sessions">{t('attendance:sessions.all')}</Link>}
+      actions={<BackLink to="/attendance/sessions">{t('attendance:sessions.all')}</BackLink>}
     >
       {programs.error && <Failure error={programs.error} onRetry={() => void programs.refetch()} />}
       {programs.data && offered.length === 0 && (

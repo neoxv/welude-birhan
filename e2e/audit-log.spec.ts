@@ -133,3 +133,18 @@ test('older entries follow on further pages, and a search can find nothing', asy
   await expect(page.getByLabel('Person')).toHaveValue('');
   await expect(page.getByRole('table', { name: 'Audit log' })).toBeVisible();
 });
+
+test('a search for what has not happened yet stays when it is repeated', async ({ page }) => {
+  await signInAsAuditor(page);
+  // As in a new school, where the log has nothing of the kind.
+  await page.route('**/api/audit-log/filters', (route) =>
+    route.fulfill({ json: { users: [], actions: ['identity.signed_in'], recordTypes: [] } }),
+  );
+  await page.goto('/audit?action=cards.code_cancelled');
+  await expect(page.getByLabel('Action')).toHaveValue('cards.code_cancelled');
+
+  await page.getByRole('button', { name: 'Search' }).click();
+
+  await expect(page).toHaveURL(/action=cards\.code_cancelled/);
+  await expect(page.getByLabel('Action')).toHaveValue('cards.code_cancelled');
+});

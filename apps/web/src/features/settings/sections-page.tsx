@@ -74,6 +74,7 @@ function Sections({ sections, sets }: { sections: Section[]; sets: AgeBandSet[] 
       {withdraw.error && <Failure error={withdraw.error} />}
       <Table
         name={t('settings:sectionsPage.title')}
+        stacked
         rows={sections}
         rowKey={({ id }) => id}
         columns={[
@@ -118,6 +119,7 @@ function Sections({ sections, sets }: { sections: Section[]; sets: AgeBandSet[] 
         <h2>{t('settings:sectionsPage.planned')}</h2>
         <Table
           name={t('settings:sectionsPage.planned')}
+          stacked
           rows={sets}
           rowKey={({ startsOn }) => startsOn ?? ''}
           columns={[

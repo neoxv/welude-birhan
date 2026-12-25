@@ -29,6 +29,7 @@ export function TimelineTable({ personId }: { personId: string }) {
         {data && data.items.length > 0 && (
           <Table
             name={t('membership:timeline.title')}
+            stacked
             rows={data.items}
             rowKey={({ id }) => id}
             columns={[
@@ -74,6 +75,7 @@ function Departed({ items }: { items: Departure[] }) {
       <h2>{t('membership:departures.history')}</h2>
       <Table
         name={t('membership:departures.history')}
+        stacked
         rows={items}
         rowKey={({ id }) => id}
         columns={[
@@ -126,6 +128,7 @@ function Corrected({ items }: { items: RecordedCorrection[] }) {
       <h2>{t('membership:corrections.recorded')}</h2>
       <Table
         name={t('membership:corrections.recorded')}
+        stacked
         rows={items}
         rowKey={({ id }) => id}
         columns={[

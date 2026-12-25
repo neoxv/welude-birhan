@@ -21,6 +21,7 @@ export function OverviewTab({ person }: { person: PersonProfile }) {
   return (
     <PersonPart person={person} part="overview">
       <Facts
+        framed
         facts={[
           [t('people:fields.givenName'), person.givenName],
           [t('people:fields.fatherName'), person.fatherName],

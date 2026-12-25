@@ -11,3 +11,14 @@
   justify-content: space-between;
   gap: var(--space-3);
 }
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+/* Lines of text stay short enough to read, however wide the page is. */
+.page > p {
+  max-width: 44rem;
+}

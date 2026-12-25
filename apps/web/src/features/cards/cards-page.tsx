@@ -121,6 +121,7 @@ function Choice({ people, sectionName }: { people: CardHolder[]; sectionName: st
       <div className={styles.columns}>
         <Table
           name={t('cards:title')}
+          stacked
           rows={people}
           rowKey={({ id }) => id}
           columns={[

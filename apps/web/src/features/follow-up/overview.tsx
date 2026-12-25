@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { ButtonLink } from '../../ui/button.tsx';
 import { Failure } from '../../ui/failure.tsx';
 import { followUpQuery, useAllAnswered } from './follow-up.ts';
 import styles from './follow-up.module.css';
@@ -37,9 +37,11 @@ function Beginning({ list, isReady }: { list: FollowUpList; isReady: boolean }) 
       {shown && shown.total > 0 && (
         <>
           <FollowUpTable list={list} rows={shown.items.slice(0, SHOWN)} />
-          <Link className={styles.all} to={`/follow-up/${list.path}`}>
-            {t('followUp:showAll', { count: shown.total })}
-          </Link>
+          <div>
+            <ButtonLink to={`/follow-up/${list.path}`}>
+              {t('followUp:showAll', { count: shown.total })}
+            </ButtonLink>
+          </div>
         </>
       )}
     </section>

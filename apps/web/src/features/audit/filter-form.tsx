@@ -44,8 +44,12 @@ export function FilterForm({ filters, choices }: Props) {
     void queryClient.invalidateQueries({ queryKey: auditLogKey });
   };
 
-  const options = (names: string[], label: (name: string) => string) =>
-    names
+  /**
+   * The choices are what the log has. What the address asks for is one as well, although nothing of
+   * the kind has happened yet: searching again would otherwise search for everything.
+   */
+  const options = (names: string[], asked: string | undefined, label: (name: string) => string) =>
+    [...new Set([...names, ...(asked ? [asked] : [])])]
       .map((value) => ({ value, label: label(value) }))
       .sort((a, b) => a.label.localeCompare(b.label, i18n.language));
 
@@ -77,14 +81,14 @@ export function FilterForm({ filters, choices }: Props) {
           name="action"
           defaultValue={filters.action}
           emptyOption={t('audit:filters.allActions')}
-          options={options(choices.actions, texts.action)}
+          options={options(choices.actions, filters.action, texts.action)}
         />
         <SelectField
           label={t('audit:filters.recordType')}
           name="recordType"
           defaultValue={filters.recordType}
           emptyOption={t('audit:filters.allRecordTypes')}
-          options={options(choices.recordTypes, texts.recordType)}
+          options={options(choices.recordTypes, filters.recordType, texts.recordType)}
         />
         <TextField
           label={t('audit:filters.recordId')}

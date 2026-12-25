@@ -1,0 +1,35 @@
+.mark {
+  position: relative;
+  display: inline-block;
+  padding-left: var(--space-4);
+}
+
+.mark::before {
+  position: absolute;
+  top: calc(0.5lh - 0.3rem);
+  left: 0;
+  width: 0.6rem;
+  height: 0.6rem;
+  border: 2px solid var(--line-strong);
+  border-radius: 50%;
+  content: '';
+}
+
+.present::before {
+  border-color: var(--green-600);
+  background: var(--green-600);
+}
+
+.late::before {
+  border-color: var(--amber-700);
+  background: var(--amber-100);
+}
+
+/* Excused and absent: an empty ring, dashed for whoever had a reason. */
+.excused::before {
+  border-style: dashed;
+}
+
+.absent::before {
+  border-color: var(--ink-soft);
+}

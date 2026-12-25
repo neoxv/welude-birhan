@@ -16,7 +16,9 @@ export default {
       needsInSection: ['basic_details.view'],
     },
   ],
-  navigation: [{ group: 'members', order: 10, to: '/members', label: 'people:list.title' }],
+  navigation: [
+    { group: 'members', order: 10, to: '/members', label: 'people:list.title', icon: 'people' },
+  ],
   profileTabs: [
     {
       order: 10,
@@ -38,6 +40,22 @@ export default {
       label: 'people:profile.work',
       needs: 'personal_details.view',
       content: WorkTab,
+    },
+  ],
+  shortcuts: [
+    {
+      order: 10,
+      to: '/members',
+      title: 'home:shortcuts.find.title',
+      about: 'home:shortcuts.find.about',
+      icon: 'people',
+    },
+    {
+      order: 20,
+      to: '/members/new',
+      title: 'home:shortcuts.add.title',
+      about: 'home:shortcuts.add.about',
+      icon: 'add',
     },
   ],
 } satisfies Feature;

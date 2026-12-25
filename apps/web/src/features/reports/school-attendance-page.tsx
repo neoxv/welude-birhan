@@ -88,11 +88,12 @@ export function SchoolAttendancePage() {
             rows={[
               ...shown.months.map((month) => ({
                 ...month,
+                id: month.from,
                 label: days(month),
               })),
-              { ...sumOfMonths(shown.months), label: t('reports:summary.total') },
+              { ...sumOfMonths(shown.months), id: 'total', label: t('reports:summary.total') },
             ]}
-            rowKey={({ label }) => label}
+            rowKey={({ id }) => id}
             columns={[
               { label: t('attendanceReports:school.month'), cell: ({ label }) => label },
               { label: t('attendanceReports:sessions.title'), cell: ({ sessions }) => sessions },

@@ -12,5 +12,7 @@ export default {
     { path: '/follow-up', ...page },
     { path: '/follow-up/:list', ...page },
   ],
-  navigation: [{ group: 'members', order: 40, to: '/follow-up', label: 'followUp:title' }],
+  navigation: [
+    { group: 'members', order: 40, to: '/follow-up', label: 'followUp:title', icon: 'todo' },
+  ],
 } satisfies Feature;

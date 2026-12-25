@@ -1,8 +1,9 @@
 .scroll {
   overflow-x: auto;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-large);
   background: var(--surface);
+  box-shadow: var(--shadow);
 }
 
 .table {
@@ -12,7 +13,7 @@
 
 .table th,
 .table td {
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-3);
   border-bottom: 1px solid var(--line);
   text-align: left;
   vertical-align: middle;
@@ -22,6 +23,10 @@
   background: var(--green-50);
   color: var(--ink-soft);
   font-size: var(--text-small);
+}
+
+.table tbody tr:hover > * {
+  background: var(--ground);
 }
 
 .table tbody th {
@@ -40,6 +45,10 @@
 }
 
 @media (max-width: 48rem) {
+  .stacked {
+    width: 100%;
+  }
+
   .stacked .table,
   .stacked tbody,
   .stacked tr,
@@ -72,16 +81,23 @@
   }
 
   .stacked tbody td {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--space-4);
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    justify-items: start;
+    gap: 0 var(--space-4);
+  }
+
+  .stacked tbody td > * {
+    grid-column: 2;
   }
 
   .stacked tbody td:empty {
     display: none;
   }
 
+  /* Beside everything in the cell, which may be several lines. */
   .stacked tbody td::before {
+    grid-row: 1 / span 12;
     color: var(--ink-soft);
     content: attr(data-label) / '';
   }

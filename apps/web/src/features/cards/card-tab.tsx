@@ -34,7 +34,7 @@ export function CardTab({ person }: { person: PersonProfile }) {
     <>
       <Notice>{done}</Notice>
       {cancel.error && <Failure error={cancel.error} />}
-      {(canPrint || code) && <Facts facts={[[t('cards:code'), stateOf(code)]]} />}
+      {(canPrint || code) && <Facts framed facts={[[t('cards:code'), stateOf(code)]]} />}
       {otherCards > 0 && <p>{t('cards:person.otherCards', { count: otherCards })}</p>}
       {canPrint ? (
         <>

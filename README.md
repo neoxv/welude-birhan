@@ -19,6 +19,8 @@ Then open `https://localhost` and sign in as `almaz` with the password that you 
 
 | Document                                                 | For                                                             |
 | -------------------------------------------------------- | --------------------------------------------------------------- |
+| [docs/how-to-use.md](docs/how-to-use.md)                 | Staff: how to sign in and do the most common tasks              |
+| [docs/how-to-use.am.md](docs/how-to-use.am.md)           | The same in Amharic, a draft until a fluent speaker has read it |
 | [docs/walkthrough.md](docs/walkthrough.md)               | Everyone: setup, roles, and every feature with steps to test it |
 | [docs/running-the-system.md](docs/running-the-system.md) | Whoever runs the real system: start, backup, restore, update    |
 | [docs/scanner-trial.md](docs/scanner-trial.md)           | The trial of the scanner with a real phone                      |

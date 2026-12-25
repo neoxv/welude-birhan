@@ -1,9 +1,10 @@
 import { NewPassword, type NewUser, UserAccount, Username } from '@wbssms/shared/identity';
 import { type FormEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { request } from '../../api.ts';
 import { Button } from '../../ui/button.tsx';
+import { BackLink } from '../../ui/back-link.tsx';
 import { Failure } from '../../ui/failure.tsx';
 import { Page } from '../../ui/page.tsx';
 import { TextField } from '../../ui/text-field.tsx';
@@ -37,7 +38,7 @@ export function NewUserPage() {
   return (
     <Page
       title={t('identity:newUser.title')}
-      actions={<Link to="/admin/users">{t('identity:users.all')}</Link>}
+      actions={<BackLink to="/admin/users">{t('identity:users.all')}</BackLink>}
     >
       <form className={styles.form} noValidate onSubmit={submit}>
         {create.error && <Failure error={create.error} />}

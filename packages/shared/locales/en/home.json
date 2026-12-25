@@ -3,5 +3,44 @@
   "welcome": "Welcome, {{username}}",
   "today": "Today: {{date}}",
   "signedInAs": "You are signed in as {{roles}}.",
-  "noRoles": "You have no role yet, so there is nothing for you to open. Ask a System Administrator."
+  "noRoles": "You have no role yet, so there is nothing for you to open. Ask a System Administrator.",
+  "shortcuts": {
+    "title": "What would you like to do?",
+    "find": {
+      "title": "Find a person",
+      "about": "Search for someone and open their profile."
+    },
+    "add": {
+      "title": "Add a new person",
+      "about": "Write down a Learner, or a Member who hands in a Form."
+    },
+    "attendance": {
+      "title": "Take attendance",
+      "about": "Open a Session of today, scan cards, or check people in by name."
+    },
+    "cards": {
+      "title": "Print cards",
+      "about": "Choose a Section and print the cards of its people."
+    },
+    "reports": {
+      "title": "Look up the numbers",
+      "about": "See who belongs to the school and who came, and save it as a file."
+    },
+    "audit": {
+      "title": "See who did what",
+      "about": "Every change that was made, by whom and when."
+    },
+    "accounts": {
+      "title": "Manage who can sign in",
+      "about": "Add an account, give it a role, or unlock it."
+    },
+    "school": {
+      "title": "Set up the school",
+      "about": "The units of the school, and what belongs to what."
+    },
+    "import": {
+      "title": "Bring in an Excel file",
+      "about": "Have many people checked first, and only then add them."
+    }
+  }
 }

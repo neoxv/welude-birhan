@@ -1,6 +1,7 @@
 .notice {
   padding: var(--space-3) var(--space-4);
   border-left: 4px solid var(--green-600);
+  border-radius: var(--radius);
   background: var(--green-50);
   color: var(--green-900);
 }
