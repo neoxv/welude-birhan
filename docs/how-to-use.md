@@ -1,5 +1,7 @@
 # How to use the system
 
+[አማርኛ](how-to-use.am.md)
+
 This is a short guide for the staff of the Sunday School: how to sign in, and how to do the most common tasks. Names of pages and buttons are written as the English interface shows them, in "quotes".
 
 For more, see the [walkthrough](walkthrough.md), which shows every feature, and the [glossary](../GLOSSARY.md), which explains words such as Learner, Member and Session.
